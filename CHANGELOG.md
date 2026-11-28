@@ -1,3 +1,10 @@
+## v0.8.1
+- YouTube: ads removed at the source (video ads, sponsored cards, promoted results, banners) plus extra ad-request blocking
+- Player: fixes "audio plays but no picture" in the VLC engine (video output auto re-attaches)
+- YouTube mini window: works for every video (pairs video + audio streams), waits longer, never falls back to a black window
+- Grab: new "Page contents" screen lists every image, video, audio and file on the page
+- New refresh icon; redesigned player bottom controls (glass round buttons, bigger gradient play, cyan seek bar)
+
 ## v0.8.0
 - Player: modern top bar (glass buttons, grouped tools, engine badge) and live time / seek bar in VLC mode (was stuck at 00:00)
 - Player: much smoother 4K / heavy videos in the VLC engine (frame dropping, fast decode, all CPU cores)

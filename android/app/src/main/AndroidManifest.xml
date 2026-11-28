@@ -80,6 +80,10 @@
             android:exported="false" />
 
         <activity
+            android:name=".PageScanActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".UpdateActivity"
             android:exported="false" />
 

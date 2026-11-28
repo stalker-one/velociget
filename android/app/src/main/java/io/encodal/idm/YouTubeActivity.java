@@ -45,7 +45,20 @@ public class YouTubeActivity extends Activity {
     private static final String[] BLOCK_HOSTS = {"doubleclick.net", "googlesyndication.com", "googleadservices.com", "adservice.google.", "google-analytics.com",
             "googletagmanager.com", "googletagservices.com", "2mdn.net", "imasdk.googleapis.com", "ads.youtube.com", "static.doubleclick.net"};
     private static final String[] BLOCK_PATHS = {"/pagead/", "/api/stats/ads", "/ptracking", "/get_midroll_info", "/youtubei/v1/player/ad_break", "ad_break", "/api/stats/atr",
-            "/pagead/viewthroughconversion", "adformat=", "&ad_type=", "/ads/ga-audiences"};
+            "/pagead/viewthroughconversion", "adformat=", "&ad_type=", "/ads/ga-audiences", "/pagead", "/api/stats/qoe?", "adunit", "/ad_data_204", "&adtype", "doubleclick"};
+
+    /** Strips ads out of YouTube's own data before the player reads it: no ad is requested, queued or shown. */
+    private static final String AD_STRIP = "(function(){if(window.__adstrip)return;window.__adstrip=1;"
+            + "var ADK={adPlacements:1,playerAds:1,adSlots:1};"
+            + "var ADI=/^(adSlotRenderer|promotedSparklesWebRenderer|promotedVideoRenderer|compactPromotedVideoRenderer|displayAdRenderer|inFeedAdLayoutRenderer|brandVideoSingletonRenderer|bannerPromoRenderer|statementBannerRenderer|companionAdRenderer|playerLegacyDesktopWatchAdsRenderer|promotedSparklesTextSearchRenderer|searchPyvRenderer|adBreakServiceRenderer|actionCompanionAdRenderer|videoMastheadAdV3Renderer|primetimePromoRenderer)$/;"
+            + "function hasAd(o,d){if(!o||typeof o!=='object')return false;for(var k in o){if(ADI.test(k))return true;if(d>0&&o[k]&&typeof o[k]==='object'&&hasAd(o[k],d-1))return true}return false}"
+            + "function clean(o,d){if(!o||typeof o!=='object'||d>16)return;"
+            + "if(Array.isArray(o)){for(var i=o.length-1;i>=0;i--){var it=o[i];if(it&&typeof it==='object'){if(hasAd(it,3)){o.splice(i,1);continue}clean(it,d+1)}}return}"
+            + "for(var k in o){if(ADK[k]){if(Array.isArray(o[k]))o[k]=[];else delete o[k];continue}var c=o[k];if(c&&typeof c==='object')clean(c,d+1)}}"
+            + "var op=JSON.parse;JSON.parse=function(){var r=op.apply(this,arguments);if(r&&typeof r==='object'){try{clean(r,0)}catch(e){}}return r};"
+            + "try{var oj=Response.prototype.json;Response.prototype.json=function(){return oj.call(this).then(function(r){try{clean(r,0)}catch(e){}return r})}}catch(e){}"
+            + "['ytInitialPlayerResponse','ytInitialData'].forEach(function(n){var v;try{Object.defineProperty(window,n,{configurable:true,get:function(){return v},set:function(x){try{clean(x,0)}catch(e){}v=x}})}catch(e){}});"
+            + "})();";
 
     private static final String JS = "(function(){if(window.__idm)return;window.__idm=1;"
             + "var st=document.createElement('style');st.textContent="
@@ -233,10 +246,12 @@ public class YouTubeActivity extends Activity {
             }
 
             @Override public void onPageStarted(WebView v, String u, Bitmap f) {
+                v.evaluateJavascript(AD_STRIP, null);
                 v.evaluateJavascript(JS, null);
             }
 
             @Override public void onPageFinished(WebView v, String u) {
+                v.evaluateJavascript(AD_STRIP, null);
                 v.evaluateJavascript(JS, null);
             }
         });
@@ -415,13 +430,13 @@ public class YouTubeActivity extends Activity {
             if (!prefetching) prefetchAudio();
             new Thread(() -> {
                 long t0 = System.currentTimeMillis();
-                while (System.currentTimeMillis() - t0 < 12000 && !(page.equals(vidFor) && !vidUrl.isEmpty())) {
+                while (System.currentTimeMillis() - t0 < 20000 && !(page.equals(vidFor) && !vidUrl.isEmpty())) {
                     try { Thread.sleep(250); } catch (InterruptedException ignored) { }
                     if (!prefetching && !page.equals(vidFor)) prefetchAudio();
                 }
                 runOnUiThread(() -> {
                     if (isFinishing() || wv == null) return;
-                    if (page.equals(vidFor) && !vidUrl.isEmpty()) openMini(); else enterPagePip();
+                    if (page.equals(vidFor) && !vidUrl.isEmpty()) openMini(); else Toast.makeText(this, "Couldn't prepare the mini window for this video", Toast.LENGTH_LONG).show();
                 });
             }).start();
             return;
@@ -435,6 +450,7 @@ public class YouTubeActivity extends Activity {
             Intent in = new Intent(this, PreviewActivity.class)
                     .putExtra("uri", vidUrl).putExtra("headers", vidHdr).putExtra("title", pageTitle == null ? "YouTube" : pageTitle)
                     .putExtra("mime", "video/mp4").putExtra("start_ms", (int) (lastPos * 1000)).putExtra("pipnow", true);
+            if (!vidAudio.isEmpty()) in.putExtra("audio_uri", vidAudio);
             startActivity(in);
         } catch (Exception e) {
             enterPagePip();
@@ -490,7 +506,7 @@ public class YouTubeActivity extends Activity {
     }
 
     private volatile boolean prefetching;
-    private volatile String vidUrl = "", vidHdr = "", vidFor = "";
+    private volatile String vidUrl = "", vidHdr = "", vidFor = "", vidAudio = "";
 
     /** Finds the audio stream of the current video in the background so that going to the background is instant. */
     private void prefetchAudio() {
@@ -512,7 +528,21 @@ public class YouTubeActivity extends Activity {
                     if (!f.video || !f.audio || f.url.isEmpty() || !f.audioUrl.isEmpty()) continue;
                     if (bv == null || (bv.hls && !f.hls) || (bv.hls == f.hls && f.size > bv.size)) bv = f;
                 }
+                vidAudio = "";
                 if (bv != null) { vidUrl = bv.url; vidHdr = bv.headers; vidFor = page; }
+                else if (best != null) {
+                    // no ready-made video+sound file: pair a video-only stream with the audio stream (the VLC engine joins them)
+                    Extractor.Fmt vo = null;
+                    for (Extractor.Fmt f : in.fmts) {
+                        if (!f.video || f.audio || f.hls || f.url.isEmpty()) continue;
+                        boolean mp = f.ext.equals("mp4");
+                        boolean pref = f.label.contains("720") || f.label.contains("480");
+                        boolean vp = vo != null && vo.ext.equals("mp4");
+                        boolean vpref = vo != null && (vo.label.contains("720") || vo.label.contains("480"));
+                        if (vo == null || (mp && !vp) || (mp == vp && pref && !vpref) || (mp == vp && pref == vpref && f.size > vo.size)) vo = f;
+                    }
+                    if (vo != null) { vidUrl = vo.url; vidHdr = vo.headers; vidFor = page; vidAudio = best.url; }
+                }
                 if (best == null) { lastErr = "no audio stream found"; }
                 else { audioUrl = best.url; audioHdr = best.headers; audioFor = page; lastErr = ""; }
             } catch (Throwable e) {

@@ -381,6 +381,13 @@ public class BrowserActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(16), dp(16), dp(16), dp(10));
         box.addView(label("Captured files", 16, 0xFF0F172A, true));
+        TextView scanBtn = action("Scan page: images · videos · files", 0xFF4F46E5, true, v -> {
+            if (open != null) open.dismiss();
+            scanPage();
+        });
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-2, -2);
+        slp.topMargin = dp(10);
+        box.addView(scanBtn, slp);
         epBtn = action("All episodes", 0xFF2563EB, true, v -> allEpisodes());
         LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(-2, -2);
         elp.topMargin = dp(8);
@@ -393,6 +400,24 @@ public class BrowserActivity extends Activity {
         open = new AlertDialog.Builder(this).setView(sv).create();
         open.show();
         probeAndShow();
+    }
+
+    /** Reads every image, video, audio and file address out of the open page and shows them in the page-contents screen. */
+    private void scanPage() {
+        if (wv == null) return;
+        Toast.makeText(this, "Scanning the page…", Toast.LENGTH_SHORT).show();
+        wv.evaluateJavascript(PageScanActivity.SCAN_JS, value -> {
+            try {
+                Object o = new org.json.JSONTokener(value).nextValue();
+                PageScanActivity.data = o instanceof String ? (String) o : "{}";
+            } catch (Exception e) { PageScanActivity.data = "{}"; }
+            PageScanActivity.pageUrl = wv.getUrl() == null ? page : wv.getUrl();
+            PageScanActivity.userAgent = ua;
+            String ck = CookieManager.getInstance().getCookie(PageScanActivity.pageUrl);
+            PageScanActivity.cookies = ck == null ? "" : ck;
+            // add what the video sniffer already caught (they carry the right headers)
+            startActivity(new Intent(this, PageScanActivity.class));
+        });
     }
 
     private void probeAndShow() {

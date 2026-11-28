@@ -39,6 +39,9 @@ public class PlayerView extends SurfaceView implements SurfaceHolder.Callback {
     private org.videolan.libvlc.MediaPlayer vlc;
     private android.os.ParcelFileDescriptor vlcPfd;
     private boolean vlcOn, vlcReady, vlcAttached;
+    public String audioSlave;   // optional separate audio stream (YouTube video-only + audio-only pairs)
+    private volatile boolean voutSeen;
+    private int voutTries;
     private int vlcStart, vlcLen;
     private Runnable vlcReadyCb, vlcErrorCb;
 
@@ -87,6 +90,9 @@ public class PlayerView extends SurfaceView implements SurfaceHolder.Callback {
             vlc.setEventListener(ev -> {
                 switch (ev.type) {
                     case org.videolan.libvlc.MediaPlayer.Event.Playing:
+                        if (!vlcReady && audioSlave != null) {
+                            try { vlc.addSlave(org.videolan.libvlc.interfaces.IMedia.Slave.Type.Audio, Uri.parse(audioSlave), true); } catch (Throwable ignored) { }
+                        }
                         if (!vlcReady) {
                             vlcReady = true;
                             vlcLen = (int) vlc.getLength();
@@ -95,6 +101,7 @@ public class PlayerView extends SurfaceView implements SurfaceHolder.Callback {
                         }
                         break;
                     case org.videolan.libvlc.MediaPlayer.Event.Vout:
+                        voutSeen = true;
                         try {
                             org.videolan.libvlc.interfaces.IMedia.VideoTrack t = vlc.getCurrentVideoTrack();
                             if (t != null && t.width > 0) { vw = t.width; vh = t.height; post(this::requestLayout); }
@@ -131,8 +138,35 @@ public class PlayerView extends SurfaceView implements SurfaceHolder.Callback {
             v.attachViews();
             v.setWindowSize(Math.max(1, getWidth()), Math.max(1, getHeight()));
             vlcAttached = true;
+            voutSeen = false;
+            voutTries = 0;
+            postDelayed(voutWatch, 1400);
         } catch (Throwable ignored) { }
     }
+
+    /** Audio-only guard: if VLC never opened a video output after attaching, re-attach and nudge it. */
+    private final Runnable voutWatch = new Runnable() {
+        @Override public void run() {
+            if (!vlcOn || vlc == null || !surfaceReady) return;
+            try {
+                if (voutSeen || vlc.getVideoTracksCount() <= 0) return;
+                if (++voutTries > 3) return;
+                long t = vlc.getTime();
+                org.videolan.libvlc.interfaces.IVLCVout v = vlc.getVLCVout();
+                v.detachViews();
+                vlcAttached = false;
+                v.setVideoView(PlayerView.this);
+                v.attachViews();
+                v.setWindowSize(Math.max(1, getWidth()), Math.max(1, getHeight()));
+                vlcAttached = true;
+                int cur = vlc.getVideoTrack();
+                vlc.setVideoTrack(-1);
+                vlc.setVideoTrack(cur >= 0 ? cur : 0);
+                if (t > 0) vlc.setTime(t);
+                postDelayed(this, 1400);
+            } catch (Throwable ignored) { }
+        }
+    };
 
     private void vlcDetach() {
         if (vlc == null || !vlcAttached) return;

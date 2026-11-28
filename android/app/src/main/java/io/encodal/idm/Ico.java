@@ -193,12 +193,30 @@ class Ico extends TextView {
                 path.moveTo(cx - s * .8f, cy); path.lineTo(cx - s * .2f, cy + s * .6f); path.lineTo(cx + s * .85f, cy - s * .55f);
                 c.drawPath(path, p);
                 break;
-            case REFRESH:
-                c.drawArc(new RectF(cx - s * .8f, cy - s * .8f, cx + s * .8f, cy + s * .8f), -40, 280, false, p);
-                path.reset();
-                path.moveTo(cx + s * .85f, cy - s * .75f); path.lineTo(cx + s * .65f, cy - s * .2f); path.lineTo(cx + s * .15f, cy - s * .55f);
-                c.drawPath(path, p);
+            case REFRESH: {
+                // two chasing arcs with solid arrowheads (sync look)
+                float r = s * .72f;
+                RectF rc = new RectF(cx - r, cy - r, cx + r, cy + r);
+                Paint.Style old = p.getStyle();
+                for (int k = 0; k < 2; k++) {
+                    float st = 25 + k * 180, sw = 125;
+                    c.drawArc(rc, st, sw, false, p);
+                    double a = Math.toRadians(st + sw);
+                    float px = cx + (float) Math.cos(a) * r, py = cy + (float) Math.sin(a) * r;
+                    float tx = (float) -Math.sin(a), ty = (float) Math.cos(a);   // clockwise tangent
+                    float nx = (float) Math.cos(a), ny = (float) Math.sin(a);    // radial
+                    float hl = s * .55f, hw = s * .42f;
+                    path.reset();
+                    path.moveTo(px + tx * hl, py + ty * hl);
+                    path.lineTo(px + nx * hw, py + ny * hw);
+                    path.lineTo(px - nx * hw, py - ny * hw);
+                    path.close();
+                    p.setStyle(Paint.Style.FILL_AND_STROKE);
+                    c.drawPath(path, p);
+                    p.setStyle(old);
+                }
                 break;
+            }
             case CLOSE:
                 c.drawLine(cx - s * .7f, cy - s * .7f, cx + s * .7f, cy + s * .7f, p);
                 c.drawLine(cx + s * .7f, cy - s * .7f, cx - s * .7f, cy + s * .7f, p);

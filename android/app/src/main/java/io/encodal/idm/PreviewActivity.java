@@ -908,7 +908,7 @@ public class PreviewActivity extends Activity {
         lockBtn = ctl("🔓", v -> { locked = true; showControls(false); toast("Locked — tap the lock to unlock"); });
         TextView prevB = ctl("prev", v -> step(-1));
         playBtn = ctl("⏸", v -> { if (video.isPlaying()) video.pause(); else video.start(); });
-        GradientDrawable pg = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xFF1D4ED8, 0xFF3B82F6});
+        GradientDrawable pg = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xFF4F46E5, 0xFF22D3EE});
         pg.setShape(GradientDrawable.OVAL);
         playBtn.setBackground(pg);
         TextView nextB = ctl("next", v -> step(1));
@@ -922,12 +922,27 @@ public class PreviewActivity extends Activity {
         prevB.setAlpha(multi ? 1f : 0.35f);
         nextB.setAlpha(multi ? 1f : 0.35f);
         for (TextView x : new TextView[]{lockBtn, rotB, prevB, playBtn, nextB, asp}) {
-            int sz = x == playBtn ? 54 : 44;
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(sz), 1);
-            if (x == playBtn) lp.setMargins(dp(6), 0, dp(6), 0);
-            x.setPadding(dp(8), dp(8), dp(8), dp(8));
+            int sz = x == playBtn ? 62 : 44;
+            if (x != playBtn) {
+                // soft glass circle behind every secondary control
+                GradientDrawable gl = new GradientDrawable();
+                gl.setShape(GradientDrawable.OVAL);
+                gl.setColor(0x26FFFFFF);
+                gl.setStroke(dp(1), 0x33FFFFFF);
+                x.setBackground(gl);
+            }
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(sz), dp(sz));
+            lp.weight = 0;
+            r.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+            x.setPadding(dp(x == playBtn ? 16 : 11), dp(x == playBtn ? 16 : 11), dp(x == playBtn ? 16 : 11), dp(x == playBtn ? 16 : 11));
             r.addView(x, lp);
         }
+        r.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        r.setPadding(0, dp(4), 0, dp(4));
+        try {
+            seek.getProgressDrawable().setColorFilter(0xFF22D3EE, android.graphics.PorterDuff.Mode.SRC_IN);
+            seek.getThumb().setColorFilter(0xFFFFFFFF, android.graphics.PorterDuff.Mode.SRC_IN);
+        } catch (Throwable ignored) { }
         speedBtn = new TextView(this);
         muteBtn = new Ico(this, Ico.VOL);
         panel.addView(r);
@@ -1037,6 +1052,7 @@ public class PreviewActivity extends Activity {
                 startVlc(headers, 0);
                 return;
             }
+            if (getIntent().getStringExtra("audio_uri") != null) { startVlc(headers, 0); return; }
             if (uri.startsWith("http")) video.setVideoURI(Uri.parse(uri), headerMap(headers));
             else video.setVideoURI(Uri.parse(uri));
         } catch (Exception e) {
@@ -1104,6 +1120,7 @@ public class PreviewActivity extends Activity {
         final String hdr = headers;
         progress.removeCallbacks(tick);
         progress.post(tick);
+        video.audioSlave = getIntent().getStringExtra("audio_uri");
         boolean ok = video.playVlc(Uri.parse(uri), uri.startsWith("http") ? headerMap(hdr) : null, startMs > 0 ? startMs : startAtMs, () -> {
             spinner.setVisibility(View.GONE);
             renderSeen = true;
