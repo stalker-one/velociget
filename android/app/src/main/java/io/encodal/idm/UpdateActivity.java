@@ -35,6 +35,7 @@ import java.net.URL;
 
 /** "Check for updates": reads the latest release from GitHub, downloads the APK and hands it to the system installer. */
 public class UpdateActivity extends Activity {
+    private static final String BASE = "https://github.com/stalker-one/velociget/releases/latest/download/";
     private static final String API = "https://api.github.com/repos/stalker-one/velociget/releases?per_page=10";
     private int BG, CARD, TXT, SUB, LINE, PRIMARY = 0xFF2563EB;
     private TextView status, detail, action, current;
@@ -119,6 +120,25 @@ public class UpdateActivity extends Activity {
         card.addView(action, alp);
         body.addView(card, new LinearLayout.LayoutParams(-1, -2));
 
+        whatsCard = new LinearLayout(this);
+        whatsCard.setOrientation(LinearLayout.VERTICAL);
+        whatsCard.setPadding(dp(18), dp(16), dp(18), dp(16));
+        GradientDrawable wg = new GradientDrawable();
+        wg.setColor(CARD);
+        wg.setCornerRadius(dp(16));
+        wg.setStroke(1, LINE);
+        whatsCard.setBackground(wg);
+        whatsCard.setVisibility(View.GONE);
+        whatsTitle = t("What's new", 15, TXT, true);
+        whatsCard.addView(whatsTitle);
+        whatsNew = t("", 14, TXT, false);
+        whatsNew.setLineSpacing(0, 1.25f);
+        whatsNew.setPadding(0, dp(10), 0, 0);
+        whatsCard.addView(whatsNew);
+        LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(-1, -2);
+        wlp.topMargin = dp(14);
+        body.addView(whatsCard, wlp);
+
         TextView note = t("Updates come from the project's release page. Your downloads and settings are kept. Android will ask you to confirm the install.", 12, SUB, false);
         note.setPadding(dp(6), dp(14), dp(6), 0);
         body.addView(note);
@@ -152,6 +172,9 @@ public class UpdateActivity extends Activity {
         super.onDestroy();
     }
 
+    private LinearLayout whatsCard;
+    private TextView whatsTitle, whatsNew;
+
     private long installedCode() {
         try { return getPackageManager().getPackageInfo(getPackageName(), 0).getLongVersionCode(); } catch (Exception e) { return 0; }
     }
@@ -183,39 +206,50 @@ public class UpdateActivity extends Activity {
             long remoteCode = 0;
             String remoteName = "", url = "", notes = "";
             long size = 0;
+            // direct release links first: no API quota, so it works on shared mobile networks too
             try {
-                JSONArray rels = new JSONArray(read(API));
-                outer:
-                for (int i = 0; i < rels.length(); i++) {
-                    JSONObject r = rels.getJSONObject(i);
-                    JSONArray as = r.optJSONArray("assets");
-                    if (as == null) continue;
-                    String apk = "", ver = "";
-                    long sz = 0;
-                    for (int k = 0; k < as.length(); k++) {
-                        JSONObject a = as.getJSONObject(k);
-                        String n = a.optString("name");
-                        if (n.endsWith(".apk")) { apk = a.optString("browser_download_url"); sz = a.optLong("size"); }
-                        if (n.equals("android-version.json")) ver = a.optString("browser_download_url");
+                JSONObject v = new JSONObject(read(BASE + "android-version.json"));
+                remoteCode = v.optLong("versionCode");
+                remoteName = v.optString("versionName");
+                size = v.optLong("size");
+                notes = v.optString("notes");
+                url = BASE + "IDM-By-Encodal.apk";
+            } catch (Exception first) {
+                try {
+                    JSONArray rels = new JSONArray(read(API));
+                    outer:
+                    for (int i = 0; i < rels.length(); i++) {
+                        JSONObject r = rels.getJSONObject(i);
+                        JSONArray as = r.optJSONArray("assets");
+                        if (as == null) continue;
+                        String apk = "", ver = "";
+                        long sz = 0;
+                        for (int k = 0; k < as.length(); k++) {
+                            JSONObject a = as.getJSONObject(k);
+                            String n = a.optString("name");
+                            if (n.endsWith(".apk")) { apk = a.optString("browser_download_url"); sz = a.optLong("size"); }
+                            if (n.equals("android-version.json")) ver = a.optString("browser_download_url");
+                        }
+                        if (apk.isEmpty()) continue;
+                        url = apk;
+                        size = sz;
+                        notes = r.optString("body");
+                        if (!ver.isEmpty()) {
+                            try {
+                                JSONObject v = new JSONObject(read(ver));
+                                remoteCode = v.optLong("versionCode");
+                                remoteName = v.optString("versionName");
+                                if (v.has("notes")) notes = v.optString("notes");
+                            } catch (Exception ignored) { }
+                        }
+                        break outer;
                     }
-                    if (apk.isEmpty()) continue;
-                    url = apk;
-                    size = sz;
-                    notes = r.optString("name");
-                    if (!ver.isEmpty()) {
-                        try {
-                            JSONObject v = new JSONObject(read(ver));
-                            remoteCode = v.optLong("versionCode");
-                            remoteName = v.optString("versionName");
-                        } catch (Exception ignored) { }
-                    }
-                    break outer;
+                    if (url.isEmpty()) err = "No Android release was found yet.";
+                } catch (Exception e) {
+                    err = "Could not reach GitHub. Check your internet connection and try again. (" + first.getClass().getSimpleName() + ")";
                 }
-                if (url.isEmpty()) err = "No Android release was found yet.";
-            } catch (Exception e) {
-                err = "Could not reach the update server (" + e.getMessage() + ").";
             }
-            final String fe = err, fu = url, fn = remoteName;
+            final String fe = err, fu = url, fn = remoteName, fnotes = notes == null ? "" : notes.trim();
             final long fc = remoteCode, fs = size;
             runOnUiThread(() -> {
                 action.setEnabled(true);
@@ -226,6 +260,9 @@ public class UpdateActivity extends Activity {
                     action.setText("Check again");
                     return;
                 }
+                whatsNew.setText(fnotes.isEmpty() ? "" : fnotes);
+                whatsCard.setVisibility(fnotes.isEmpty() ? View.GONE : View.VISIBLE);
+                whatsTitle.setText(fc > installedCode() ? "What's new in this update" : "What's new in this version");
                 boolean newer = fc > installedCode();
                 if (fc == 0) {
                     status.setText("Latest build available");

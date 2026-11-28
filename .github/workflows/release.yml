@@ -23,7 +23,7 @@ jobs:
           files: |
             dist/IDM-By-Encodal-Setup.exe
             dist/idm-by-encodal-extension.zip
-          generate_release_notes: true
+          body_path: CHANGELOG.md
   android:
     runs-on: ubuntu-latest
     needs: windows
@@ -37,10 +37,21 @@ jobs:
       - name: Build
         run: |
           VC=$(( $(date +%s) / 60 ))
-          echo "{\"versionCode\":$VC,\"versionName\":\"$(grep -o "versionName '[^']*'" android/app/build.gradle | cut -d"'" -f2)\"}" > android-version.json
-          cat android-version.json
+          echo "VC=$VC" >> $GITHUB_ENV
           gradle -p android assembleRelease -Pvc=$VC --no-daemon
       - run: cp android/app/build/outputs/apk/release/app-release.apk IDM-By-Encodal.apk
+      - name: Write android-version.json (with release notes)
+        run: |
+          python3 - <<'PY'
+          import json, os, re
+          name = re.search(r"versionName '([^']*)'", open('android/app/build.gradle').read()).group(1)
+          log = open('CHANGELOG.md', encoding='utf-8').read()
+          first = log.split('\n## ')[0].lstrip('# ').strip()
+          json.dump({"versionCode": int(os.environ['VC']), "versionName": name,
+                     "size": os.path.getsize('IDM-By-Encodal.apk'), "notes": first},
+                    open('android-version.json', 'w', encoding='utf-8'), ensure_ascii=False)
+          PY
+          cat android-version.json
       - name: Check the APK is valid
         run: |
           unzip -tq IDM-By-Encodal.apk
@@ -51,6 +62,7 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.TAG }}
+          body_path: CHANGELOG.md
           files: |
             IDM-By-Encodal.apk
             android-version.json

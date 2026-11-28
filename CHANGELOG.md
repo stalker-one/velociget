@@ -1,0 +1,20 @@
+## v0.7.2
+- App update: reliable check (no more "Can't check right now"), now shows what's new in every release
+- Player: opens big/4K/HEVC/AV1 videos straight in the built-in VLC engine, no more long black screen
+- Player: Rotate button moved to the bottom bar
+- YouTube mini window (picture-in-picture) now shows only the video, instantly
+- Files: video thumbnails never stay blank (frame grab, then a play-mark tile)
+
+## v0.7.1
+- New player logic, bottom rotate, YouTube PiP rework, thumbnails fallback
+
+## v0.7.0
+- New launcher icon (indigo → cyan) and a fully redesigned home screen: live stats, quick actions, All/Active/Done filter
+
+## v0.6.0
+- Notification controls: Pause, Next, Mute, Loop, Mini window
+- Mini window (picture-in-picture) and background audio are now separate modes
+- Built-in VLC engine: MKV, HEVC, AVI, FLV, AC3, DTS and more play inside the player
+
+## v0.5.0
+- Files v2 (sort, grid, multi-select, share, recycle bin), image swipe and slideshow, MX-style player tools
