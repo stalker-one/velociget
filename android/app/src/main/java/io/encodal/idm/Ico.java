@@ -10,7 +10,7 @@ import android.widget.TextView;
 /** Clean line icons for the player (drawn, not emoji, so they look the same on every phone). */
 class Ico extends TextView {
     static final int PLAY = 1, PAUSE = 2, BACK10 = 3, FWD10 = 4, VOL = 5, MUTE = 6, LOCK = 7, UNLOCK = 8, FULL = 9, CC = 10, LIST = 11, PREV = 12, NEXT = 13, PIP = 14, TRACKS = 15,
-            DOWNLOAD = 16, FOLDER = 17, GLOBE = 18, YT = 19, COG = 20, BACK = 21, MORE = 22, CHECK = 23, REFRESH = 24, CLOSE = 25, SEARCH = 26, SHARE = 27, TRASH = 28, INFO = 29, SPEED = 30, MOVIE = 31, PICTURE = 32, UPDATE = 40, SORT = 34, GRID = 35, SLIDE = 36, RESTORE = 37, SELECT = 38, HEADSET = 39, CLOUD = 40, MOON = 41, SHUFFLE = 42, LOOP = 43, TIMER = 44, ABREP = 45, EQ = 46, FX = 47, CAMERA = 48, ASPECT = 49;
+            DOWNLOAD = 16, FOLDER = 17, GLOBE = 18, YT = 19, COG = 20, BACK = 21, MORE = 22, CHECK = 23, REFRESH = 24, CLOSE = 25, SEARCH = 26, SHARE = 27, TRASH = 28, INFO = 29, SPEED = 30, MOVIE = 31, PICTURE = 32, UPDATE = 40, SORT = 34, GRID = 35, SLIDE = 36, RESTORE = 37, SELECT = 38, HEADSET = 39, CLOUD = 40, MOON = 41, SHUFFLE = 42, LOOP = 43, TIMER = 44, ABREP = 45, EQ = 46, FX = 47, CAMERA = 48, ASPECT = 49, ROTATE = 50;
     private int kind;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
@@ -357,6 +357,14 @@ class Ico extends TextView {
                 c.drawPath(path, p);
                 path.reset();
                 path.moveTo(cx + s * .25f, cy - s * .25f); path.lineTo(cx + s * .5f, cy); path.lineTo(cx + s * .25f, cy + s * .25f);
+                c.drawPath(path, p);
+                break;
+            case ROTATE:
+                // phone outline + circular arrow
+                c.drawRoundRect(new RectF(cx - s * .32f, cy - s * .2f, cx + s * .32f, cy + s * .78f), s * .12f, s * .12f, p);
+                c.drawArc(new RectF(cx - s * .85f, cy - s * .95f, cx + s * .55f, cy + s * .45f), 200, 110, false, p);
+                path.reset();
+                path.moveTo(cx + s * .38f, cy - s * .7f); path.lineTo(cx + s * .38f, cy - s * .35f); path.lineTo(cx + s * .05f, cy - s * .45f);
                 c.drawPath(path, p);
                 break;
             default:

@@ -496,7 +496,7 @@ public class PreviewActivity extends Activity {
 
     private TextView ctl(String t, View.OnClickListener l) {
         int k = "🔓".equals(t) ? Ico.UNLOCK : "🔊".equals(t) ? Ico.VOL : "⏪".equals(t) ? Ico.BACK10 : "⏸".equals(t) ? Ico.PAUSE
-                : "⏩".equals(t) ? Ico.FWD10 : "⛶".equals(t) ? Ico.FULL : "cc".equals(t) ? Ico.CC : "list".equals(t) ? Ico.LIST : "prev".equals(t) ? Ico.PREV : "next".equals(t) ? Ico.NEXT : "aspect".equals(t) ? Ico.ASPECT : 0;
+                : "⏩".equals(t) ? Ico.FWD10 : "⛶".equals(t) ? Ico.FULL : "cc".equals(t) ? Ico.CC : "list".equals(t) ? Ico.LIST : "prev".equals(t) ? Ico.PREV : "next".equals(t) ? Ico.NEXT : "aspect".equals(t) ? Ico.ASPECT : "rot".equals(t) ? Ico.ROTATE : 0;
         TextView v;
         if (k != 0) {
             v = new Ico(this, k);
@@ -593,7 +593,6 @@ public class PreviewActivity extends Activity {
             goMiniWindow();
         }, "pip");
         toolItem(Ico.CAMERA, "Screenshot", v -> screenshot(), "shot");
-        toolItem(Ico.FULL, "Rotate", v -> rotate(), "rot");
         toolItem(Ico.HEADSET, "Background audio", v -> goBackgroundAudio(), "bg");
         if (plUris != null && plUris.size() > 1) toolItem(Ico.LIST, "Playlist", v -> playlistMenu(), "pl");
         toolItem(Ico.SHARE, "Open with", v -> {
@@ -887,10 +886,11 @@ public class PreviewActivity extends Activity {
             video.setMode(aspect);
             toast(new String[]{"Fit", "Fill (crop)", "Stretch", "16:9", "4:3"}[aspect]);
         });
+        TextView rotB = ctl("rot", v -> rotate());
         boolean multi = plUris != null && plUris.size() > 1;
         prevB.setAlpha(multi ? 1f : 0.35f);
         nextB.setAlpha(multi ? 1f : 0.35f);
-        for (TextView x : new TextView[]{lockBtn, prevB, playBtn, nextB, asp}) {
+        for (TextView x : new TextView[]{lockBtn, rotB, prevB, playBtn, nextB, asp}) {
             int sz = x == playBtn ? 54 : 44;
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(sz), 1);
             if (x == playBtn) lp.setMargins(dp(6), 0, dp(6), 0);
@@ -972,7 +972,7 @@ public class PreviewActivity extends Activity {
             if (!audio) progress.postDelayed(() -> {
                 // picture never appeared (4K / HEVC / AV1 the phone cannot draw): switch to the compatibility player at the same second
                 if (!renderSeen && !webMode && !vlcMode && video != null && video.isPlaying() && mp.getVideoWidth() > 0) startVlc(headers, video.getCurrentPosition());
-            }, 3500);
+            }, 1800);
             progress.removeCallbacks(tick);
             progress.post(tick);
             if (audio) say("♪");
@@ -999,6 +999,11 @@ public class PreviewActivity extends Activity {
             return false;
         });
         try {
+            if (!audio && !uri.startsWith("http") && !deviceCanDecode(uri)) {
+                // the phone cannot draw this file smoothly: go straight to the VLC engine instead of waiting for a black screen
+                startVlc(headers, 0);
+                return;
+            }
             if (uri.startsWith("http")) video.setVideoURI(Uri.parse(uri), headerMap(headers));
             else video.setVideoURI(Uri.parse(uri));
         } catch (Exception e) {
@@ -1007,6 +1012,43 @@ public class PreviewActivity extends Activity {
     }
 
     private boolean vlcMode;
+
+    /** Quick look inside the file: is there a hardware decoder (and audio decoder) able to handle every track at this size? */
+    private boolean deviceCanDecode(String u) {
+        android.media.MediaExtractor ex = new android.media.MediaExtractor();
+        try {
+            Uri uu = Uri.parse(u);
+            if ("content".equals(uu.getScheme()) || "file".equals(uu.getScheme())) ex.setDataSource(this, uu, null);
+            else ex.setDataSource(u);
+            android.media.MediaCodecList list = new android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS);
+            boolean video = false;
+            for (int i = 0; i < ex.getTrackCount(); i++) {
+                android.media.MediaFormat f = ex.getTrackFormat(i);
+                String mime = f.getString(android.media.MediaFormat.KEY_MIME);
+                if (mime == null) continue;
+                if (mime.startsWith("video/")) {
+                    video = true;
+                    String name = list.findDecoderForFormat(f);
+                    if (name == null) return false;
+                    android.media.MediaCodecInfo info = null;
+                    for (android.media.MediaCodecInfo ci : list.getCodecInfos()) if (ci.getName().equals(name)) info = ci;
+                    int w = f.containsKey(android.media.MediaFormat.KEY_WIDTH) ? f.getInteger(android.media.MediaFormat.KEY_WIDTH) : 0;
+                    int h = f.containsKey(android.media.MediaFormat.KEY_HEIGHT) ? f.getInteger(android.media.MediaFormat.KEY_HEIGHT) : 0;
+                    if (info != null && Build.VERSION.SDK_INT >= 29) {
+                        if (!info.isHardwareAccelerated() && w * h > 1280 * 720) return false; // software 1080p/4K stutters or stays black
+                        try { if (w > 0 && !info.getCapabilitiesForType(mime).getVideoCapabilities().isSizeSupported(w, h)) return false; } catch (Exception ignored) { }
+                    }
+                } else if (mime.startsWith("audio/")) {
+                    if (list.findDecoderForFormat(f) == null) return false; // AC3 / DTS / TrueHD: MediaPlayer would play silently
+                }
+            }
+            return video;
+        } catch (Exception e) {
+            return true; // cannot tell: try the normal player first, the watchdog still protects us
+        } finally {
+            try { ex.release(); } catch (Exception ignored) { }
+        }
+    }
 
     /** Universal engine (libVLC) inside this same player: used whenever the phone's own decoder cannot play a file. */
     private void startVlc(final String headers, final int startMs) {

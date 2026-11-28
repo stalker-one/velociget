@@ -9,7 +9,9 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.media.ThumbnailUtils;
@@ -774,6 +776,8 @@ public class DeviceFilesActivity extends Activity {
                 if (m.file != null) bm = m.kind == K_VIDEO ? ThumbnailUtils.createVideoThumbnail(m.file, sz, null) : ThumbnailUtils.createImageThumbnail(m.file, sz, null);
                 else bm = getContentResolver().loadThumbnail(m.uri, sz, null);
             } catch (Exception ignored) { }
+            if (bm == null && m.kind == K_VIDEO) bm = frameFallback(m, side);
+            if (bm == null && m.kind == K_VIDEO) bm = placeholder(m, side);
             if (bm != null) {
                 cache.put(key, bm);
                 final Bitmap fb = bm;
@@ -781,6 +785,53 @@ public class DeviceFilesActivity extends Activity {
             }
         });
         return iv;
+    }
+
+    /** Frame grab for files the media database could not make a thumbnail of (VP9 / AV1 / HEVC / odd containers). */
+    private Bitmap frameFallback(M m, int side) {
+        android.media.MediaMetadataRetriever r = new android.media.MediaMetadataRetriever();
+        try {
+            if (m.file != null) r.setDataSource(m.file.getAbsolutePath()); else r.setDataSource(this, m.uri);
+            long dur = 0;
+            try { dur = Long.parseLong(r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)); } catch (Exception ignored) { }
+            long[] at = {Math.min(dur * 1000 / 5, 8_000_000L), 1_000_000L, 0};
+            for (long t : at) {
+                Bitmap b = Build.VERSION.SDK_INT >= 27
+                        ? r.getScaledFrameAtTime(t, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, side, side)
+                        : r.getFrameAtTime(t, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+                if (b != null) return b;
+            }
+        } catch (Exception ignored) {
+        } finally {
+            try { r.release(); } catch (Exception ignored) { }
+        }
+        return null;
+    }
+
+    /** Never leave a blank tile: dark gradient, play mark and the file type. */
+    private Bitmap placeholder(M m, int side) {
+        Bitmap b = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        Paint pt = new Paint(Paint.ANTI_ALIAS_FLAG);
+        pt.setShader(new android.graphics.LinearGradient(0, 0, side, side, 0xFF1E1B4B, 0xFF0EA5E9, android.graphics.Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, side, side, pt);
+        pt.setShader(null);
+        pt.setColor(0x33FFFFFF);
+        c.drawCircle(side / 2f, side * 0.42f, side * 0.24f, pt);
+        pt.setColor(Color.WHITE);
+        android.graphics.Path tri = new android.graphics.Path();
+        float cx = side / 2f + side * 0.02f, cy = side * 0.42f, r = side * 0.11f;
+        tri.moveTo(cx - r * .7f, cy - r); tri.lineTo(cx + r * 1.1f, cy); tri.lineTo(cx - r * .7f, cy + r);
+        tri.close();
+        c.drawPath(tri, pt);
+        String name = m.name == null ? "" : m.name;
+        int dot = name.lastIndexOf('.');
+        String ext = dot >= 0 ? name.substring(dot + 1).toUpperCase(Locale.US) : "VIDEO";
+        pt.setTextAlign(Paint.Align.CENTER);
+        pt.setTextSize(side * 0.12f);
+        pt.setFakeBoldText(true);
+        c.drawText(ext, side / 2f, side * 0.86f, pt);
+        return b;
     }
 
     private View chev() {

@@ -82,7 +82,7 @@ public class YouTubeActivity extends Activity {
             + "var dd=q('ytm-upsell-dialog-renderer button,ytm-mealbar-promo-renderer button[aria-label*=\"ismiss\"],ytm-mealbar-promo-renderer .mealbar-promo-renderer-dismiss-button button,tp-yt-paper-dialog #dismiss-button button,.ytm-confirm-dialog-renderer button');"
             + "if(dd&&!/Sign in|Subscribe/i.test(dd.textContent||''))dd.click();"
             + "if(v){if(!v.paused)window.__wasPlaying=1;if((window.__bg||window.__pip)&&v.paused&&window.__wasPlaying&&!window.__userPause&&!v.ended)v.play()}"
-            + "if(window.IDMYT&&v){IDMYT.state(!v.paused&&!v.ended,v.videoWidth||0,v.videoHeight||0);IDMYT.pos(v.currentTime||0)}}catch(e){}}"
+            + "if(window.IDMYT&&v){IDMYT.state(!v.paused&&!v.ended,v.videoWidth||0,v.videoHeight||0);IDMYT.pos(v.currentTime||0);if(!window.__pip){var r=v.getBoundingClientRect();IDMYT.rect(r.left,r.top,r.width,r.height,window.innerWidth||1)}}}catch(e){}}"
             + "setInterval(tick,350);})();";
 
     private WebView wv;
@@ -136,7 +136,15 @@ public class YouTubeActivity extends Activity {
 
             @Override protected void onVisibilityChanged(View changed, int v) { super.onVisibilityChanged(changed, View.VISIBLE); }
         };
-        root.addView(wv, new LinearLayout.LayoutParams(-1, 0, 1));
+        wvHost = new FrameLayout(this);
+        wvHost.setClipChildren(true);
+        wvHost.setBackgroundColor(Color.BLACK);
+        wvHost.addView(wv, new FrameLayout.LayoutParams(-1, -1));
+        wvHost.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (!pipOn && !isInPictureInPictureMode()) { fullW = r - l; fullH = b - t; }
+            else applyPipTransform();
+        });
+        root.addView(wvHost, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(root);
 
         WebSettings s = wv.getSettings();
@@ -152,6 +160,13 @@ public class YouTubeActivity extends Activity {
         wv.addJavascriptInterface(new Object() {
             @JavascriptInterface
             public void pos(double t) { lastPos = t; }
+
+            @JavascriptInterface
+            public void rect(double l, double t, double w, double h, double iw) {
+                if (pipOn || w < 40 || h < 40 || iw <= 0) return;
+                double k = fullW > 0 ? fullW / iw : getResources().getDisplayMetrics().density;
+                pvx = (float) (l * k); pvy = (float) (t * k); pvw = (float) (w * k); pvh = (float) (h * k);
+            }
 
             @JavascriptInterface
             public void state(boolean p, int w, int h) {
@@ -272,6 +287,44 @@ public class YouTubeActivity extends Activity {
 
     private Ico headBtn;
     private boolean ytMuted, ytLoop;
+    private FrameLayout wvHost;
+    private boolean pipOn;
+    private int fullW, fullH;
+    private float pvx, pvy, pvw, pvh;
+
+    /** Show ONLY the video in the mini window: the page keeps its full-screen layout and is scaled so the player fills the window. Instant, no reflow. */
+    private void prepPip() {
+        if (pipOn || wv == null) return;
+        pipOn = true;
+        if (fullW > 0 && fullH > 0) wv.setLayoutParams(new FrameLayout.LayoutParams(fullW, fullH));
+        wv.setPivotX(0f); wv.setPivotY(0f);
+        applyPipTransform();
+    }
+
+    private void applyPipTransform() {
+        if (!pipOn || wv == null || wvHost == null) return;
+        float hw = wvHost.getWidth(), hh = wvHost.getHeight();
+        if (hw <= 0 || hh <= 0 || pvw <= 0 || pvh <= 0) return;
+        float s = Math.min(hw / pvw, hh / pvh);
+        wv.setScaleX(s); wv.setScaleY(s);
+        wv.setTranslationX((hw - pvw * s) / 2f - pvx * s);
+        wv.setTranslationY((hh - pvh * s) / 2f - pvy * s);
+    }
+
+    private void leavePip() {
+        pipOn = false;
+        if (wv == null) return;
+        wv.setScaleX(1f); wv.setScaleY(1f); wv.setTranslationX(0f); wv.setTranslationY(0f);
+        wv.setLayoutParams(new FrameLayout.LayoutParams(-1, -1));
+    }
+
+    private Rational pipRatio() {
+        if (pvw > 0 && pvh > 0) {
+            float r = Math.max(0.42f, Math.min(2.39f, pvw / pvh));
+            return new Rational(Math.round(r * 1000), 1000);
+        }
+        return new Rational(Math.max(1, Math.min(vw, vh * 2)), Math.max(1, vh));
+    }
     private String ytMode = "audio";
     private void pushState() { BgPlayService.state(this, ytMode, ytMuted, ytLoop); }
 
@@ -333,7 +386,7 @@ public class YouTubeActivity extends Activity {
     private void pipParams() {
         if (Build.VERSION.SDK_INT < 26) return;
         try {
-            PictureInPictureParams.Builder pb = new PictureInPictureParams.Builder().setAspectRatio(new Rational(Math.max(1, Math.min(vw, vh * 2)), Math.max(1, vh)));
+            PictureInPictureParams.Builder pb = new PictureInPictureParams.Builder().setAspectRatio(pipRatio());
             java.util.ArrayList<android.app.RemoteAction> acts = new java.util.ArrayList<>();
             acts.add(new android.app.RemoteAction(android.graphics.drawable.Icon.createWithResource(this, playing ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play),
                     playing ? "Pause" : "Play", "Play / pause",
@@ -352,8 +405,10 @@ public class YouTubeActivity extends Activity {
             // style the page for the small window BEFORE it shrinks: no flash of YouTube controls, no waiting for the callback
             wv.evaluateJavascript("window.__pip=1;window.__userPause=0;document.documentElement.classList.add('idm-pip');var v=document.querySelector('video');if(v&&v.paused)v.play()", null);
             pipParams();
-            enterPictureInPictureMode(new PictureInPictureParams.Builder().setAspectRatio(new Rational(Math.max(1, Math.min(vw, vh * 2)), Math.max(1, vh))).build());
+            prepPip();
+            enterPictureInPictureMode(new PictureInPictureParams.Builder().setAspectRatio(pipRatio()).build());
         } catch (Exception e) {
+            leavePip();
             Toast.makeText(this, "Allow picture-in-picture for this app in Android settings", Toast.LENGTH_LONG).show();
         }
     }
@@ -494,6 +549,7 @@ public class YouTubeActivity extends Activity {
         super.onPictureInPictureModeChanged(inPip, c);
         top.setVisibility(inPip ? View.GONE : View.VISIBLE);
         bar.setVisibility(View.GONE);
+        if (inPip) prepPip(); else leavePip();
         if (!inPip) { ytMode = "audio"; pushState(); }
         final String js = "window.__pip=" + (inPip ? 1 : 0) + ";window.__userPause=0;document.documentElement.classList." + (inPip ? "add" : "remove") + "('idm-pip');window.dispatchEvent(new Event('resize'));var v=document.querySelector('video');if(v&&" + inPip + "&&v.paused&&!window.__userPause)v.play()";
         wv.evaluateJavascript(js, null);
