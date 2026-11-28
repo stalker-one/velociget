@@ -176,7 +176,7 @@ public class YouTubeActivity extends Activity {
                 if (changed) runOnUiThread(() -> {
                     BgPlayService.refresh(YouTubeActivity.this, pageTitle, playing);
                     pipParams();
-                    if (playing && bgWanted()) prefetchAudio();
+                    if (playing) prefetchAudio();
                 });
             }
         }, "IDMYT");
@@ -348,8 +348,16 @@ public class YouTubeActivity extends Activity {
     private Ico ibtn(int kind, int color, View.OnClickListener l) {
         Ico i = new Ico(this, kind);
         i.color(color);
+        i.setPadding(dp(9), dp(9), dp(9), dp(9));
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+        g.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        g.setColor(0x26FFFFFF);
+        g.setStroke(dp(1), 0x22FFFFFF);
+        i.setBackground(g);
         i.setOnClickListener(l);
-        i.setLayoutParams(new LinearLayout.LayoutParams(dp(44), dp(40)));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(38), dp(38));
+        lp.leftMargin = dp(6);
+        i.setLayoutParams(lp);
         return i;
     }
 
@@ -392,13 +400,49 @@ public class YouTubeActivity extends Activity {
                     playing ? "Pause" : "Play", "Play / pause",
                     android.app.PendingIntent.getBroadcast(this, 5, new Intent(BgPlayService.TOGGLE).setPackage(getPackageName()), android.app.PendingIntent.FLAG_IMMUTABLE | android.app.PendingIntent.FLAG_UPDATE_CURRENT)));
             pb.setActions(acts);
-            if (Build.VERSION.SDK_INT >= 31) pb.setAutoEnterEnabled(playing);
+            if (Build.VERSION.SDK_INT >= 31) pb.setAutoEnterEnabled(false);
             setPictureInPictureParams(pb.build());
         } catch (Exception ignored) { }
     }
 
+    /** Mini window: the video opens in the app's own player (a real video surface, never black) and shrinks into picture-in-picture. */
     private void enterPip() {
         if (Build.VERSION.SDK_INT < 26) { Toast.makeText(this, "Mini player needs Android 8 or newer", Toast.LENGTH_SHORT).show(); return; }
+        final String page = wv == null ? null : wv.getUrl();
+        if (page != null && (page.contains("watch") || page.contains("youtu.be") || page.contains("shorts"))) {
+            if (page.equals(vidFor) && !vidUrl.isEmpty()) { openMini(); return; }
+            Toast.makeText(this, "Preparing the mini window…", Toast.LENGTH_SHORT).show();
+            if (!prefetching) prefetchAudio();
+            new Thread(() -> {
+                long t0 = System.currentTimeMillis();
+                while (System.currentTimeMillis() - t0 < 12000 && !(page.equals(vidFor) && !vidUrl.isEmpty())) {
+                    try { Thread.sleep(250); } catch (InterruptedException ignored) { }
+                    if (!prefetching && !page.equals(vidFor)) prefetchAudio();
+                }
+                runOnUiThread(() -> {
+                    if (isFinishing() || wv == null) return;
+                    if (page.equals(vidFor) && !vidUrl.isEmpty()) openMini(); else enterPagePip();
+                });
+            }).start();
+            return;
+        }
+        enterPagePip();
+    }
+
+    private void openMini() {
+        try {
+            wv.evaluateJavascript("(function(){var v=document.querySelector('video');if(v){window.__userPause=1;v.pause()}})()", null);
+            Intent in = new Intent(this, PreviewActivity.class)
+                    .putExtra("uri", vidUrl).putExtra("headers", vidHdr).putExtra("title", pageTitle == null ? "YouTube" : pageTitle)
+                    .putExtra("mime", "video/mp4").putExtra("start_ms", (int) (lastPos * 1000)).putExtra("pipnow", true);
+            startActivity(in);
+        } catch (Exception e) {
+            enterPagePip();
+        }
+    }
+
+    /** Fallback: show the page's own player in the mini window. */
+    private void enterPagePip() {
         try {
             ytMode = "pip";
             pushState();
@@ -415,9 +459,8 @@ public class YouTubeActivity extends Activity {
 
     @Override
     protected void onUserLeaveHint() {
-        if (playing && Prefs.getBool(this, "autopip", true) && Build.VERSION.SDK_INT >= 26 && !isInPictureInPictureMode()) {
-            try { enterPip(); } catch (Exception ignored) { }
-        }
+        // Home press: the sound keeps going natively (background audio); the mini window is opened with the PiP button
+
     }
 
     // ---- background playback: the page's own player is unreliable with the screen off, so the sound moves to a native player ----
@@ -447,6 +490,7 @@ public class YouTubeActivity extends Activity {
     }
 
     private volatile boolean prefetching;
+    private volatile String vidUrl = "", vidHdr = "", vidFor = "";
 
     /** Finds the audio stream of the current video in the background so that going to the background is instant. */
     private void prefetchAudio() {
@@ -463,6 +507,12 @@ public class YouTubeActivity extends Activity {
                     boolean bm = best != null && (best.ext.equals("m4a") || best.ext.equals("mp4"));
                     if (best == null || (m4a && !bm) || (m4a == bm && f.size > best.size)) best = f;
                 }
+                Extractor.Fmt bv = null;
+                for (Extractor.Fmt f : in.fmts) {
+                    if (!f.video || !f.audio || f.url.isEmpty() || !f.audioUrl.isEmpty()) continue;
+                    if (bv == null || (bv.hls && !f.hls) || (bv.hls == f.hls && f.size > bv.size)) bv = f;
+                }
+                if (bv != null) { vidUrl = bv.url; vidHdr = bv.headers; vidFor = page; }
                 if (best == null) { lastErr = "no audio stream found"; }
                 else { audioUrl = best.url; audioHdr = best.headers; audioFor = page; lastErr = ""; }
             } catch (Throwable e) {

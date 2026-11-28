@@ -52,10 +52,16 @@ public class PlayerView extends SurfaceView implements SurfaceHolder.Callback {
             release();
             vlcReadyCb = ready; vlcErrorCb = error; vlcStart = startMs; vlcReady = false;
             java.util.ArrayList<String> o = new java.util.ArrayList<>();
-            o.add("--network-caching=3000");
+            o.add("--network-caching=2500");
+            o.add("--file-caching=1200");
             o.add("--audio-time-stretch");
-            o.add("--no-drop-late-frames");
-            o.add("--no-skip-frames");
+            o.add("--drop-late-frames");      // keep audio/video in sync instead of lagging behind
+            o.add("--skip-frames");
+            o.add("--avcodec-fast");          // speed tricks in the software decoder
+            o.add("--avcodec-skiploopfilter=4"); // skip the deblocking filter: the biggest 4K saving
+            o.add("--avcodec-threads=0");     // use every CPU core
+            o.add("--clock-jitter=0");
+            o.add("--clock-synchro=0");
             lib = new org.videolan.libvlc.LibVLC(getContext().getApplicationContext(), o);
             vlc = new org.videolan.libvlc.MediaPlayer(lib);
             org.videolan.libvlc.Media m;

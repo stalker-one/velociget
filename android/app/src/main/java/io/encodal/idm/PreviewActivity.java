@@ -175,6 +175,8 @@ public class PreviewActivity extends Activity {
         plNames = getIntent().getStringArrayListExtra("pl_names");
         plMimes = getIntent().getStringArrayListExtra("pl_mimes");
         plIdx = getIntent().getIntExtra("pl_index", 0);
+        startAtMs = getIntent().getIntExtra("start_ms", 0);
+        pendingPip = getIntent().getBooleanExtra("pipnow", false);
         if (uri == null) { finish(); return; }
         if (mime == null) mime = "";
 
@@ -187,39 +189,62 @@ public class PreviewActivity extends Activity {
         bar.setPadding(dp(4), dp(4), dp(4), dp(14));
         bar.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xCC000000, 0x00000000}));
         Ico close = new Ico(this, Ico.BACK);
+        close.setPadding(dp(9), dp(9), dp(9), dp(9));
+        close.setBackground(glass(20, true));
         close.setOnClickListener(v -> finish());
-        bar.addView(close, new LinearLayout.LayoutParams(dp(42), dp(40)));
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(dp(40), dp(40));
+        clp.leftMargin = dp(6); clp.rightMargin = dp(10);
+        bar.addView(close, clp);
+        LinearLayout tcol = new LinearLayout(this);
+        tcol.setOrientation(LinearLayout.VERTICAL);
         TextView t = new TextView(this);
         t.setText(title == null || title.isEmpty() ? "Preview" : title);
         t.setTextColor(Color.WHITE);
         t.setTypeface(Typeface.DEFAULT_BOLD);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         t.setSingleLine(true);
         t.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
         titleView = t;
-        bar.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+        tcol.addView(t);
+        subTitle = new TextView(this);
+        subTitle.setTextColor(0xB3FFFFFF);
+        subTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        subTitle.setSingleLine(true);
+        subTitle.setText("IDM By Encodal player");
+        tcol.addView(subTitle);
+        bar.addView(tcol, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout pillBar = new LinearLayout(this);
+        pillBar.setGravity(Gravity.CENTER_VERTICAL);
+        pillBar.setBackground(glass(22, false));
+        pillBar.setPadding(dp(4), 0, dp(4), 0);
         if (plUris != null && plUris.size() > 1) {
             TextView pv = new Ico(this, Ico.PREV);
-            pv.setPadding(dp(14), dp(6), dp(14), dp(6));
+            pv.setPadding(dp(10), dp(10), dp(10), dp(10));
             pv.setOnClickListener(v -> step(-1));
-            bar.addView(pv, new LinearLayout.LayoutParams(dp(42), dp(40)));
+            pillBar.addView(pv, new LinearLayout.LayoutParams(dp(38), dp(40)));
             TextView nx = new Ico(this, Ico.NEXT);
-            nx.setPadding(dp(14), dp(6), dp(14), dp(6));
+            nx.setPadding(dp(10), dp(10), dp(10), dp(10));
             nx.setOnClickListener(v -> step(1));
-            bar.addView(nx, new LinearLayout.LayoutParams(dp(42), dp(40)));
+            pillBar.addView(nx, new LinearLayout.LayoutParams(dp(38), dp(40)));
         }
         auTop = new Ico(this, Ico.TRACKS);
+        auTop.setPadding(dp(10), dp(10), dp(10), dp(10));
         auTop.setOnClickListener(v -> audioMenu());
-        bar.addView(auTop, new LinearLayout.LayoutParams(dp(42), dp(40)));
+        pillBar.addView(auTop, new LinearLayout.LayoutParams(dp(38), dp(40)));
         ccTop = new Ico(this, Ico.CC);
+        ccTop.setPadding(dp(10), dp(10), dp(10), dp(10));
         ccTop.setOnClickListener(v -> subMenu());
-        bar.addView(ccTop, new LinearLayout.LayoutParams(dp(42), dp(40)));
+        pillBar.addView(ccTop, new LinearLayout.LayoutParams(dp(38), dp(40)));
         hwBtn = new TextView(this);
         hwBtn.setText("HW");
         hwBtn.setTextColor(Color.WHITE);
         hwBtn.setTypeface(Typeface.DEFAULT_BOLD);
-        hwBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        hwBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         hwBtn.setGravity(Gravity.CENTER);
+        GradientDrawable badge = new GradientDrawable();
+        badge.setColor(0xFF4F46E5);
+        badge.setCornerRadius(dp(10));
+        hwBtn.setBackground(badge);
         hwBtn.setOnClickListener(v -> {
             if (webMode || vlcMode) { toast("Already using the VLC engine"); return; }
             new android.app.AlertDialog.Builder(this).setTitle("Decoder").setMessage("HW: the phone's hardware decoder (fast, battery friendly).\nSW: the built-in VLC engine. It plays every format (MKV, HEVC, AVI, FLV, AC3, DTS, WebM…) inside this player.")
@@ -227,10 +252,16 @@ public class PreviewActivity extends Activity {
                     .setNegativeButton("Keep HW", null).show();
         });
         pipTop = hwBtn;
-        bar.addView(hwBtn, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(dp(38), dp(24));
+        hlp.leftMargin = dp(2); hlp.rightMargin = dp(2);
+        pillBar.addView(hwBtn, hlp);
         moreTop = new Ico(this, Ico.MORE);
+        moreTop.setPadding(dp(10), dp(10), dp(10), dp(10));
         moreTop.setOnClickListener(v -> { stripScroll.setVisibility(stripScroll.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE); kick(); });
-        bar.addView(moreTop, new LinearLayout.LayoutParams(dp(36), dp(40)));
+        pillBar.addView(moreTop, new LinearLayout.LayoutParams(dp(38), dp(40)));
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(-2, dp(40));
+        plp.rightMargin = dp(8);
+        bar.addView(pillBar, plp);
         topWrap = new LinearLayout(this);
         topWrap.setOrientation(LinearLayout.VERTICAL);
         topWrap.addView(bar, new LinearLayout.LayoutParams(-1, -2));
@@ -966,8 +997,10 @@ public class PreviewActivity extends Activity {
             mp.setLooping(false);
             try { mp.setVolume(muted ? 0f : 1f, muted ? 0f : 1f); } catch (Exception ignored) { }
             if (speed != 1f) setSpeed(speed);
+            if (startAtMs > 0) { video.seekTo(startAtMs); startAtMs = 0; }
             video.start();
             startBg();
+            if (pendingPip) { pendingPip = false; progress.postDelayed(this::goMiniWindow, 300); }
             renderSeen = false;
             if (!audio) progress.postDelayed(() -> {
                 // picture never appeared (4K / HEVC / AV1 the phone cannot draw): switch to the compatibility player at the same second
@@ -1011,7 +1044,18 @@ public class PreviewActivity extends Activity {
         }
     }
 
-    private boolean vlcMode;
+    private TextView subTitle;
+
+    private GradientDrawable glass(int radiusDp, boolean round) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(0x55000000);
+        g.setStroke(dp(1), 0x26FFFFFF);
+        if (round) g.setShape(GradientDrawable.OVAL); else g.setCornerRadius(dp(radiusDp));
+        return g;
+    }
+
+    private boolean vlcMode, pendingPip;
+    private int startAtMs;
 
     /** Quick look inside the file: is there a hardware decoder (and audio decoder) able to handle every track at this size? */
     private boolean deviceCanDecode(String u) {
@@ -1056,15 +1100,18 @@ public class PreviewActivity extends Activity {
         vlcMode = true;
         player = null;
         spinner.setVisibility(View.VISIBLE);
-        if (hwBtn != null) hwBtn.setText("VLC");
+        if (hwBtn != null) { hwBtn.setText("VLC"); if (subTitle != null) subTitle.setText("VLC engine · all formats"); }
         final String hdr = headers;
-        boolean ok = video.playVlc(Uri.parse(uri), uri.startsWith("http") ? headerMap(hdr) : null, startMs, () -> {
+        progress.removeCallbacks(tick);
+        progress.post(tick);
+        boolean ok = video.playVlc(Uri.parse(uri), uri.startsWith("http") ? headerMap(hdr) : null, startMs > 0 ? startMs : startAtMs, () -> {
             spinner.setVisibility(View.GONE);
             renderSeen = true;
             if (speed != 1f) setSpeed(speed);
             if (muted) video.vlcVolume(0);
             startBg();
             kick();
+            if (pendingPip) { pendingPip = false; goMiniWindow(); }
         }, () -> { vlcMode = false; webFallback(hdr, video.getCurrentPosition() / 1000); });
         if (!ok) { vlcMode = false; webFallback(hdr, startMs / 1000); }
         else toast("Playing with the built-in VLC engine");

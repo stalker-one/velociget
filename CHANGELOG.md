@@ -1,3 +1,9 @@
+## v0.8.0
+- Player: modern top bar (glass buttons, grouped tools, engine badge) and live time / seek bar in VLC mode (was stuck at 00:00)
+- Player: much smoother 4K / heavy videos in the VLC engine (frame dropping, fast decode, all CPU cores)
+- YouTube mini window (picture-in-picture) now opens the video in the app's own player, so it is never black
+- YouTube top bar: modern round glass icon buttons
+
 ## v0.7.2
 - App update: reliable check (no more "Can't check right now"), now shows what's new in every release
 - Player: opens big/4K/HEVC/AV1 videos straight in the built-in VLC engine, no more long black screen
