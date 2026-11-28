@@ -140,8 +140,8 @@ public class YouTubeActivity extends Activity {
         wvHost.setClipChildren(true);
         wvHost.setBackgroundColor(Color.BLACK);
         wvHost.addView(wv, new FrameLayout.LayoutParams(-1, -1));
-        wvHost.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
-            if (!pipOn && !isInPictureInPictureMode()) { fullW = r - l; fullH = b - t; }
+        wvHost.addOnLayoutChangeListener((hv, hl, ht, hr, hb, ol, ot, orr, ob) -> {
+            if (!pipOn && !isInPictureInPictureMode()) { fullW = hr - hl; fullH = hb - ht; }
             else applyPipTransform();
         });
         root.addView(wvHost, new LinearLayout.LayoutParams(-1, 0, 1));
