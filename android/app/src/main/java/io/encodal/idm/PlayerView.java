@@ -19,7 +19,20 @@ public class PlayerView extends SurfaceView implements SurfaceHolder.Callback {
     private int vw, vh, seekAfter = -1, mode;
 
     /** 0 fit, 1 fill (crop), 2 stretch, 3 16:9, 4 4:3 */
-    public void setMode(int m) { mode = m; requestLayout(); }
+    public void setMode(int m) { mode = m; requestLayout(); applyVlcScale(); }
+
+    private void applyVlcScaleSafe() { applyVlcScale(); }
+
+    private void applyVlcScale() {
+        if (!vlcOn || vlc == null) return;
+        try {
+            org.videolan.libvlc.MediaPlayer.ScaleType[] st = {
+                org.videolan.libvlc.MediaPlayer.ScaleType.SURFACE_BEST_FIT, org.videolan.libvlc.MediaPlayer.ScaleType.SURFACE_FILL,
+                org.videolan.libvlc.MediaPlayer.ScaleType.SURFACE_FIT_SCREEN, org.videolan.libvlc.MediaPlayer.ScaleType.SURFACE_16_9,
+                org.videolan.libvlc.MediaPlayer.ScaleType.SURFACE_4_3};
+            vlc.setVideoScale(st[Math.max(0, Math.min(4, mode))]);
+        } catch (Throwable ignored) { }
+    }
     public int getMode() { return mode; }
     private Uri uri;
     private Map<String, String> headers;
@@ -59,12 +72,9 @@ public class PlayerView extends SurfaceView implements SurfaceHolder.Callback {
             o.add("--file-caching=1200");
             o.add("--audio-time-stretch");
             o.add("--drop-late-frames");      // keep audio/video in sync instead of lagging behind
-            o.add("--skip-frames");
             o.add("--avcodec-fast");          // speed tricks in the software decoder
             o.add("--avcodec-skiploopfilter=4"); // skip the deblocking filter: the biggest 4K saving
             o.add("--avcodec-threads=0");     // use every CPU core
-            o.add("--clock-jitter=0");
-            o.add("--clock-synchro=0");
             lib = new org.videolan.libvlc.LibVLC(getContext().getApplicationContext(), o);
             vlc = new org.videolan.libvlc.MediaPlayer(lib);
             org.videolan.libvlc.Media m;
@@ -102,6 +112,7 @@ public class PlayerView extends SurfaceView implements SurfaceHolder.Callback {
                         break;
                     case org.videolan.libvlc.MediaPlayer.Event.Vout:
                         voutSeen = true;
+                        post(this::applyVlcScaleSafe);
                         try {
                             org.videolan.libvlc.interfaces.IMedia.VideoTrack t = vlc.getCurrentVideoTrack();
                             if (t != null && t.width > 0) { vw = t.width; vh = t.height; post(this::requestLayout); }
@@ -138,6 +149,7 @@ public class PlayerView extends SurfaceView implements SurfaceHolder.Callback {
             v.attachViews();
             v.setWindowSize(Math.max(1, getWidth()), Math.max(1, getHeight()));
             vlcAttached = true;
+            applyVlcScale();
             voutSeen = false;
             voutTries = 0;
             postDelayed(voutWatch, 1400);
@@ -307,6 +319,10 @@ public class PlayerView extends SurfaceView implements SurfaceHolder.Callback {
 
     @Override protected void onMeasure(int wSpec, int hSpec) {
         int sw = MeasureSpec.getSize(wSpec), sh = MeasureSpec.getSize(hSpec);
+        if (vlcOn) {   // VLC scales the picture itself: the surface must stay full size or the picture lands in a small off-centre box / goes black
+            setMeasuredDimension(sw, sh);
+            return;
+        }
         int w = getDefaultSize(vw, wSpec), h = getDefaultSize(vh, hSpec);
         if (vw > 0 && vh > 0) {
             float ar = mode == 3 ? 16f / 9f : mode == 4 ? 4f / 3f : (float) vw / vh;

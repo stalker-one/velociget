@@ -436,7 +436,7 @@ public class YouTubeActivity extends Activity {
                 }
                 runOnUiThread(() -> {
                     if (isFinishing() || wv == null) return;
-                    if (page.equals(vidFor) && !vidUrl.isEmpty()) openMini(); else Toast.makeText(this, "Couldn't prepare the mini window for this video", Toast.LENGTH_LONG).show();
+                    if (page.equals(vidFor) && !vidUrl.isEmpty()) openMini(); else Toast.makeText(this, "Mini window could not start" + (lastErr.isEmpty() ? "" : ": " + lastErr), Toast.LENGTH_LONG).show();
                 });
             }).start();
             return;

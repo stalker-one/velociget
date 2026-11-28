@@ -1,3 +1,8 @@
+## v0.8.3
+- Player: fixes black / half-size / off-centre picture while sound plays (VLC now scales the picture itself, surface stays full size, sync flags that dropped frames removed)
+- Player: aspect buttons (Fit / Fill / Stretch / 16:9 / 4:3) now work inside the VLC engine
+- YouTube mini window: shows the real reason if it cannot start instead of silently leaving the app
+
 ## v0.8.2
 - Player: the universal VLC engine is now the default for every file (plays everything, no more "sometimes video / sometimes only sound")
 - Music: audio files get a professional visualizer - cover art (or a big music note) in a circle with dancing bars, ripple waves and a wave line
