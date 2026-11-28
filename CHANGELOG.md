@@ -1,3 +1,7 @@
+## v0.8.2
+- Player: the universal VLC engine is now the default for every file (plays everything, no more "sometimes video / sometimes only sound")
+- Music: audio files get a professional visualizer - cover art (or a big music note) in a circle with dancing bars, ripple waves and a wave line
+
 ## v0.8.1
 - YouTube: ads removed at the source (video ads, sponsored cards, promoted results, banners) plus extra ad-request blocking
 - Player: fixes "audio plays but no picture" in the VLC engine (video output auto re-attaches)

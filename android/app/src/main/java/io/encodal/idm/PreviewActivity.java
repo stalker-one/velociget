@@ -147,6 +147,7 @@ public class PreviewActivity extends Activity {
                 cur.setText(clock(p));
                 if (abState == 2 && p >= abB) video.seekTo(abA);
                 ((Ico) playBtn).setKind(video.isPlaying() ? Ico.PAUSE : Ico.PLAY);
+                if (viz != null) viz.setPlaying(video.isPlaying());
             }
             progress.postDelayed(this, 400);
         }
@@ -1004,6 +1005,11 @@ public class PreviewActivity extends Activity {
         video = new PlayerView(this);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER);
         stage.addView(video, 0, lp);
+        if (audio) {
+            viz = new AudioViz(this);
+            stage.addView(viz, 1, new FrameLayout.LayoutParams(-1, -1));
+            loadArt();
+        }
         attachControls(audio);
         video.setOnPreparedListener(mp -> {
             player = mp;
@@ -1052,7 +1058,7 @@ public class PreviewActivity extends Activity {
                 startVlc(headers, 0);
                 return;
             }
-            if (getIntent().getStringExtra("audio_uri") != null) { startVlc(headers, 0); return; }
+            if (Prefs.getBool(this, "vlc_default", true)) { startVlc(headers, 0); return; }   // one engine for everything: no more "sometimes video, sometimes only sound"
             if (uri.startsWith("http")) video.setVideoURI(Uri.parse(uri), headerMap(headers));
             else video.setVideoURI(Uri.parse(uri));
         } catch (Exception e) {
@@ -1131,7 +1137,25 @@ public class PreviewActivity extends Activity {
             if (pendingPip) { pendingPip = false; goMiniWindow(); }
         }, () -> { vlcMode = false; webFallback(hdr, video.getCurrentPosition() / 1000); });
         if (!ok) { vlcMode = false; webFallback(hdr, startMs / 1000); }
-        else toast("Playing with the built-in VLC engine");
+    }
+
+    private AudioViz viz;
+
+    /** Cover art for the music screen: embedded picture of a local file, else the music note stays. */
+    private void loadArt() {
+        final String u = uri;
+        new Thread(() -> {
+            try {
+                android.media.MediaMetadataRetriever mr = new android.media.MediaMetadataRetriever();
+                if (u.startsWith("http")) return;
+                if (u.startsWith("content") || u.startsWith("file")) mr.setDataSource(this, Uri.parse(u)); else mr.setDataSource(u);
+                byte[] pic = mr.getEmbeddedPicture();
+                mr.release();
+                if (pic == null) return;
+                final Bitmap b = BitmapFactory.decodeByteArray(pic, 0, pic.length);
+                if (b != null) runOnUiThread(() -> { if (viz != null) viz.setArt(b); });
+            } catch (Throwable ignored) { }
+        }).start();
     }
 
     /** Formats the phone's own player cannot decode (VP9 / AV1 .webm, some .mkv, Opus): the web engine plays them in software. */
