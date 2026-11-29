@@ -162,6 +162,7 @@ public class BrowserActivity extends Activity {
             }
         });
         root.addView(wv, new LinearLayout.LayoutParams(-1, 0, 1));
+        root.addView(Nav.bar(this, Nav.BROWSER));
         setContentView(root);
         String u = getIntent().getStringExtra("url");
         wv.loadUrl(u == null || u.isEmpty() ? "https://www.google.com" : u);

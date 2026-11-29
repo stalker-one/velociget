@@ -177,6 +177,12 @@ public class SettingsActivity extends Activity {
                 })
                 .setNegativeButton("Cancel", null).show()));
         ab.addView(r);
+
+        LinearLayout lg = section(body, "Legal and help");
+        for (int k = 0; k < LegalText.KEYS.length; k++) {
+            final int idx = k;
+            lg.addView(button(LegalText.TITLES[k], v -> startActivity(new Intent(this, LegalActivity.class).putExtra("page", idx))));
+        }
         setContentView(root);
     }
 

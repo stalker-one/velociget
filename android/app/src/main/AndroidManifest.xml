@@ -85,6 +85,11 @@
 
         <activity
             android:name=".DeviceFilesActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:exported="false" />
+
+        <activity
+            android:name=".LegalActivity"
             android:exported="false" />
 
         <activity

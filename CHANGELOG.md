@@ -1,3 +1,11 @@
+## v0.9.2
+- Player: removed the automatic "restart after 1-2 seconds" and added a freeze-recovery after seeking
+- Files: stays in the folder you were in after playing a file (no more jump back to the main Files page)
+- Files: real previews for every file type - app icons for APKs, first page for PDFs, cover art for music, colour-coded type tiles (DOC, XLS, ZIP, ...) for everything else
+- Files: richer Details (resolution, duration, bitrate, dimensions, APK package/version)
+- New: Privacy Policy, Terms and Conditions, Disclaimer, Cookie Policy, DMCA, About and Contact - in the app (More > Legal and help) and on the website
+- New modern floating bottom bar with brand gradient, also shown in the browser
+
 ## v0.9.1
 - Start-up animation now has its sound (sped up with the video) and a Skip button (top right); tapping the screen no longer skips
 - YouTube mini window: lighter page styling so the small window appears faster and the video/sound start sooner

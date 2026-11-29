@@ -110,11 +110,6 @@ public class PlayerView extends SurfaceView implements SurfaceHolder.Callback {
             vlc.setEventListener(ev -> {
                 switch (ev.type) {
                     case org.videolan.libvlc.MediaPlayer.Event.Playing:
-                        if (!kicked) {
-                            kicked = true;
-                            // HW decoder sometimes starts without drawing until the first seek: do that seek ourselves
-                            postDelayed(() -> { try { if (vlcOn && vlc != null && vlc.getVideoTracksCount() > 0 && vlc.isPlaying()) vlc.setTime(Math.max(0, vlc.getTime())); } catch (Throwable ignored) { } }, 1300);
-                        }
                         if (!vlcReady && audioSlave != null) {
                             try { vlc.addSlave(org.videolan.libvlc.interfaces.IMedia.Slave.Type.Audio, Uri.parse(audioSlave), true); } catch (Throwable ignored) { }
                         }
@@ -311,7 +306,19 @@ public class PlayerView extends SurfaceView implements SurfaceHolder.Callback {
     }
 
     public void seekTo(int ms) {
-        if (vlcOn) { try { vlc.setTime(ms); } catch (Throwable ignored) { } return; }
+        if (vlcOn) {
+            try {
+                vlc.setTime(ms);
+                final long want = ms;
+                // a seek can leave the decoder frozen: if the clock has not moved a moment later, nudge it once
+                postDelayed(() -> { try {
+                    if (vlcOn && vlc != null && vlc.isPlaying() && Math.abs(vlc.getTime() - want) < 250) {
+                        postDelayed(() -> { try { if (vlcOn && vlc != null && vlc.isPlaying() && Math.abs(vlc.getTime() - want) < 400) vlc.setTime(want + 500); } catch (Throwable ignored) { } }, 1200);
+                    }
+                } catch (Throwable ignored) { } }, 1500);
+            } catch (Throwable ignored) { }
+            return;
+        }
         if (mp != null && prepared) { try { mp.seekTo(ms); } catch (Exception ignored) { } } else seekAfter = ms;
     }
 

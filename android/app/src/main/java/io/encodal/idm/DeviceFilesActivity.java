@@ -87,6 +87,8 @@ public class DeviceFilesActivity extends Activity {
     private final ExecutorService pool = Executors.newFixedThreadPool(3);
     private final android.util.LruCache<String, Bitmap> cache = new android.util.LruCache<>(160);
     private int gen;
+    private static int sTab = -1;
+    private static String sOpen, sDir;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -98,6 +100,7 @@ public class DeviceFilesActivity extends Activity {
         SUB = dk ? 0xFF93A0B8 : 0xFF64748B;
         LINE = dk ? 0xFF22304A : 0xFFE2E8F0;
         FIELD = dk ? 0xFF0E1626 : 0xFFF8FAFC;
+        if (sTab >= 0) { tab = sTab; openFolder = sOpen; dir = sDir == null ? null : new File(sDir); }   // come back to the same folder after playing a file
         sortKey = Prefs.getInt(this, "dsort", 0);
         asc = Prefs.getBool(this, "dasc", false);
         grid = Prefs.getBool(this, "dgrid", false);
@@ -160,6 +163,12 @@ public class DeviceFilesActivity extends Activity {
         if (!hasMedia()) askMedia();
         drawChips();
         drawHead();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        sTab = tab; sOpen = openFolder; sDir = dir == null ? null : dir.getAbsolutePath();
     }
 
     @Override
@@ -757,9 +766,6 @@ public class DeviceFilesActivity extends Activity {
     }
 
     private View thumb(final M m, int px) {
-        if (m.kind == K_AUDIO || m.kind == K_OTHER) {
-            return icoBox(m.kind == K_AUDIO ? Ico.TRACKS : Ico.INFO, m.kind == K_AUDIO ? 0xFFA855F7 : 0xFF64748B);
-        }
         if (m.kind == K_DIR) return icoBox(Ico.FOLDER, 0xFFF59E0B);
         final ImageView iv = new ImageView(this);
         iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -769,15 +775,27 @@ public class DeviceFilesActivity extends Activity {
         Bitmap c = cache.get(key);
         if (c != null) { iv.setImageBitmap(c); return iv; }
         final int side = Math.max(160, px);
+        final boolean media = m.kind == K_VIDEO || m.kind == K_IMAGE;
+        if (!media) iv.setImageBitmap(extTile(m, side));          // instant: file-type tile, replaced below when a real preview exists
         pool.execute(() -> {
             Bitmap bm = null;
             try {
-                Size sz = new Size(side, side);
-                if (m.file != null) bm = m.kind == K_VIDEO ? ThumbnailUtils.createVideoThumbnail(m.file, sz, null) : ThumbnailUtils.createImageThumbnail(m.file, sz, null);
-                else bm = getContentResolver().loadThumbnail(m.uri, sz, null);
-            } catch (Exception ignored) { }
-            if (bm == null && m.kind == K_VIDEO) bm = frameFallback(m, side);
-            if (bm == null && m.kind == K_VIDEO) bm = placeholder(m, side);
+                if (m.kind == K_VIDEO || m.kind == K_IMAGE) {
+                    Size sz = new Size(side, side);
+                    try {
+                        if (m.file != null) bm = m.kind == K_VIDEO ? ThumbnailUtils.createVideoThumbnail(m.file, sz, null) : ThumbnailUtils.createImageThumbnail(m.file, sz, null);
+                        else bm = getContentResolver().loadThumbnail(m.uri, sz, null);
+                    } catch (Exception ignored) { }
+                    if (bm == null && m.kind == K_VIDEO) bm = frameFallback(m, side);
+                    if (bm == null && m.kind == K_VIDEO) bm = placeholder(m, side);
+                } else if (m.kind == K_AUDIO) {
+                    bm = audioArt(m, side);
+                } else {
+                    String n = m.name.toLowerCase(Locale.US);
+                    if (n.endsWith(".apk")) bm = apkIcon(m, side);
+                    else if (n.endsWith(".pdf")) bm = pdfPage(m, side);
+                }
+            } catch (Throwable ignored) { }
             if (bm != null) {
                 cache.put(key, bm);
                 final Bitmap fb = bm;
@@ -785,6 +803,155 @@ public class DeviceFilesActivity extends Activity {
             }
         });
         return iv;
+    }
+
+    private String pathOf(M m) { return m.file != null ? m.file.getAbsolutePath() : m.path; }
+
+    private Bitmap apkIcon(M m, int side) {
+        PackageManager pm = getPackageManager();
+        String p = pathOf(m);
+        if (p == null || p.isEmpty()) return null;
+        android.content.pm.PackageInfo pi = pm.getPackageArchiveInfo(p, 0);
+        if (pi == null || pi.applicationInfo == null) return null;
+        pi.applicationInfo.sourceDir = p;
+        pi.applicationInfo.publicSourceDir = p;
+        android.graphics.drawable.Drawable dr = pi.applicationInfo.loadIcon(pm);
+        Bitmap b = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(b);
+        Paint bgp = new Paint(Paint.ANTI_ALIAS_FLAG);
+        bgp.setColor(0xFFF1F5F9);
+        cv.drawRect(0, 0, side, side, bgp);
+        int pad = side / 8;
+        dr.setBounds(pad, pad, side - pad, side - pad);
+        dr.draw(cv);
+        return b;
+    }
+
+    private Bitmap pdfPage(M m, int side) {
+        android.os.ParcelFileDescriptor pfd = null;
+        android.graphics.pdf.PdfRenderer r = null;
+        try {
+            pfd = m.file != null ? android.os.ParcelFileDescriptor.open(m.file, android.os.ParcelFileDescriptor.MODE_READ_ONLY) : getContentResolver().openFileDescriptor(m.uri, "r");
+            if (pfd == null) return null;
+            r = new android.graphics.pdf.PdfRenderer(pfd);
+            if (r.getPageCount() < 1) return null;
+            android.graphics.pdf.PdfRenderer.Page pg = r.openPage(0);
+            Bitmap b = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888);
+            b.eraseColor(Color.WHITE);
+            float s = side / (float) pg.getWidth();
+            android.graphics.Matrix mx = new android.graphics.Matrix();
+            mx.setScale(s, s);
+            pg.render(b, null, mx, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+            pg.close();
+            return b;
+        } catch (Throwable e) {
+            return null;
+        } finally {
+            try { if (r != null) r.close(); } catch (Throwable ignored) { }
+            try { if (pfd != null) pfd.close(); } catch (Throwable ignored) { }
+        }
+    }
+
+    private Bitmap audioArt(M m, int side) {
+        android.media.MediaMetadataRetriever r = new android.media.MediaMetadataRetriever();
+        try {
+            if (m.file != null) r.setDataSource(m.file.getAbsolutePath()); else r.setDataSource(this, m.uri);
+            byte[] pic = r.getEmbeddedPicture();
+            if (pic == null) return null;
+            android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            android.graphics.BitmapFactory.decodeByteArray(pic, 0, pic.length, o);
+            o.inSampleSize = Math.max(1, Math.min(o.outWidth, o.outHeight) / side);
+            o.inJustDecodeBounds = false;
+            return android.graphics.BitmapFactory.decodeByteArray(pic, 0, pic.length, o);
+        } catch (Throwable e) {
+            return null;
+        } finally {
+            try { r.release(); } catch (Throwable ignored) { }
+        }
+    }
+
+    /** File-type tile: coloured rounded square with a folded corner and the extension (PDF, DOC, ZIP, APK ...). */
+    private Bitmap extTile(M m, int side) {
+        String name = m.name == null ? "" : m.name;
+        int dot = name.lastIndexOf('.');
+        String ext = dot >= 0 && dot < name.length() - 1 ? name.substring(dot + 1).toUpperCase(Locale.US) : "FILE";
+        if (ext.length() > 4) ext = ext.substring(0, 4);
+        int col;
+        switch (ext) {
+            case "PDF": col = 0xFFEF4444; break;
+            case "DOC": case "DOCX": case "RTF": case "ODT": col = 0xFF2563EB; break;
+            case "XLS": case "XLSX": case "CSV": case "ODS": col = 0xFF16A34A; break;
+            case "PPT": case "PPTX": case "ODP": col = 0xFFEA580C; break;
+            case "ZIP": case "RAR": case "7Z": case "TAR": case "GZ": col = 0xFFD97706; break;
+            case "APK": case "XAPK": case "APKS": col = 0xFF22C55E; break;
+            case "TXT": case "LOG": case "MD": case "JSON": case "XML": col = 0xFF64748B; break;
+            case "HTML": case "HTM": case "JS": case "CSS": col = 0xFF0EA5E9; break;
+            case "EXE": case "MSI": case "DMG": case "ISO": col = 0xFF7C3AED; break;
+            case "TTF": case "OTF": col = 0xFFDB2777; break;
+            default:
+                col = m.kind == K_AUDIO ? 0xFFA855F7 : 0xFF6366F1;
+                if (m.kind == K_AUDIO && dot < 0) ext = "AUDIO";
+        }
+        Bitmap b = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setShader(new android.graphics.LinearGradient(0, 0, side, side, col, darker(col), android.graphics.Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, side, side, p);
+        p.setShader(null);
+        float f = side * 0.26f;
+        p.setColor(0x33FFFFFF);
+        android.graphics.Path fold = new android.graphics.Path();
+        fold.moveTo(side - f, 0); fold.lineTo(side, 0); fold.lineTo(side, f); fold.close();
+        c.drawPath(fold, p);
+        p.setColor(Color.WHITE);
+        p.setTextAlign(Paint.Align.CENTER);
+        p.setFakeBoldText(true);
+        float ts = side * (ext.length() <= 3 ? 0.34f : 0.27f);
+        p.setTextSize(ts);
+        c.drawText(ext, side / 2f, side / 2f + ts * 0.36f, p);
+        return b;
+    }
+
+    private static int darker(int c) {
+        return Color.rgb((int) (Color.red(c) * 0.72f), (int) (Color.green(c) * 0.72f), (int) (Color.blue(c) * 0.72f));
+    }
+
+    private String detailsText(M m) {
+        String path = !m.path.isEmpty() ? m.path : m.file != null ? m.file.getAbsolutePath() : m.folder;
+        StringBuilder s = new StringBuilder();
+        s.append("Name: ").append(m.name).append("\nWhere: ").append(path).append("\nSize: ").append(MainActivity.sizeText(m.size));
+        if (!m.mime.isEmpty()) s.append("\nType: ").append(m.mime);
+        if (m.date > 0) s.append("\nModified: ").append(new Date(m.date));
+        try {
+            if (m.kind == K_VIDEO || m.kind == K_AUDIO) {
+                android.media.MediaMetadataRetriever r = new android.media.MediaMetadataRetriever();
+                try {
+                    if (m.file != null) r.setDataSource(m.file.getAbsolutePath()); else r.setDataSource(this, m.uri);
+                    String w = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH), h = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT);
+                    String du = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION), br = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_BITRATE);
+                    String fr = Build.VERSION.SDK_INT >= 23 ? r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_CAPTURE_FRAMERATE) : null;
+                    if (w != null && h != null) s.append("\nResolution: ").append(w).append(" x ").append(h);
+                    if (du != null) s.append("\nDuration: ").append(clock(Long.parseLong(du) / 1000));
+                    if (br != null) s.append("\nBitrate: ").append(Long.parseLong(br) / 1000).append(" kbps");
+                    if (fr != null) s.append("\nFrame rate: ").append(fr).append(" fps");
+                    String ar = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_ARTIST), al = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_ALBUM);
+                    if (ar != null) s.append("\nArtist: ").append(ar);
+                    if (al != null) s.append("\nAlbum: ").append(al);
+                } finally { try { r.release(); } catch (Throwable ignored) { } }
+            } else if (m.kind == K_IMAGE) {
+                android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+                o.inJustDecodeBounds = true;
+                try (java.io.InputStream in = m.file != null ? new java.io.FileInputStream(m.file) : getContentResolver().openInputStream(m.uri)) {
+                    android.graphics.BitmapFactory.decodeStream(in, null, o);
+                }
+                if (o.outWidth > 0) s.append("\nDimensions: ").append(o.outWidth).append(" x ").append(o.outHeight).append("  (").append(String.format(Locale.US, "%.1f", o.outWidth * (double) o.outHeight / 1e6)).append(" MP)");
+            } else if (m.name.toLowerCase(Locale.US).endsWith(".apk")) {
+                android.content.pm.PackageInfo pi = getPackageManager().getPackageArchiveInfo(pathOf(m), 0);
+                if (pi != null) s.append("\nApp package: ").append(pi.packageName).append("\nVersion: ").append(pi.versionName);
+            }
+        } catch (Throwable ignored) { }
+        return s.toString();
     }
 
     /** Frame grab for files the media database could not make a thumbnail of (VP9 / AV1 / HEVC / odd containers). */
@@ -956,9 +1123,7 @@ public class DeviceFilesActivity extends Activity {
             else if (a.equals("Restore")) binRestore(one);
             else if (a.equals("Delete forever")) binPurge(one);
             else if (a.equals("Details")) {
-                String path = !m.path.isEmpty() ? m.path : m.file != null ? m.file.getAbsolutePath() : m.folder;
-                new AlertDialog.Builder(this).setTitle("Details").setMessage("Name: " + m.name + "\nWhere: " + path + "\nSize: " + MainActivity.sizeText(m.size)
-                        + (m.mime.isEmpty() ? "" : "\nType: " + m.mime) + (m.date > 0 ? "\nModified: " + new Date(m.date) : "")).setPositiveButton("OK", null).show();
+                new AlertDialog.Builder(this).setTitle("Details").setMessage(detailsText(m)).setPositiveButton("OK", null).show();
             } else deleteMany(one);
         }).show();
     }
@@ -980,6 +1145,7 @@ public class DeviceFilesActivity extends Activity {
             render();
             return;
         }
+        sTab = -1; sOpen = null; sDir = null;
         Nav.go(this, Nav.FILES, Nav.HOME);
     }
 

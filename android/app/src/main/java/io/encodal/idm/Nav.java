@@ -29,44 +29,53 @@ final class Nav {
         return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, a.getResources().getDisplayMetrics());
     }
 
+    /** Floating pill bar: the open section is a brand-gradient pill with icon + name, the others are quiet icons. */
     static View bar(final Activity a, final int active) {
         boolean dk = dark(a);
-        int bg = dk ? 0xFF131C2E : 0xFFFFFFFF, line = dk ? 0xFF22304A : 0xFFE2E8F0, off = dk ? 0xFF93A0B8 : 0xFF64748B, on = dk ? 0xFF60A5FA : 0xFF1D4ED8;
+        int page = dk ? 0xFF0B1220 : 0xFFF1F5F9;
+        int bg = dk ? 0xFF111A2E : 0xFFFFFFFF, line = dk ? 0xFF22304A : 0xFFE2E8F0, off = dk ? 0xFF8EA0BF : 0xFF64748B;
         LinearLayout wrap = new LinearLayout(a);
         wrap.setOrientation(LinearLayout.VERTICAL);
-        View ln = new View(a);
-        ln.setBackgroundColor(line);
-        wrap.addView(ln, new LinearLayout.LayoutParams(-1, 1));
+        wrap.setBackgroundColor(page);
+        wrap.setPadding(dp(a, 12), dp(a, 6), dp(a, 12), dp(a, 10));
         LinearLayout row = new LinearLayout(a);
-        row.setBackgroundColor(bg);
-        row.setPadding(dp(a, 4), dp(a, 6), dp(a, 4), dp(a, 6));
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(a, 6), dp(a, 6), dp(a, 6), dp(a, 6));
+        GradientDrawable rb = new GradientDrawable();
+        rb.setColor(bg);
+        rb.setCornerRadius(dp(a, 28));
+        rb.setStroke(dp(a, 1), line);
+        row.setBackground(rb);
+        row.setElevation(dp(a, 8));
         for (int i = 0; i < 5; i++) {
             final int idx = i;
+            boolean on = i == active;
             LinearLayout tab = new LinearLayout(a);
-            tab.setOrientation(LinearLayout.VERTICAL);
+            tab.setOrientation(LinearLayout.HORIZONTAL);
             tab.setGravity(Gravity.CENTER);
-            Ico ic = new Ico(a, ICON[i]);
-            ic.color(i == active ? on : (i == YOUTUBE ? 0xFFEF4444 : off));
-            ic.setPadding(0, dp(a, 3), 0, dp(a, 3));
-            if (i == active) {
-                GradientDrawable g = new GradientDrawable();
-                g.setColor(dk ? 0x332563EB : 0x1F2563EB);
-                g.setCornerRadius(dp(a, 14));
-                ic.setBackground(g);
+            if (on) {
+                GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xFF4F46E5, 0xFF1D8CF8, 0xFF22D3EE});
+                g.setCornerRadius(dp(a, 22));
+                tab.setBackground(g);
             }
-            tab.addView(ic, new LinearLayout.LayoutParams(dp(a, 56), dp(a, 32)));
-            TextView lb = new TextView(a);
-            lb.setText(NAME[i]);
-            lb.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
-            lb.setGravity(Gravity.CENTER);
-            lb.setTextColor(i == active ? on : off);
-            if (i == active) lb.setTypeface(Typeface.DEFAULT_BOLD);
-            tab.addView(lb);
+            Ico ic = new Ico(a, ICON[i]);
+            ic.color(on ? Color.WHITE : (i == YOUTUBE ? 0xFFEF4444 : off));
+            tab.addView(ic, new LinearLayout.LayoutParams(dp(a, 24), dp(a, 24)));
+            if (on) {
+                TextView lb = new TextView(a);
+                lb.setText(NAME[i]);
+                lb.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+                lb.setSingleLine(true);
+                lb.setTextColor(Color.WHITE);
+                lb.setTypeface(Typeface.DEFAULT_BOLD);
+                lb.setPadding(dp(a, 6), 0, 0, 0);
+                tab.addView(lb);
+            }
             tab.setOnClickListener(v -> go(a, active, idx));
-            row.addView(tab, new LinearLayout.LayoutParams(0, -2, 1));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(a, 44), on ? 2.3f : 1f);
+            row.addView(tab, lp);
         }
         wrap.addView(row, new LinearLayout.LayoutParams(-1, -2));
-        wrap.setElevation(dp(a, 6));
         return wrap;
     }
 
