@@ -67,12 +67,12 @@ public class YouTubeActivity extends Activity {
             + "ytm-brand-video-singleton-renderer,ytm-rich-item-renderer:has(ytm-ad-slot-renderer),.ytp-ad-overlay-container,.ytp-ad-module,.video-ads,#player-ads,"
             + "ytm-pivot-bar-item-renderer:has(a[href*=\"/premium\"]),.ytm-open-app-banner,.open-app-banner,ytm-app-banner-renderer,ytm-consent-bump-v2-renderer{display:none!important}"
             + "html.idm-pip video{position:fixed!important;top:0!important;left:0!important;width:100vw!important;height:100vh!important;z-index:2147483647!important;background:#000!important;object-fit:contain!important}"
-            + "html.idm-pip body *{contain:none!important;transform:none!important;filter:none!important}"
+            + "html.idm-pip #player,html.idm-pip #player-container-id,html.idm-pip .player-container,html.idm-pip .player-size,html.idm-pip .html5-video-player,html.idm-pip .html5-video-container,html.idm-pip ytm-custom-control,html.idm-pip ytm-watch,html.idm-pip .watch-page-content,html.idm-pip ytm-single-column-watch-next-results-renderer,html.idm-pip #app,html.idm-pip ytm-app,html.idm-pip .page-container{contain:none!important;transform:none!important;filter:none!important;overflow:visible!important}"
             + "html.idm-pip body{overflow:hidden!important}"
             + "html.idm-pip .ytp-chrome-top,html.idm-pip .ytp-chrome-bottom,html.idm-pip .ytp-gradient-top,html.idm-pip .ytp-gradient-bottom,html.idm-pip .ytp-pause-overlay,html.idm-pip .ytp-ce-element,html.idm-pip .ytp-cued-thumbnail-overlay,html.idm-pip .player-controls-background-container,html.idm-pip .player-controls-content,html.idm-pip .ytp-overlays-container,html.idm-pip .ytp-spinner,html.idm-pip .ytp-bezel,html.idm-pip .ytp-autonav-endscreen,html.idm-pip .ytp-endscreen-content,html.idm-pip [class*=player-controls]{display:none!important}"
             + "html.idm-pip body>*{visibility:hidden!important}html.idm-pip video{visibility:visible!important}"
             + "@media (max-height:320px) and (max-width:600px){html video{position:fixed!important;top:0!important;left:0!important;width:100vw!important;height:100vh!important;z-index:2147483647!important;background:#000!important;object-fit:contain!important}"
-            + "html body *{contain:none!important;transform:none!important;filter:none!important}"
+            + "html #player,html #player-container-id,html .player-container,html .player-size,html .html5-video-player,html .html5-video-container,html ytm-custom-control,html ytm-watch,html .watch-page-content,html ytm-single-column-watch-next-results-renderer,html #app,html ytm-app,html .page-container{contain:none!important;transform:none!important;filter:none!important}"
             + "html body{overflow:hidden!important}"
             + "html .ytp-chrome-top,html .ytp-chrome-bottom,html .ytp-gradient-top,html .ytp-gradient-bottom,html .ytp-pause-overlay,html .ytp-ce-element,html .ytp-cued-thumbnail-overlay,html .player-controls-background-container,html .player-controls-content,html .ytp-overlays-container,html .ytp-spinner,html .ytp-bezel,html .ytp-autonav-endscreen,html .ytp-endscreen-content,html [class*=player-controls]{display:none!important}"
             + "html body>*{visibility:hidden!important}html video{visibility:visible!important}}';"
@@ -610,6 +610,7 @@ public class YouTubeActivity extends Activity {
         super.onPictureInPictureModeChanged(inPip, c);
         top.setVisibility(inPip ? View.GONE : View.VISIBLE);
         bar.setVisibility(View.GONE);
+        if (wv != null) { wv.onResume(); wv.resumeTimers(); }
         if (inPip) prepPip(); else leavePip();
         if (!inPip) { ytMode = "audio"; pushState(); }
         final String js = "window.__pip=" + (inPip ? 1 : 0) + ";window.__userPause=0;document.documentElement.classList." + (inPip ? "add" : "remove") + "('idm-pip');window.dispatchEvent(new Event('resize'));var v=document.querySelector('video');if(v&&" + inPip + "&&v.paused&&!window.__userPause)v.play()";

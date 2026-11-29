@@ -14,7 +14,7 @@ import android.view.View;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
 
-/** Start-up animation (4 s, the brand intro played at 2x speed). Tap to skip. Never blocks the app: any problem goes straight to the home screen. */
+/** Start-up animation (4 s, the brand intro played at 2x speed). Skip button top right. Never blocks the app: any problem goes straight to the home screen. */
 public class SplashActivity extends Activity implements SurfaceHolder.Callback {
     private MediaPlayer mp;
     private boolean done;
@@ -33,7 +33,23 @@ public class SplashActivity extends Activity implements SurfaceHolder.Callback {
         SurfaceView sv = new SurfaceView(this);
         sv.getHolder().addCallback(this);
         root.addView(sv, new FrameLayout.LayoutParams(-1, -1));
-        root.setOnClickListener(v -> next());
+        android.widget.TextView skip = new android.widget.TextView(this);
+        skip.setText("Skip  ›");
+        skip.setTextColor(Color.WHITE);
+        skip.setTextSize(14);
+        skip.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        skip.setGravity(android.view.Gravity.CENTER);
+        float d = getResources().getDisplayMetrics().density;
+        skip.setPadding((int) (18 * d), (int) (9 * d), (int) (18 * d), (int) (9 * d));
+        android.graphics.drawable.GradientDrawable sg = new android.graphics.drawable.GradientDrawable();
+        sg.setCornerRadius(40 * d);
+        sg.setColor(0x66000000);
+        sg.setStroke((int) d, 0x6622D3EE);
+        skip.setBackground(sg);
+        skip.setOnClickListener(v -> next());
+        FrameLayout.LayoutParams sp = new FrameLayout.LayoutParams(-2, -2, android.view.Gravity.TOP | android.view.Gravity.END);
+        sp.setMargins(0, (int) (44 * d), (int) (18 * d), 0);
+        root.addView(skip, sp);
         rootV = root; surf = sv;
         setContentView(root);
         h.postDelayed(this::next, 5200);   // safety net
@@ -44,7 +60,7 @@ public class SplashActivity extends Activity implements SurfaceHolder.Callback {
             mp = MediaPlayer.create(this, R.raw.splash);   // already prepared
             if (mp == null) { next(); return; }
             mp.setDisplay(holder);
-            mp.setVolume(0f, 0f);
+            mp.setVolume(1f, 1f);
             mp.setOnVideoSizeChangedListener((m, w, hh) -> fill(w, hh));
             mp.setOnCompletionListener(m -> next());
             mp.setOnErrorListener((m, a, c) -> { next(); return true; });

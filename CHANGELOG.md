@@ -1,3 +1,7 @@
+## v0.9.1
+- Start-up animation now has its sound (sped up with the video) and a Skip button (top right); tapping the screen no longer skips
+- YouTube mini window: lighter page styling so the small window appears faster and the video/sound start sooner
+
 ## v0.9.0
 - New brand logo: launcher icon, home header, extension, Windows app and website
 - New start-up animation (the intro video at 2x speed, 4 seconds, tap to skip)
