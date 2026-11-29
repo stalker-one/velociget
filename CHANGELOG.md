@@ -1,3 +1,8 @@
+## v0.8.4
+- Player: fixes the black screen at the start (video now starts only after the picture surface exists, plus an automatic refresh seek if the decoder starts without drawing)
+- Player: Fit / Fill / Stretch / 16:9 / 4:3 now really change the picture in the VLC engine
+- YouTube mini window: stream links are prepared in the background as soon as a video opens, so the mini window opens instantly; clear message if a video has no playable stream
+
 ## v0.8.3
 - Player: fixes black / half-size / off-centre picture while sound plays (VLC now scales the picture itself, surface stays full size, sync flags that dropped frames removed)
 - Player: aspect buttons (Fit / Fill / Stretch / 16:9 / 4:3) now work inside the VLC engine

@@ -193,6 +193,7 @@ public class YouTubeActivity extends Activity {
                 });
             }
         }, "IDMYT");
+        wv.postDelayed(pfLoop, 1500);
         wv.setWebChromeClient(new WebChromeClient() {
             private View custom;
             private CustomViewCallback cb;
@@ -430,13 +431,14 @@ public class YouTubeActivity extends Activity {
             if (!prefetching) prefetchAudio();
             new Thread(() -> {
                 long t0 = System.currentTimeMillis();
-                while (System.currentTimeMillis() - t0 < 20000 && !(page.equals(vidFor) && !vidUrl.isEmpty())) {
+                while (System.currentTimeMillis() - t0 < 30000 && !(page.equals(vidFor) && !vidUrl.isEmpty())) {
+                    if (!prefetching && (page.equals(audioFor) || !lastErr.isEmpty()) && t0 + 1500 < System.currentTimeMillis()) break;
                     try { Thread.sleep(250); } catch (InterruptedException ignored) { }
                     if (!prefetching && !page.equals(vidFor)) prefetchAudio();
                 }
                 runOnUiThread(() -> {
                     if (isFinishing() || wv == null) return;
-                    if (page.equals(vidFor) && !vidUrl.isEmpty()) openMini(); else Toast.makeText(this, "Mini window could not start" + (lastErr.isEmpty() ? "" : ": " + lastErr), Toast.LENGTH_LONG).show();
+                    if (page.equals(vidFor) && !vidUrl.isEmpty()) openMini(); else Toast.makeText(this, "Mini window could not start: " + (lastErr.isEmpty() ? "no playable video stream for this video" : lastErr), Toast.LENGTH_LONG).show();
                 });
             }).start();
             return;
@@ -504,6 +506,18 @@ public class YouTubeActivity extends Activity {
         if (wv != null) wv.evaluateJavascript("window.__bg=0", null);
         if (nativeOn) stopNative(true);
     }
+
+    /** Keeps the stream links of the current video ready, so the mini window opens instantly when asked. */
+    private final Runnable pfLoop = new Runnable() {
+        @Override public void run() {
+            if (isFinishing() || wv == null) return;
+            try {
+                String u = wv.getUrl();
+                if (u != null && !prefetching && !u.equals(audioFor) && !u.equals(vidFor) && (u.contains("watch") || u.contains("youtu.be") || u.contains("shorts"))) prefetchAudio();
+            } catch (Throwable ignored) { }
+            wv.postDelayed(this, 2500);
+        }
+    };
 
     private volatile boolean prefetching;
     private volatile String vidUrl = "", vidHdr = "", vidFor = "", vidAudio = "";

@@ -26,11 +26,18 @@ public class PlayerView extends SurfaceView implements SurfaceHolder.Callback {
     private void applyVlcScale() {
         if (!vlcOn || vlc == null) return;
         try {
-            org.videolan.libvlc.MediaPlayer.ScaleType[] st = {
-                org.videolan.libvlc.MediaPlayer.ScaleType.SURFACE_BEST_FIT, org.videolan.libvlc.MediaPlayer.ScaleType.SURFACE_FILL,
-                org.videolan.libvlc.MediaPlayer.ScaleType.SURFACE_FIT_SCREEN, org.videolan.libvlc.MediaPlayer.ScaleType.SURFACE_16_9,
-                org.videolan.libvlc.MediaPlayer.ScaleType.SURFACE_4_3};
-            vlc.setVideoScale(st[Math.max(0, Math.min(4, mode))]);
+            int ww = Math.max(1, getWidth()), wh = Math.max(1, getHeight());
+            switch (mode) {
+                case 1: {   // fill: scale so the picture covers the whole screen (crop)
+                    vlc.setAspectRatio(null);
+                    if (vw > 0 && vh > 0) vlc.setScale(Math.max(ww / (float) vw, wh / (float) vh)); else vlc.setScale(0f);
+                    break;
+                }
+                case 2: vlc.setScale(0f); vlc.setAspectRatio(ww + ":" + wh); break;   // stretch to the window
+                case 3: vlc.setScale(0f); vlc.setAspectRatio("16:9"); break;
+                case 4: vlc.setScale(0f); vlc.setAspectRatio("4:3"); break;
+                default: vlc.setAspectRatio(null); vlc.setScale(0f);
+            }
         } catch (Throwable ignored) { }
     }
     public int getMode() { return mode; }
@@ -53,7 +60,9 @@ public class PlayerView extends SurfaceView implements SurfaceHolder.Callback {
     private android.os.ParcelFileDescriptor vlcPfd;
     private boolean vlcOn, vlcReady, vlcAttached;
     public String audioSlave;   // optional separate audio stream (YouTube video-only + audio-only pairs)
-    private volatile boolean voutSeen;
+    private volatile boolean voutSeen, playPending;
+    private volatile int voutCount = -1;
+    private boolean kicked;
     private int voutTries;
     private int vlcStart, vlcLen;
     private Runnable vlcReadyCb, vlcErrorCb;
@@ -66,6 +75,7 @@ public class PlayerView extends SurfaceView implements SurfaceHolder.Callback {
     public boolean playVlc(Uri u, Map<String, String> h, int startMs, Runnable ready, Runnable error) {
         try {
             release();
+            kicked = false; playPending = false;
             vlcReadyCb = ready; vlcErrorCb = error; vlcStart = startMs; vlcReady = false;
             java.util.ArrayList<String> o = new java.util.ArrayList<>();
             o.add("--network-caching=2500");
@@ -100,6 +110,11 @@ public class PlayerView extends SurfaceView implements SurfaceHolder.Callback {
             vlc.setEventListener(ev -> {
                 switch (ev.type) {
                     case org.videolan.libvlc.MediaPlayer.Event.Playing:
+                        if (!kicked) {
+                            kicked = true;
+                            // HW decoder sometimes starts without drawing until the first seek: do that seek ourselves
+                            postDelayed(() -> { try { if (vlcOn && vlc != null && vlc.getVideoTracksCount() > 0 && vlc.isPlaying()) vlc.setTime(Math.max(0, vlc.getTime())); } catch (Throwable ignored) { } }, 1300);
+                        }
                         if (!vlcReady && audioSlave != null) {
                             try { vlc.addSlave(org.videolan.libvlc.interfaces.IMedia.Slave.Type.Audio, Uri.parse(audioSlave), true); } catch (Throwable ignored) { }
                         }
@@ -111,7 +126,8 @@ public class PlayerView extends SurfaceView implements SurfaceHolder.Callback {
                         }
                         break;
                     case org.videolan.libvlc.MediaPlayer.Event.Vout:
-                        voutSeen = true;
+                        voutCount = ev.getVoutCount();
+                        voutSeen = voutCount > 0;
                         post(this::applyVlcScaleSafe);
                         try {
                             org.videolan.libvlc.interfaces.IMedia.VideoTrack t = vlc.getCurrentVideoTrack();
@@ -131,9 +147,9 @@ public class PlayerView extends SurfaceView implements SurfaceHolder.Callback {
                     default:
                 }
             });
-            if (surfaceReady) vlcAttach();
-            vlc.play();
             wantPlay = true;
+            if (surfaceReady) { vlcAttach(); vlc.play(); }
+            else playPending = true;      // starting before the picture surface exists gives a black screen: wait for it
             return true;
         } catch (Throwable e) {
             vlcRelease();
@@ -161,7 +177,7 @@ public class PlayerView extends SurfaceView implements SurfaceHolder.Callback {
         @Override public void run() {
             if (!vlcOn || vlc == null || !surfaceReady) return;
             try {
-                if (voutSeen || vlc.getVideoTracksCount() <= 0) return;
+                if ((voutSeen && voutCount > 0) || vlc.getVideoTracksCount() <= 0) return;
                 if (++voutTries > 3) return;
                 long t = vlc.getTime();
                 org.videolan.libvlc.interfaces.IVLCVout v = vlc.getVLCVout();
@@ -304,11 +320,12 @@ public class PlayerView extends SurfaceView implements SurfaceHolder.Callback {
     @Override public void surfaceCreated(SurfaceHolder h) {
         surfaceReady = true;
         vlcAttach();
+        if (playPending && vlc != null) { playPending = false; try { vlc.play(); } catch (Throwable ignored) { } }
         if (mp != null) { try { mp.setDisplay(h); } catch (Exception ignored) { } }
     }
 
     @Override public void surfaceChanged(SurfaceHolder h, int f, int w, int hh) {
-        if (vlcOn && vlc != null) { try { vlc.getVLCVout().setWindowSize(w, hh); } catch (Throwable ignored) { } }
+        if (vlcOn && vlc != null) { try { vlc.getVLCVout().setWindowSize(w, hh); } catch (Throwable ignored) { } applyVlcScale(); }
     }
 
     @Override public void surfaceDestroyed(SurfaceHolder h) {
