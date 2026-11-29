@@ -106,7 +106,7 @@ public class MainActivity extends Activity {
         SUB = dark ? 0xFF93A0B8 : 0xFF64748B;
         LINE = dark ? 0xFF22304A : 0xFFE2E8F0;
         FIELD = dark ? 0xFF0E1626 : 0xFFF8FAFC;
-        getWindow().setStatusBarColor(0xFF1E1B4B);
+        getWindow().setStatusBarColor(0xFF020617);
         getWindow().setNavigationBarColor(CARD);
 
         Store.load(this, DownloadService.ITEMS);
@@ -175,14 +175,13 @@ public class MainActivity extends Activity {
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.VERTICAL);
         head.setPadding(dp(18), dp(16), dp(18), dp(18));
-        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xFF1E1B4B, 0xFF4F46E5, 0xFF0EA5E9});
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xFF020617, 0xFF0A2A6C, 0xFF1565FF});
         g.setCornerRadii(new float[]{0, 0, 0, 0, dp(26), dp(26), dp(26), dp(26)});
         head.setBackground(g);
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
         ImageView logo = new ImageView(this);
-        logo.setImageDrawable(new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{
-                getDrawable(R.drawable.ic_bg), getDrawable(R.drawable.ic_fg)}));
+        logo.setImageDrawable(getDrawable(R.drawable.logo));
         logo.setClipToOutline(true);
         logo.setOutlineProvider(new android.view.ViewOutlineProvider() {
             @Override public void getOutline(View v, android.graphics.Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), dp(13)); }

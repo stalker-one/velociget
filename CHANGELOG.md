@@ -1,3 +1,8 @@
+## v0.9.0
+- New brand logo: launcher icon, home header, extension, Windows app and website
+- New start-up animation (the intro video at 2x speed, 4 seconds, tap to skip)
+- YouTube mini window is back to showing YouTube itself (only the video, small window) instead of opening the app player
+
 ## v0.8.4
 - Player: fixes the black screen at the start (video now starts only after the picture surface exists, plus an automatic refresh seek if the decoder starts without drawing)
 - Player: Fit / Fill / Stretch / 16:9 / 4:3 now really change the picture in the VLC engine

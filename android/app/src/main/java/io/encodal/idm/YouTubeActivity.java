@@ -308,24 +308,10 @@ public class YouTubeActivity extends Activity {
     private int fullW, fullH;
     private float pvx, pvy, pvw, pvh;
 
-    /** Show ONLY the video in the mini window: the page keeps its full-screen layout and is scaled so the player fills the window. Instant, no reflow. */
-    private void prepPip() {
-        if (pipOn || wv == null) return;
-        pipOn = true;
-        if (fullW > 0 && fullH > 0) wv.setLayoutParams(new FrameLayout.LayoutParams(fullW, fullH));
-        wv.setPivotX(0f); wv.setPivotY(0f);
-        applyPipTransform();
-    }
+    /** The mini window shows the YouTube page itself with only the video visible: pure CSS (class idm-pip), the page simply gets the small window as its viewport. No scaling tricks. */
+    private void prepPip() { pipOn = true; }
 
-    private void applyPipTransform() {
-        if (!pipOn || wv == null || wvHost == null) return;
-        float hw = wvHost.getWidth(), hh = wvHost.getHeight();
-        if (hw <= 0 || hh <= 0 || pvw <= 0 || pvh <= 0) return;
-        float s = Math.min(hw / pvw, hh / pvh);
-        wv.setScaleX(s); wv.setScaleY(s);
-        wv.setTranslationX((hw - pvw * s) / 2f - pvx * s);
-        wv.setTranslationY((hh - pvh * s) / 2f - pvy * s);
-    }
+    private void applyPipTransform() { }
 
     private void leavePip() {
         pipOn = false;
@@ -424,25 +410,6 @@ public class YouTubeActivity extends Activity {
     /** Mini window: the video opens in the app's own player (a real video surface, never black) and shrinks into picture-in-picture. */
     private void enterPip() {
         if (Build.VERSION.SDK_INT < 26) { Toast.makeText(this, "Mini player needs Android 8 or newer", Toast.LENGTH_SHORT).show(); return; }
-        final String page = wv == null ? null : wv.getUrl();
-        if (page != null && (page.contains("watch") || page.contains("youtu.be") || page.contains("shorts"))) {
-            if (page.equals(vidFor) && !vidUrl.isEmpty()) { openMini(); return; }
-            Toast.makeText(this, "Preparing the mini window…", Toast.LENGTH_SHORT).show();
-            if (!prefetching) prefetchAudio();
-            new Thread(() -> {
-                long t0 = System.currentTimeMillis();
-                while (System.currentTimeMillis() - t0 < 30000 && !(page.equals(vidFor) && !vidUrl.isEmpty())) {
-                    if (!prefetching && (page.equals(audioFor) || !lastErr.isEmpty()) && t0 + 1500 < System.currentTimeMillis()) break;
-                    try { Thread.sleep(250); } catch (InterruptedException ignored) { }
-                    if (!prefetching && !page.equals(vidFor)) prefetchAudio();
-                }
-                runOnUiThread(() -> {
-                    if (isFinishing() || wv == null) return;
-                    if (page.equals(vidFor) && !vidUrl.isEmpty()) openMini(); else Toast.makeText(this, "Mini window could not start: " + (lastErr.isEmpty() ? "no playable video stream for this video" : lastErr), Toast.LENGTH_LONG).show();
-                });
-            }).start();
-            return;
-        }
         enterPagePip();
     }
 
