@@ -10,7 +10,6 @@ import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.media.MediaPlayer;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -267,7 +266,7 @@ public class YouTubeActivity extends Activity {
                 }
                 if (BgPlayService.MUTE.equals(a)) {
                     ytMuted = !ytMuted;
-                    try { if (bgMp != null) bgMp.setVolume(ytMuted ? 0f : 1f, ytMuted ? 0f : 1f); } catch (Exception ignored) { }
+                    try { if (bgMp != null) bgMp.setVolume(ytMuted ? 0f : 1f); } catch (Exception ignored) { }
                     wv.evaluateJavascript("var v=document.querySelector('video');if(v)v.muted=" + ytMuted, null);
                     pushState();
                     return;
@@ -449,7 +448,7 @@ public class YouTubeActivity extends Activity {
     }
 
     // ---- background playback: the page's own player is unreliable with the screen off, so the sound moves to a native player ----
-    private MediaPlayer bgMp;
+    private AudioEngine bgMp;
     private volatile boolean nativeOn, stopped, resolving;
     private volatile double lastPos;
     private String audioFor = "", audioUrl = "", audioHdr = "";
@@ -561,25 +560,19 @@ public class YouTubeActivity extends Activity {
         resolving = false;
         if (!stopped || nativeOn || isInPictureInPictureMode()) return; // user came back / mini window is showing the video
         try {
-            bgMp = new MediaPlayer();
-            bgMp.setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build());
             java.util.Map<String, String> hm = new java.util.HashMap<>();
             for (String line : audioHdr.split("\n")) {
                 int i = line.indexOf(':');
                 if (i > 0) hm.put(line.substring(0, i).trim(), line.substring(i + 1).trim());
             }
-            bgMp.setDataSource(this, Uri.parse(audioUrl), hm);
-            bgMp.setOnPreparedListener(m -> {
-                if (!stopped) { try { m.release(); } catch (Exception ignored) { } bgMp = null; return; }
-                try { m.seekTo((int) (pos * 1000)); m.start(); } catch (Exception ignored) { }
+            bgMp = new AudioEngine(this, Uri.parse(audioUrl), hm, pos, () -> runOnUiThread(() -> {
+                if (!stopped) { if (bgMp != null) bgMp.release(); bgMp = null; return; }
                 nativeOn = true;
                 playing = true;
                 if (wv != null) wv.evaluateJavascript("(function(){var v=document.querySelector('video');if(v){window.__userPause=1;v.pause()}})()", null);
                 BgPlayService.refresh(this, pageTitle, true);
-            });
-            bgMp.setOnCompletionListener(m -> { nativeOn = false; playing = false; BgPlayService.refresh(this, pageTitle, false); });
-            bgMp.setOnErrorListener((m, w, e) -> { stopNative(false); return true; });
-            bgMp.prepareAsync();
+            }), () -> runOnUiThread(() -> { nativeOn = false; playing = false; BgPlayService.refresh(this, pageTitle, false); }),
+               () -> runOnUiThread(() -> stopNative(false)));
         } catch (Exception e) {
             stopNative(false);
         }

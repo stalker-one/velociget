@@ -408,8 +408,9 @@ public class PreviewActivity extends Activity {
         spinner.setVisibility(View.VISIBLE);
         video.stopPlayback();
         if (subView != null) { stage.removeView(subView); subView = null; }
-        subTrack = -1;
-        video.setVideoURI(Uri.parse(uri));
+        ensureSubView();
+        engineMode = false; playUri = null; cachedTry = false;
+        startEngine(getIntent().getStringExtra("headers"), 0);
     }
 
 
