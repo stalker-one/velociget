@@ -179,7 +179,7 @@ public class SettingsActivity extends Activity {
         ab.addView(r);
 
         LinearLayout lg = section(body, "Legal and help");
-        final String[] sub = {"How your data is handled", "Rules for using the app", "Limits of responsibility", "Cookies and local storage", "Takedown and copyright", "Third-party software notices", "Version and developer", "Get in touch with us"};
+        final String[] lsub = {"How your data is handled", "Rules for using the app", "Limits of responsibility", "Cookies and local storage", "Takedown and copyright", "Third-party software notices", "Version and developer", "Get in touch with us"};
         final String[] ico = {"\uD83D\uDD12", "\uD83D\uDCC4", "\u26A0", "\uD83C\uDF6A", "\u00A9", "\u2699", "\u24D8", "\u2709"};
         final int[] tint = {0xFF2563EB, 0xFF7C3AED, 0xFFF59E0B, 0xFFEA580C, 0xFFDC2626, 0xFF059669, 0xFF0891B2, 0xFFDB2777};
         for (int k = 0; k < LegalText.KEYS.length; k++) {
@@ -195,7 +195,7 @@ public class SettingsActivity extends Activity {
             tx.setOrientation(LinearLayout.VERTICAL);
             tx.setPadding(dp(12), 0, dp(8), 0);
             tx.addView(text(LegalText.TITLES[k], 14, TXT, true));
-            tx.addView(text(sub[k], 12, SUB, false));
+            tx.addView(text(lsub[k], 12, SUB, false));
             row.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
             row.addView(text("\u203A", 22, SUB, false));
             row.setOnClickListener(v -> startActivity(new Intent(this, LegalActivity.class).putExtra("page", idx)));
