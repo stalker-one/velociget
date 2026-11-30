@@ -69,7 +69,7 @@ public class YouTubeActivity extends Activity {
             + "html.idm-pip #player,html.idm-pip #player-container-id,html.idm-pip .player-container,html.idm-pip .player-size,html.idm-pip .html5-video-player,html.idm-pip .html5-video-container,html.idm-pip ytm-custom-control,html.idm-pip ytm-watch,html.idm-pip .watch-page-content,html.idm-pip ytm-single-column-watch-next-results-renderer,html.idm-pip #app,html.idm-pip ytm-app,html.idm-pip .page-container{contain:none!important;transform:none!important;filter:none!important;overflow:visible!important}"
             + "html.idm-pip body{overflow:hidden!important}"
             + "html.idm-pip .ytp-chrome-top,html.idm-pip .ytp-chrome-bottom,html.idm-pip .ytp-gradient-top,html.idm-pip .ytp-gradient-bottom,html.idm-pip .ytp-pause-overlay,html.idm-pip .ytp-ce-element,html.idm-pip .ytp-cued-thumbnail-overlay,html.idm-pip .player-controls-background-container,html.idm-pip .player-controls-content,html.idm-pip .ytp-overlays-container,html.idm-pip .ytp-spinner,html.idm-pip .ytp-bezel,html.idm-pip .ytp-autonav-endscreen,html.idm-pip .ytp-endscreen-content,html.idm-pip [class*=player-controls]{display:none!important}"
-            + "html.idm-pip body>*{visibility:hidden!important}html.idm-pip video{visibility:visible!important}"
+            + "html.idm-pip body>*:not(:has(video)){visibility:hidden!important}html.idm-pip video{visibility:visible!important}"
             + "@media (max-height:320px) and (max-width:600px){html video{position:fixed!important;top:0!important;left:0!important;width:100vw!important;height:100vh!important;z-index:2147483647!important;background:#000!important;object-fit:contain!important}"
             + "html #player,html #player-container-id,html .player-container,html .player-size,html .html5-video-player,html .html5-video-container,html ytm-custom-control,html ytm-watch,html .watch-page-content,html ytm-single-column-watch-next-results-renderer,html #app,html ytm-app,html .page-container{contain:none!important;transform:none!important;filter:none!important}"
             + "html body{overflow:hidden!important}"
@@ -79,7 +79,7 @@ public class YouTubeActivity extends Activity {
             // the page believes it is always visible, so it never pauses in the background
             + "try{Object.defineProperty(document,'hidden',{get:function(){return false}});Object.defineProperty(document,'visibilityState',{get:function(){return 'visible'}});}catch(e){}"
             + "try{Object.defineProperty(document,'webkitHidden',{get:function(){return false}});Object.defineProperty(document,'webkitVisibilityState',{get:function(){return 'visible'}});document.hasFocus=function(){return true};}catch(e){}"
-            + "['visibilitychange','webkitvisibilitychange','blur','freeze','pause'].forEach(function(n){document.addEventListener(n,function(e){if(n==='pause'&&e.target&&e.target.tagName==='VIDEO'){if((Date.now()-(window.__lt||0))<1500){window.__userPause=1;return}if((window.__bg||window.__pip)&&!window.__userPause&&window.__wasPlaying){setTimeout(function(){try{e.target.play()}catch(x){}},50)}return}if(n==='blur'&&e.target!==document&&e.target!==window)return;e.stopImmediatePropagation()},true)});"
+            + "['visibilitychange','webkitvisibilitychange','blur','freeze','pause'].forEach(function(n){document.addEventListener(n,function(e){if(n==='pause'&&e.target&&e.target.tagName==='VIDEO'){if((Date.now()-(window.__lt||0))<1500){window.__userPause=1;return}if((window.__bg||window.__pip)&&!window.__userPause&&window.__wasPlaying){try{e.target.play()}catch(x){}}return}if(n==='blur'&&e.target!==document&&e.target!==window)return;e.stopImmediatePropagation()},true)});"
             + "window.addEventListener('blur',function(e){if(e.target===window)e.stopImmediatePropagation()},true);"
             + "window.addEventListener('pagehide',function(e){e.stopImmediatePropagation()},true);"
             + "['touchstart','mousedown','click'].forEach(function(n){window.addEventListener(n,function(){window.__lt=Date.now()},true)});"
@@ -95,7 +95,7 @@ public class YouTubeActivity extends Activity {
             + "if(dd&&!/Sign in|Subscribe/i.test(dd.textContent||''))dd.click();"
             + "if(v){if(!v.paused)window.__wasPlaying=1;if((window.__bg||window.__pip)&&v.paused&&window.__wasPlaying&&!window.__userPause&&!v.ended)v.play()}"
             + "if(window.IDMYT&&v){IDMYT.state(!v.paused&&!v.ended,v.videoWidth||0,v.videoHeight||0);IDMYT.pos(v.currentTime||0);if(!window.__pip){var r=v.getBoundingClientRect();IDMYT.rect(r.left,r.top,r.width,r.height,window.innerWidth||1)}}}catch(e){}}"
-            + "setInterval(tick,350);})();";
+            + "setInterval(tick,600);})();";
 
     private WebView wv;
     private TextView titleView;
@@ -638,7 +638,7 @@ public class YouTubeActivity extends Activity {
         if (wv != null) { wv.onResume(); wv.resumeTimers(); }
         if (inPip) prepPip(); else leavePip();
         if (!inPip) { ytMode = "audio"; pushState(); }
-        final String js = "window.__pip=" + (inPip ? 1 : 0) + ";window.__userPause=0;document.documentElement.classList." + (inPip ? "add" : "remove") + "('idm-pip');window.dispatchEvent(new Event('resize'));var v=document.querySelector('video');if(v&&" + inPip + "&&v.paused&&!window.__userPause)v.play()";
+        final String js = "window.__pip=" + (inPip ? 1 : 0) + ";window.__userPause=0;document.documentElement.classList." + (inPip ? "add" : "remove") + "('idm-pip');var v=document.querySelector('video');if(v&&" + inPip + "&&v.paused&&!window.__userPause)v.play()";
         wv.evaluateJavascript(js, null);
         wv.postDelayed(() -> { if (wv != null) wv.evaluateJavascript(js, null); }, 400);
         wv.postDelayed(() -> { if (wv != null) wv.evaluateJavascript(js, null); }, 1200);

@@ -987,7 +987,7 @@ public class MainActivity extends Activity {
                 tx.addView(text(f.label, 14, TXT, true));
                 tx.addView(text(f.detail, 12, SUB, false));
                 LinearLayout links = new LinearLayout(this);
-                if (!f.hls && previewable(f.mime, f.ext)) links.addView(link("▶ Preview", PRIMARY, v -> openPreview(f.url, f.headers, f.mime, f.name)));
+                if (!f.hls && previewable(f.mime, f.ext)) links.addView(link("▶ Preview", PRIMARY, v -> openPreview(f.url, f.headers, f.mime, f.name, f.audioUrl)));
                 links.addView(link("Copy URL", SUB, v -> copy("Direct URL", f.url)));
                 tx.addView(links);
                 row.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
@@ -1038,8 +1038,10 @@ public class MainActivity extends Activity {
                 || e.matches("mp4|m4v|webm|mkv|mov|3gp|mp3|m4a|aac|ogg|opus|wav|flac|jpg|jpeg|png|gif|webp|bmp|txt|log|md|json|csv|xml");
     }
 
-    private void openPreview(String uri, String headers, String mime, String title) {
-        startActivity(new Intent(this, PreviewActivity.class).putExtra("uri", uri).putExtra("headers", headers == null ? "" : headers)
+    private void openPreview(String uri, String headers, String mime, String title) { openPreview(uri, headers, mime, title, ""); }
+
+    private void openPreview(String uri, String headers, String mime, String title, String audio) {
+        startActivity(new Intent(this, PreviewActivity.class).putExtra("audio_uri", audio == null ? "" : audio).putExtra("uri", uri).putExtra("headers", headers == null ? "" : headers)
                 .putExtra("mime", mime == null ? "" : mime).putExtra("title", title == null ? "" : title));
     }
 

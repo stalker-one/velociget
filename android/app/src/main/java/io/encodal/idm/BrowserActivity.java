@@ -470,7 +470,7 @@ public class BrowserActivity extends Activity {
             LinearLayout acts = new LinearLayout(this);
             acts.setGravity(Gravity.END);
             if (!f.hls) acts.addView(action("▶ Preview", 0xFF2563EB, false, v -> startActivity(new Intent(this, PreviewActivity.class)
-                    .putExtra("uri", f.url).putExtra("headers", f.headers).putExtra("mime", f.mime).putExtra("title", f.name))));
+                    .putExtra("uri", f.url).putExtra("headers", f.headers).putExtra("mime", f.mime).putExtra("title", f.name).putExtra("audio_uri", f.audioUrl == null ? "" : f.audioUrl))));
             acts.addView(action("Copy URL", 0xFF64748B, false, v -> {
                 ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("url", f.url));
                 Toast.makeText(this, "URL copied", Toast.LENGTH_SHORT).show();

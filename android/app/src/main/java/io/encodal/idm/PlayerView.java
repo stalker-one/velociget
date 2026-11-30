@@ -83,11 +83,13 @@ public class PlayerView extends SurfaceView {
                     .setEnableDecoderFallback(true);
 
             DefaultLoadControl lc = new DefaultLoadControl.Builder()
-                    .setBufferDurationsMs(15000, 60000, 1500, 3000).build();
+                    .setBufferDurationsMs(20000, 90000, 800, 2000).setBackBuffer(30000, true).setPrioritizeTimeOverSizeThresholds(true).build();
 
             ex = new ExoPlayer.Builder(c).setRenderersFactory(rf).setMediaSourceFactory(msf).setLoadControl(lc)
                     .setHandleAudioBecomingNoisy(true).build();
             ex.setVideoSurfaceView(this);
+            ex.setSeekParameters(androidx.media3.exoplayer.SeekParameters.CLOSEST_SYNC);
+            ex.setVideoScalingMode(androidx.media3.common.C.VIDEO_SCALING_MODE_SCALE_TO_FIT);
             ex.addListener(new Player.Listener() {
                 @Override public void onPlaybackStateChanged(int s) {
                     if (s == Player.STATE_READY && !readyFired) {

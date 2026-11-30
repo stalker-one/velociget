@@ -179,9 +179,36 @@ public class SettingsActivity extends Activity {
         ab.addView(r);
 
         LinearLayout lg = section(body, "Legal and help");
+        final String[] sub = {"How your data is handled", "Rules for using the app", "Limits of responsibility", "Cookies and local storage", "Takedown and copyright", "Third-party software notices", "Version and developer", "Get in touch with us"};
+        final String[] ico = {"\uD83D\uDD12", "\uD83D\uDCC4", "\u26A0", "\uD83C\uDF6A", "\u00A9", "\u2699", "\u24D8", "\u2709"};
+        final int[] tint = {0xFF2563EB, 0xFF7C3AED, 0xFFF59E0B, 0xFFEA580C, 0xFFDC2626, 0xFF059669, 0xFF0891B2, 0xFFDB2777};
         for (int k = 0; k < LegalText.KEYS.length; k++) {
             final int idx = k;
-            lg.addView(button(LegalText.TITLES[k], v -> startActivity(new Intent(this, LegalActivity.class).putExtra("page", idx))));
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(4), dp(10), dp(4), dp(10));
+            TextView badge = text(ico[k], 16, tint[k], true);
+            badge.setGravity(Gravity.CENTER);
+            badge.setBackground(rect((tint[k] & 0x00FFFFFF) | 0x1F000000, 12, (tint[k] & 0x00FFFFFF) | 0x33000000));
+            row.addView(badge, new LinearLayout.LayoutParams(dp(40), dp(40)));
+            LinearLayout tx = new LinearLayout(this);
+            tx.setOrientation(LinearLayout.VERTICAL);
+            tx.setPadding(dp(12), 0, dp(8), 0);
+            tx.addView(text(LegalText.TITLES[k], 14, TXT, true));
+            tx.addView(text(sub[k], 12, SUB, false));
+            row.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
+            row.addView(text("\u203A", 22, SUB, false));
+            row.setOnClickListener(v -> startActivity(new Intent(this, LegalActivity.class).putExtra("page", idx)));
+            LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
+            rp.topMargin = dp(k == 0 ? 6 : 0);
+            lg.addView(row, rp);
+            if (k < LegalText.KEYS.length - 1) {
+                View div = new View(this);
+                div.setBackgroundColor(LINE);
+                LinearLayout.LayoutParams dp2 = new LinearLayout.LayoutParams(-1, 1);
+                dp2.leftMargin = dp(56);
+                lg.addView(div, dp2);
+            }
         }
         setContentView(root);
     }

@@ -1,3 +1,9 @@
+## v0.10.2
+- Seeking is smoother: jumps land on the nearest keyframe, with a bigger forward and back buffer, so the picture no longer freezes for seconds after moving the seek bar
+- YouTube download list: Preview now plays video and sound together (before, high-quality previews were silent)
+- YouTube mini window: fewer forced resumes and re-layouts, so it no longer stutters between play and stop
+- Legal and help redesigned: icon rows with a short description and arrow, grouped in one clean card
+
 ## v0.10.1
 - Player redesigned to follow the reference layout: animated bars + scrolling title, flat icon row (info, audio, subtitles, speed, timer, more) with a round close button, time "00:00 / 00:00 (1.0x)", lock + thin seek bar, outlined round play button with previous / next (or -10 s / +10 s), aspect, rotate and mini-window buttons
 - YouTube: the bottom bar is back, every video, link and new-window stays inside the YouTube screen, app links never open another app
