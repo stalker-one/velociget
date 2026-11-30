@@ -96,7 +96,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         themeSeen = Prefs.theme(this);
-        dark = themeSeen == 2 || (themeSeen == 0 && (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES);
+        dark = !sheetOnly && (themeSeen == 2 || (themeSeen == 0 && (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES));
         conns = Prefs.conns(this);
         Prefs.refresh(this);
         BG = dark ? 0xFF0B1220 : 0xFFF1F5F9;
@@ -790,7 +790,7 @@ public class MainActivity extends Activity {
         box.addView(bodyBox);
         ScrollView sv = new ScrollView(this);
         sv.addView(box);
-        final AlertDialog dlg = new AlertDialog.Builder(this).setView(sv).create();
+        final AlertDialog dlg = (sheetOnly ? new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert) : new AlertDialog.Builder(this)).setView(sv).create();
         if (sheetOnly) dlg.setOnDismissListener(d -> finish());
         dlg.show();
         if (dlg.getWindow() != null) dlg.getWindow().setBackgroundDrawable(rect(CARD, 16, 0));

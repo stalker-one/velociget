@@ -121,12 +121,23 @@ final class PyEngine {
         return l.split("\\.")[0].toUpperCase(Locale.US);
     }
 
+    private static String run(Context c, String url, File ck) throws Throwable {
+        PyObject r = py(c).getModule("engine").callAttr("probe", url, ck == null ? null : ck.getAbsolutePath(), updPath(c));
+        return r.toString();
+    }
+
     static Extractor.Info probe(Context c, String url) throws Exception {
-        File ck = cookieFile(c, url);
+        // YouTube lists every quality without an account; sending sign-in cookies makes it answer "format not available"
+        boolean yt = url.toLowerCase(Locale.US).matches("^https?://([^/]*\\.)?(youtube\\.com|youtu\\.be).*");
+        File ck = yt ? null : cookieFile(c, url);
         String json;
         try {
-            PyObject r = py(c).getModule("engine").callAttr("probe", url, ck == null ? null : ck.getAbsolutePath(), updPath(c));
-            json = r.toString();
+            try {
+                json = run(c, url, ck);
+            } catch (Throwable first) {
+                if (ck == null) throw first;
+                json = run(c, url, null); // signed-in attempt failed: try again as a guest
+            }
         } catch (Throwable e) {
             String m = String.valueOf(e.getMessage());
             m = m.replaceAll("(?s)^.*?(ERROR: )", "").split("\n")[0];

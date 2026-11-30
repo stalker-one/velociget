@@ -72,6 +72,12 @@ final class Nav {
                 tab.addView(lb);
             }
             tab.setOnClickListener(v -> go(a, active, idx));
+            if (i == YOUTUBE) tab.setOnLongClickListener(v -> {
+                new android.app.AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle(YtShortcut.name(a))
+                        .setMessage("Add a shortcut to the home screen that opens YouTube directly?")
+                        .setPositiveButton("Add", (d, w) -> YtShortcut.pin(a)).setNegativeButton("Cancel", null).show();
+                return true;
+            });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(a, 44), on ? 2.3f : 1f);
             row.addView(tab, lp);
         }

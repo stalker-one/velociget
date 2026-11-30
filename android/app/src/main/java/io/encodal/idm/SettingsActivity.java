@@ -121,6 +121,24 @@ public class SettingsActivity extends Activity {
         up.topMargin = dp(6);
         d.addView(uaField, up);
 
+        LinearLayout sc = section(body, "YouTube shortcut");
+        label(sc, "Name shown under the home-screen icon");
+        scName = new EditText(this);
+        scName.setText(Prefs.getStr(this, "yt_shortcut", "YouTube"));
+        scName.setSingleLine(true);
+        scName.setTextColor(TXT);
+        scName.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        scName.setBackground(rect(FIELD, 10, LINE));
+        scName.setPadding(dp(12), dp(10), dp(12), dp(10));
+        LinearLayout.LayoutParams sp0 = new LinearLayout.LayoutParams(-1, -2);
+        sp0.topMargin = dp(6);
+        sc.addView(scName, sp0);
+        LinearLayout.LayoutParams sp1 = new LinearLayout.LayoutParams(-2, -2);
+        sp1.topMargin = dp(10);
+        TextView addSc = button("Add shortcut to home screen", v -> { Prefs.putStr(this, "yt_shortcut", scName.getText().toString().trim()); YtShortcut.pin(this); });
+        sc.addView(addSc, sp1);
+        label(sc, "Tip: press and hold the YouTube button in the bottom bar to add it quickly.");
+
         LinearLayout adv = section(body, "Advanced request options");
         label(adv, "Used for every download you start from the home page");
         String[][] fl = {{"adv_ref", "Referer (page address)"}, {"adv_cookie", "Cookie"}, {"adv_ua", "User agent"}, {"adv_headers", "Custom headers, one per line (Name: value)"}, {"adv_user", "User name"}, {"adv_pass", "Password"}};
@@ -239,11 +257,13 @@ public class SettingsActivity extends Activity {
     protected void onPause() {
         super.onPause();
         if (folder != null) Prefs.putStr(this, "folder", folder.getText().toString());
+        if (scName != null) Prefs.putStr(this, "yt_shortcut", scName.getText().toString().trim());
         if (advFields != null) for (int i = 0; i < advFields.length; i++) Prefs.putStr(this, ADV_KEYS[i], advFields[i].getText().toString());
         if (uaField != null) { Prefs.putStr(this, "ua", uaField.getText().toString()); Prefs.refresh(this); }
     }
 
     private EditText[] advFields;
+    private EditText scName;
     private static final String[] ADV_KEYS = {"adv_ref", "adv_cookie", "adv_ua", "adv_headers", "adv_user", "adv_pass"};
 
     private int indexOf(int[] a, int v) {

@@ -1,3 +1,9 @@
+## v0.11.1
+- YouTube quality list works while signed in: sign-in cookies are no longer sent to YouTube for the list (this caused "format not available"), and a failed signed-in read is retried as a guest
+- The YouTube download sheet is always white, matching the rest of the app
+- Press and hold the YouTube button in the bottom bar to add a YouTube shortcut (red play icon) to the home screen
+- New Settings > YouTube shortcut: change the name shown under the icon
+
 ## v0.11.0
 - Windows: the "Download complete" window now wraps long paths and addresses so the buttons always show, and dialog windows grow and shrink to fit their content (for example after "Hide details")
 - Files opens instantly with the last list and refreshes quietly in the background; thumbnails stay cached between visits
