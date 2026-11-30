@@ -1,3 +1,11 @@
+## v0.11.0
+- Windows: the "Download complete" window now wraps long paths and addresses so the buttons always show, and dialog windows grow and shrink to fit their content (for example after "Hide details")
+- Files opens instantly with the last list and refreshes quietly in the background; thumbnails stay cached between visits
+- File details now look like a proper card with File and Media sections (name, location, size, date, format, resolution, length)
+- Home page is cleaner: Connections per file and the Advanced request options moved to Settings
+- YouTube: tapping download shows the quality sheet on top of YouTube, so you stay where you are; the quality list starts loading while the video plays, so it opens faster
+- YouTube sign-in: the app no longer sends its package name to Google, which was blocking account sign-in inside the page
+
 ## v0.10.2
 - Seeking is smoother: jumps land on the nearest keyframe, with a bigger forward and back buffer, so the picture no longer freezes for seconds after moving the seek bar
 - YouTube download list: Preview now plays video and sound together (before, high-quality previews were silent)

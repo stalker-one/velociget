@@ -121,6 +121,28 @@ public class SettingsActivity extends Activity {
         up.topMargin = dp(6);
         d.addView(uaField, up);
 
+        LinearLayout adv = section(body, "Advanced request options");
+        label(adv, "Used for every download you start from the home page");
+        String[][] fl = {{"adv_ref", "Referer (page address)"}, {"adv_cookie", "Cookie"}, {"adv_ua", "User agent"}, {"adv_headers", "Custom headers, one per line (Name: value)"}, {"adv_user", "User name"}, {"adv_pass", "Password"}};
+        advFields = new EditText[fl.length];
+        for (int i = 0; i < fl.length; i++) {
+            EditText e = new EditText(this);
+            e.setHint(fl[i][1]);
+            e.setHintTextColor(SUB);
+            e.setTextColor(TXT);
+            e.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            e.setBackground(rect(FIELD, 10, LINE));
+            e.setPadding(dp(12), dp(10), dp(12), dp(10));
+            e.setText(Prefs.getStr(this, fl[i][0], ""));
+            if (i == 3) { e.setMinLines(3); e.setGravity(Gravity.TOP); e.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE); }
+            else if (i == 5) e.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+            else e.setSingleLine(true);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.topMargin = dp(6);
+            adv.addView(e, lp);
+            advFields[i] = e;
+        }
+
         // appearance & alerts
         LinearLayout a = section(body, "Appearance and alerts");
         label(a, "Theme");
@@ -217,8 +239,12 @@ public class SettingsActivity extends Activity {
     protected void onPause() {
         super.onPause();
         if (folder != null) Prefs.putStr(this, "folder", folder.getText().toString());
+        if (advFields != null) for (int i = 0; i < advFields.length; i++) Prefs.putStr(this, ADV_KEYS[i], advFields[i].getText().toString());
         if (uaField != null) { Prefs.putStr(this, "ua", uaField.getText().toString()); Prefs.refresh(this); }
     }
+
+    private EditText[] advFields;
+    private static final String[] ADV_KEYS = {"adv_ref", "adv_cookie", "adv_ua", "adv_headers", "adv_user", "adv_pass"};
 
     private int indexOf(int[] a, int v) {
         for (int i = 0; i < a.length; i++) if (a[i] == v) return i;

@@ -15,7 +15,7 @@ android {
         targetSdk 34
         // minutes since 1970: always higher than any older build, so Android never sees a "downgrade"
         versionCode vcode
-        versionName '0.10.2'
+        versionName '0.11.0'
         ndk {
             abiFilters 'armeabi-v7a', 'arm64-v8a'
         }
@@ -62,6 +62,7 @@ android {
 
 // One player engine for every file and stream (hardware decoders + built-in software decoders)
 dependencies {
+    implementation 'androidx.webkit:webkit:1.12.1'
     implementation 'androidx.media3:media3-exoplayer:1.7.1'
     implementation 'androidx.media3:media3-exoplayer-hls:1.7.1'
     implementation 'androidx.media3:media3-exoplayer-dash:1.7.1'

@@ -93,7 +93,7 @@ function render(d) {
   $('#pause').disabled = ['completed', 'merging'].includes(d.state);
   draw(d);
   drawTable(d);
-  if (!sized) { sized = true; requestAnimationFrame(() => api.resizeWindow(document.getElementById('root').offsetHeight)); }
+  if (!sized) { sized = true; window.fitWindow(); }
   if (!wired) {
     wired = true;
     $('#useLimit').checked = d.speedLimit > 0;
@@ -111,7 +111,7 @@ $('#toggle').onclick = () => {
   detailsOn = !detailsOn;
   $('#details').hidden = !detailsOn;
   $('#toggle').textContent = detailsOn ? '<< Hide details' : 'Show details >>';
-  requestAnimationFrame(() => api.resizeWindow(document.getElementById('root').offsetHeight));
+  window.fitWindow();
 };
 $('#pause').onclick = () => api.action({ ids: [id], action: ['paused', 'error', 'canceled'].includes(last?.state) ? 'start' : 'pause' });
 $('#cancel').onclick = async () => {
@@ -125,3 +125,5 @@ $('#optComplete').onchange = (e) => api.setSettings({ showCompleteDialog: e.targ
 
 api.onUpdate((list) => { const d = list.find((x) => x.id === id); if (d) render(d); });
 api.get(id).then((d) => (d ? render(d) : api.closeWindow()));
+
+window.addEventListener('load', () => window.fitWindow());

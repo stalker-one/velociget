@@ -166,6 +166,11 @@ public class YouTubeActivity extends Activity {
         s.setDomStorageEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setUserAgentString(MOBILE_UA);
+        // Google refuses sign-in when the app's package name is sent as X-Requested-With; send nothing
+        try {
+            if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST))
+                androidx.webkit.WebSettingsCompat.setRequestedWithHeaderOriginAllowList(s, java.util.Collections.<String>emptySet());
+        } catch (Throwable ignored) { }
         s.setLoadWithOverviewMode(true);
         s.setSupportMultipleWindows(true);
         s.setJavaScriptCanOpenWindowsAutomatically(true);
@@ -273,6 +278,12 @@ public class YouTubeActivity extends Activity {
                     for (String p : BLOCK_PATHS) if (u.contains(p)) { block = true; break; }
                 }
                 return block ? new WebResourceResponse("text/plain", "utf-8", new ByteArrayInputStream(new byte[0])) : null;
+            }
+
+            @Override public void doUpdateVisitedHistory(WebView v, String u, boolean reload) {
+                super.doUpdateVisitedHistory(v, u, reload);
+                // start reading the quality list while the video plays, so the download sheet opens instantly
+                if (u != null && (u.contains("/watch") || u.contains("/shorts/"))) Resolver.prefetch(YouTubeActivity.this, u);
             }
 
             @Override public void onPageStarted(WebView v, String u, Bitmap f) {
@@ -419,8 +430,8 @@ public class YouTubeActivity extends Activity {
             Toast.makeText(this, "Open a video first, then tap ⬇", Toast.LENGTH_SHORT).show();
             return;
         }
-        startActivity(new Intent(this, MainActivity.class).setAction(Intent.ACTION_VIEW).setData(Uri.parse(u)).putExtra("details", true)
-                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+        startActivity(new Intent(this, YtSheetActivity.class).setAction(Intent.ACTION_VIEW).setData(Uri.parse(u)).putExtra("details", true));
+        overridePendingTransition(0, 0);
     }
 
     private void pipParams() {

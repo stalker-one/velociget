@@ -12,3 +12,16 @@
   addEventListener('storage', apply);
   apply();
 })();
+
+// Dialog windows: size the window to its content (grows and shrinks, e.g. after "Hide details").
+window.fitWindow = function () {
+  const pad = document.querySelector('.pad');
+  if (!pad || !window.api || !api.resizeWindow) return;
+  requestAnimationFrame(() => {
+    const prev = pad.style.flex;
+    pad.style.flex = 'none';
+    const h = pad.offsetHeight;
+    pad.style.flex = prev;
+    api.resizeWindow(h);
+  });
+};

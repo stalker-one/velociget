@@ -15,6 +15,7 @@ api.get(id).then((x) => {
   $('#meta').textContent = `Download complete · ${fmtSize(d.total)}`;
   $('#path').textContent = d.savePath;
   $('#url').textContent = d.url;
+  window.fitWindow();
 });
 const finish = async () => { if ($('#never').checked) await api.setSettings({ showCompleteDialog: false }); };
 $('#open').onclick = async () => { await finish(); api.openPath(d.savePath); api.closeWindow(); };

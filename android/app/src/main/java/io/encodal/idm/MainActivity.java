@@ -60,7 +60,6 @@ public class MainActivity extends Activity {
     private TextView totalSpeed, summary, clear, empty, bannerText;
     private LinearLayout list, banner;
     private TextView[] chips;
-    private EditText fRef, fCookie, fHeaders, fUa, fUser, fPass;
     private final int[] chipValues = {4, 8, 16, 32};
     private int conns = 8;
     private String lastClip = "", bannerUrl;
@@ -119,6 +118,8 @@ public class MainActivity extends Activity {
 
     private boolean dark;
     private int themeSeen;
+    /** True in the YouTube overlay: only the download sheet shows, closing it returns to YouTube. */
+    protected boolean sheetOnly = false;
 
     @Override
     protected void onNewIntent(Intent i) {
@@ -128,6 +129,7 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onResume() {
+        conns = Prefs.conns(this);
         super.onResume();
         if (Prefs.theme(this) != themeSeen) { recreate(); return; }
         h.post(tick);
@@ -265,46 +267,6 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
         rp.topMargin = dp(8);
         lc.addView(row, rp);
-
-        LinearLayout row2 = new LinearLayout(this);
-        row2.setOrientation(LinearLayout.HORIZONTAL);
-        row2.setGravity(Gravity.CENTER_VERTICAL);
-        final LinearLayout adv = new LinearLayout(this);
-        adv.setOrientation(LinearLayout.VERTICAL);
-        adv.setVisibility(View.GONE);
-        fRef = field("Referer (page address)", false);
-        fCookie = field("Cookie", false);
-        fUa = field("User agent", false);
-        fHeaders = field("Custom headers, one per line (Name: value)", true);
-        fUser = field("User name", false);
-        fPass = field("Password", false);
-        fPass.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        adv.addView(fRef); adv.addView(fCookie); adv.addView(fUa); adv.addView(fHeaders); adv.addView(fUser); adv.addView(fPass);
-        row2.addView(pill("Advanced ▾", SUB, false, v -> adv.setVisibility(adv.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE)));
-        lc.addView(row2, new LinearLayout.LayoutParams(-1, -2));
-        lc.addView(adv, new LinearLayout.LayoutParams(-1, -2));
-
-        TextView cl = text("Connections per file", 12, SUB, false);
-        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-2, -2);
-        cp.topMargin = dp(12);
-        lc.addView(cl, cp);
-        LinearLayout cr = new LinearLayout(this);
-        cr.setOrientation(LinearLayout.HORIZONTAL);
-        chips = new TextView[chipValues.length];
-        for (int i = 0; i < chipValues.length; i++) {
-            final int val = chipValues[i];
-            TextView c = text(String.valueOf(val), 14, TXT, true);
-            c.setGravity(Gravity.CENTER);
-            c.setOnClickListener(v -> { conns = val; styleChips(); });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(38), 1);
-            lp.rightMargin = i < chipValues.length - 1 ? dp(8) : 0;
-            cr.addView(c, lp);
-            chips[i] = c;
-        }
-        LinearLayout.LayoutParams crp = new LinearLayout.LayoutParams(-1, -2);
-        crp.topMargin = dp(6);
-        lc.addView(cr, crp);
-        styleChips();
 
         LinearLayout go = new LinearLayout(this);
         go.setGravity(Gravity.CENTER);
@@ -829,6 +791,7 @@ public class MainActivity extends Activity {
         ScrollView sv = new ScrollView(this);
         sv.addView(box);
         final AlertDialog dlg = new AlertDialog.Builder(this).setView(sv).create();
+        if (sheetOnly) dlg.setOnDismissListener(d -> finish());
         dlg.show();
         if (dlg.getWindow() != null) dlg.getWindow().setBackgroundDrawable(rect(CARD, 16, 0));
         skeletonHead(headBox);
@@ -1091,14 +1054,13 @@ public class MainActivity extends Activity {
 
     private String advancedHeaders() {
         StringBuilder b = new StringBuilder();
-        if (!txt(fRef).isEmpty()) b.append("Referer: ").append(txt(fRef)).append('\n');
-        if (!txt(fCookie).isEmpty()) b.append("Cookie: ").append(txt(fCookie)).append('\n');
-        if (!txt(fUa).isEmpty()) b.append("User-Agent: ").append(txt(fUa)).append('\n');
-        for (String line : txt(fHeaders).split("\n")) if (line.contains(":")) b.append(line.trim()).append('\n');
-        if (!txt(fUser).isEmpty()) {
-            String cred = txt(fUser) + ":" + fPass.getText().toString();
-            b.append("Authorization: Basic ").append(android.util.Base64.encodeToString(cred.getBytes(), android.util.Base64.NO_WRAP)).append('\n');
-        }
+        String ref = Prefs.getStr(this, "adv_ref", "").trim(), ck = Prefs.getStr(this, "adv_cookie", "").trim(), ua = Prefs.getStr(this, "adv_ua", "").trim();
+        String hd = Prefs.getStr(this, "adv_headers", ""), us = Prefs.getStr(this, "adv_user", "").trim(), pw = Prefs.getStr(this, "adv_pass", "");
+        if (!ref.isEmpty()) b.append("Referer: ").append(ref).append('\n');
+        if (!ck.isEmpty()) b.append("Cookie: ").append(ck).append('\n');
+        if (!ua.isEmpty()) b.append("User-Agent: ").append(ua).append('\n');
+        for (String line : hd.split("\n")) if (line.contains(":")) b.append(line.trim()).append('\n');
+        if (!us.isEmpty()) b.append("Authorization: Basic ").append(android.util.Base64.encodeToString((us + ":" + pw).getBytes(), android.util.Base64.NO_WRAP)).append('\n');
         return b.toString();
     }
 

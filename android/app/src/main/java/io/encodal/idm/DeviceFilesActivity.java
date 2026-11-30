@@ -85,7 +85,8 @@ public class DeviceFilesActivity extends Activity {
     private final List<M> media = new ArrayList<>();
     private final Map<String, M> selected = new LinkedHashMap<>();
     private final ExecutorService pool = Executors.newFixedThreadPool(3);
-    private final android.util.LruCache<String, Bitmap> cache = new android.util.LruCache<>(160);
+    private static final android.util.LruCache<String, Bitmap> cache = new android.util.LruCache<>(400);
+    private static final Map<Integer, List<M>> CACHED = new java.util.HashMap<>();
     private int gen;
     private static int sTab = -1;
     private static String sOpen, sDir;
@@ -279,6 +280,9 @@ public class DeviceFilesActivity extends Activity {
         if (tab == FOLDERS) { render(); return; }
         if (!hasMedia()) { render(); return; }
         final int t = tab;
+        // show the last known list at once, then refresh quietly in the background
+        List<M> known = CACHED.get(t);
+        if (known != null) { media.clear(); media.addAll(known); render(); }
         final String dlPath = Environment.DIRECTORY_DOWNLOADS + "/" + Prefs.folder(this) + "/";
         new Thread(() -> {
             List<M> list = new ArrayList<>();
@@ -310,8 +314,20 @@ public class DeviceFilesActivity extends Activity {
                     list.add(m);
                 }
             } catch (Exception ignored) { }
-            runOnUiThread(() -> { if (g != gen) return; media.clear(); media.addAll(list); render(); });
+            runOnUiThread(() -> {
+                List<M> old = CACHED.get(t);
+                final boolean same = sameList(old, list);
+                CACHED.put(t, list);
+                if (g != gen || same) return;
+                media.clear(); media.addAll(list); render();
+            });
         }).start();
+    }
+
+    private static boolean sameList(List<M> a, List<M> b) {
+        if (a == null || a.size() != b.size()) return false;
+        for (int i = 0; i < b.size(); i++) if (!a.get(i).key().equals(b.get(i).key())) return false;
+        return true;
     }
 
     private void loadBin(final int g) {
@@ -920,9 +936,10 @@ public class DeviceFilesActivity extends Activity {
     private String detailsText(M m) {
         String path = !m.path.isEmpty() ? m.path : m.file != null ? m.file.getAbsolutePath() : m.folder;
         StringBuilder s = new StringBuilder();
-        s.append("Name: ").append(m.name).append("\nWhere: ").append(path).append("\nSize: ").append(MainActivity.sizeText(m.size));
-        if (!m.mime.isEmpty()) s.append("\nType: ").append(m.mime);
-        if (m.date > 0) s.append("\nModified: ").append(new Date(m.date));
+        s.append("#File\nFile\t").append(m.name).append("\nLocation\t").append(path).append("\nSize\t").append(MainActivity.sizeText(m.size)).append(" (").append(String.format(Locale.US, "%,d", m.size)).append(" bytes)");
+        if (m.date > 0) s.append("\nDate\t").append(new java.text.SimpleDateFormat("d MMMM yyyy 'at' h:mm a", Locale.getDefault()).format(new Date(m.date)));
+        if (!m.mime.isEmpty()) s.append("\nType\t").append(m.mime);
+        if (m.kind == K_VIDEO || m.kind == K_AUDIO || m.kind == K_IMAGE) s.append("\n#Media\nFormat\t").append(formatName(m));
         try {
             if (m.kind == K_VIDEO || m.kind == K_AUDIO) {
                 android.media.MediaMetadataRetriever r = new android.media.MediaMetadataRetriever();
@@ -931,13 +948,13 @@ public class DeviceFilesActivity extends Activity {
                     String w = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH), h = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT);
                     String du = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION), br = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_BITRATE);
                     String fr = Build.VERSION.SDK_INT >= 23 ? r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_CAPTURE_FRAMERATE) : null;
-                    if (w != null && h != null) s.append("\nResolution: ").append(w).append(" x ").append(h);
-                    if (du != null) s.append("\nDuration: ").append(clock(Long.parseLong(du) / 1000));
-                    if (br != null) s.append("\nBitrate: ").append(Long.parseLong(br) / 1000).append(" kbps");
-                    if (fr != null) s.append("\nFrame rate: ").append(fr).append(" fps");
+                    if (w != null && h != null) s.append("\nResolution\t").append(w).append(" x ").append(h);
+                    if (du != null) s.append("\nLength\t").append(clock(Long.parseLong(du) / 1000));
+                    if (br != null) s.append("\nBitrate\t").append(Long.parseLong(br) / 1000).append(" kbps");
+                    if (fr != null) s.append("\nFrame rate\t").append(fr).append(" fps");
                     String ar = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_ARTIST), al = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_ALBUM);
-                    if (ar != null) s.append("\nArtist: ").append(ar);
-                    if (al != null) s.append("\nAlbum: ").append(al);
+                    if (ar != null) s.append("\nArtist\t").append(ar);
+                    if (al != null) s.append("\nAlbum\t").append(al);
                 } finally { try { r.release(); } catch (Throwable ignored) { } }
             } else if (m.kind == K_IMAGE) {
                 android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
@@ -945,13 +962,70 @@ public class DeviceFilesActivity extends Activity {
                 try (java.io.InputStream in = m.file != null ? new java.io.FileInputStream(m.file) : getContentResolver().openInputStream(m.uri)) {
                     android.graphics.BitmapFactory.decodeStream(in, null, o);
                 }
-                if (o.outWidth > 0) s.append("\nDimensions: ").append(o.outWidth).append(" x ").append(o.outHeight).append("  (").append(String.format(Locale.US, "%.1f", o.outWidth * (double) o.outHeight / 1e6)).append(" MP)");
+                if (o.outWidth > 0) s.append("\nResolution\t").append(o.outWidth).append(" x ").append(o.outHeight).append("  (").append(String.format(Locale.US, "%.1f", o.outWidth * (double) o.outHeight / 1e6)).append(" MP)");
             } else if (m.name.toLowerCase(Locale.US).endsWith(".apk")) {
                 android.content.pm.PackageInfo pi = getPackageManager().getPackageArchiveInfo(pathOf(m), 0);
-                if (pi != null) s.append("\nApp package: ").append(pi.packageName).append("\nVersion: ").append(pi.versionName);
+                if (pi != null) s.append("\n#App\nPackage\t").append(pi.packageName).append("\nVersion\t").append(pi.versionName);
             }
         } catch (Throwable ignored) { }
         return s.toString();
+    }
+
+    private static String formatName(M m) {
+        String n = m.name.toLowerCase(Locale.US);
+        int i = n.lastIndexOf('.');
+        String e = i >= 0 ? n.substring(i + 1) : "";
+        switch (e) {
+            case "mp4": case "m4v": return "MPEG-4";
+            case "mkv": return "Matroska";
+            case "webm": return "WebM";
+            case "mov": return "QuickTime";
+            case "3gp": return "3GPP";
+            case "mp3": return "MP3";
+            case "m4a": return "MPEG-4 audio";
+            case "jpg": case "jpeg": return "JPEG";
+            case "png": return "PNG";
+            case "webp": return "WebP";
+            case "gif": return "GIF";
+            default: return e.isEmpty() ? m.mime : e.toUpperCase(Locale.US);
+        }
+    }
+
+    /** Sectioned details card: File / Media blocks with label and value columns. */
+    private void showDetails(M m) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(22), dp(6), dp(22), dp(0));
+        for (String line : detailsText(m).split("\n")) {
+            if (line.startsWith("#")) {
+                TextView h = new TextView(this);
+                h.setText(line.substring(1));
+                h.setTextSize(17);
+                h.setTextColor(TXT);
+                h.setPadding(0, dp(14), 0, dp(4));
+                box.addView(h);
+                continue;
+            }
+            int k = line.indexOf('\t');
+            if (k < 0) continue;
+            LinearLayout r = new LinearLayout(this);
+            r.setPadding(0, dp(6), 0, dp(6));
+            TextView a = new TextView(this);
+            a.setText(line.substring(0, k));
+            a.setTextSize(14);
+            a.setTextColor(SUB);
+            TextView v = new TextView(this);
+            v.setText(line.substring(k + 1));
+            v.setTextSize(14);
+            v.setTextColor(TXT);
+            v.setTextIsSelectable(true);
+            r.addView(a, new LinearLayout.LayoutParams(dp(92), -2));
+            r.addView(v, new LinearLayout.LayoutParams(0, -2, 1));
+            box.addView(r);
+        }
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        sv.addView(box);
+        new AlertDialog.Builder(this).setTitle(m.name).setView(sv).setPositiveButton("Okay", null).show();
     }
 
     /** Frame grab for files the media database could not make a thumbnail of (VP9 / AV1 / HEVC / odd containers). */
@@ -1123,7 +1197,7 @@ public class DeviceFilesActivity extends Activity {
             else if (a.equals("Restore")) binRestore(one);
             else if (a.equals("Delete forever")) binPurge(one);
             else if (a.equals("Details")) {
-                new AlertDialog.Builder(this).setTitle("Details").setMessage(detailsText(m)).setPositiveButton("OK", null).show();
+                showDetails(m);
             } else deleteMany(one);
         }).show();
     }
