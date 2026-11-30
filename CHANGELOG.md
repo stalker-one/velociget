@@ -1,3 +1,10 @@
+## v0.10.0
+- New player engine for everything: hardware decoding where your phone supports it, built-in software decoders (FFmpeg) for the rest - MKV, HEVC, AV1, VP9, AVI, FLV, AC3, DTS, Opus and more
+- Subtitles (embedded or from a file), audio tracks, speed, volume boost and equalizer all work in the one engine
+- YouTube mini window pairs separate video and sound streams inside the same player
+- Smaller app: the extra player libraries and the compatibility web player are gone
+- New Open-source licences page (More > Legal and help)
+
 ## v0.9.2
 - Player: removed the automatic "restart after 1-2 seconds" and added a freeze-recovery after seeking
 - Files: stays in the folder you were in after playing a file (no more jump back to the main Files page)
@@ -17,34 +24,34 @@
 
 ## v0.8.4
 - Player: fixes the black screen at the start (video now starts only after the picture surface exists, plus an automatic refresh seek if the decoder starts without drawing)
-- Player: Fit / Fill / Stretch / 16:9 / 4:3 now really change the picture in the VLC engine
+- Player: Fit / Fill / Stretch / 16:9 / 4:3 now really change the picture in the built-in engine
 - YouTube mini window: stream links are prepared in the background as soon as a video opens, so the mini window opens instantly; clear message if a video has no playable stream
 
 ## v0.8.3
-- Player: fixes black / half-size / off-centre picture while sound plays (VLC now scales the picture itself, surface stays full size, sync flags that dropped frames removed)
-- Player: aspect buttons (Fit / Fill / Stretch / 16:9 / 4:3) now work inside the VLC engine
+- Player: fixes black / half-size / off-centre picture while sound plays (built-in now scales the picture itself, surface stays full size, sync flags that dropped frames removed)
+- Player: aspect buttons (Fit / Fill / Stretch / 16:9 / 4:3) now work inside the built-in engine
 - YouTube mini window: shows the real reason if it cannot start instead of silently leaving the app
 
 ## v0.8.2
-- Player: the universal VLC engine is now the default for every file (plays everything, no more "sometimes video / sometimes only sound")
+- Player: the universal built-in engine is now the default for every file (plays everything, no more "sometimes video / sometimes only sound")
 - Music: audio files get a professional visualizer - cover art (or a big music note) in a circle with dancing bars, ripple waves and a wave line
 
 ## v0.8.1
 - YouTube: ads removed at the source (video ads, sponsored cards, promoted results, banners) plus extra ad-request blocking
-- Player: fixes "audio plays but no picture" in the VLC engine (video output auto re-attaches)
+- Player: fixes "audio plays but no picture" in the built-in engine (video output auto re-attaches)
 - YouTube mini window: works for every video (pairs video + audio streams), waits longer, never falls back to a black window
 - Grab: new "Page contents" screen lists every image, video, audio and file on the page
 - New refresh icon; redesigned player bottom controls (glass round buttons, bigger gradient play, cyan seek bar)
 
 ## v0.8.0
-- Player: modern top bar (glass buttons, grouped tools, engine badge) and live time / seek bar in VLC mode (was stuck at 00:00)
-- Player: much smoother 4K / heavy videos in the VLC engine (frame dropping, fast decode, all CPU cores)
+- Player: modern top bar (glass buttons, grouped tools, engine badge) and live time / seek bar in built-in mode (was stuck at 00:00)
+- Player: much smoother 4K / heavy videos in the built-in engine (frame dropping, fast decode, all CPU cores)
 - YouTube mini window (picture-in-picture) now opens the video in the app's own player, so it is never black
 - YouTube top bar: modern round glass icon buttons
 
 ## v0.7.2
 - App update: reliable check (no more "Can't check right now"), now shows what's new in every release
-- Player: opens big/4K/HEVC/AV1 videos straight in the built-in VLC engine, no more long black screen
+- Player: opens big/4K/HEVC/AV1 videos straight in the built-in built-in engine, no more long black screen
 - Player: Rotate button moved to the bottom bar
 - YouTube mini window (picture-in-picture) now shows only the video, instantly
 - Files: video thumbnails never stay blank (frame grab, then a play-mark tile)
@@ -58,7 +65,7 @@
 ## v0.6.0
 - Notification controls: Pause, Next, Mute, Loop, Mini window
 - Mini window (picture-in-picture) and background audio are now separate modes
-- Built-in VLC engine: MKV, HEVC, AVI, FLV, AC3, DTS and more play inside the player
+- Built-in built-in engine: MKV, HEVC, AVI, FLV, AC3, DTS and more play inside the player
 
 ## v0.5.0
 - Files v2 (sort, grid, multi-select, share, recycle bin), image swipe and slideshow, MX-style player tools

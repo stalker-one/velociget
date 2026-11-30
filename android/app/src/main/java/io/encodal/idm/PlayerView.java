@@ -1,352 +1,241 @@
 package io.encodal.idm;
 
 import android.content.Context;
-import android.media.AudioAttributes;
-import android.media.MediaPlayer;
 import android.net.Uri;
-import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 
+import androidx.media3.common.C;
+import androidx.media3.common.Format;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.PlaybackException;
+import androidx.media3.common.Player;
+import androidx.media3.common.TrackGroup;
+import androidx.media3.common.TrackSelectionOverride;
+import androidx.media3.common.Tracks;
+import androidx.media3.common.VideoSize;
+import androidx.media3.common.PlaybackParameters;
+import androidx.media3.datasource.DataSource;
+import androidx.media3.datasource.DefaultDataSource;
+import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.exoplayer.DefaultRenderersFactory;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+import androidx.media3.exoplayer.source.MediaSource;
+import androidx.media3.exoplayer.source.MergingMediaSource;
+import androidx.media3.exoplayer.source.ProgressiveMediaSource;
+import androidx.media3.exoplayer.DefaultLoadControl;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
- * Video surface on top of MediaPlayer (same calls as VideoView). Unlike VideoView it does NOT release the player when the
- * screen goes off or the app is left: the picture is just detached and the sound keeps going.
+ * The video surface and the player behind it. One engine for every file and every stream: hardware decoders where the phone
+ * has them, software decoders (FFmpeg) for everything else, so mkv / HEVC / AV1 / AC3 / DTS / flv / avi / ts ... all play.
+ * The picture surface is attached before playback starts and is never resized by the engine, so there is no black screen.
  */
-public class PlayerView extends SurfaceView implements SurfaceHolder.Callback {
-    private MediaPlayer mp;
-    private boolean prepared, wantPlay, surfaceReady;
-    private int vw, vh, seekAfter = -1, mode;
+public class PlayerView extends SurfaceView {
+    private ExoPlayer ex;
+    private int vw, vh, mode;
+    public String audioSlave;   // optional separate audio stream (video-only + audio-only pairs)
+    private Runnable readyCb, errorCb, endCb;
+    private boolean readyFired;
+    private Uri subtitleUri;
 
     /** 0 fit, 1 fill (crop), 2 stretch, 3 16:9, 4 4:3 */
-    public void setMode(int m) { mode = m; requestLayout(); applyVlcScale(); }
-
-    private void applyVlcScaleSafe() { applyVlcScale(); }
-
-    private void applyVlcScale() {
-        if (!vlcOn || vlc == null) return;
-        try {
-            int ww = Math.max(1, getWidth()), wh = Math.max(1, getHeight());
-            switch (mode) {
-                case 1: {   // fill: scale so the picture covers the whole screen (crop)
-                    vlc.setAspectRatio(null);
-                    if (vw > 0 && vh > 0) vlc.setScale(Math.max(ww / (float) vw, wh / (float) vh)); else vlc.setScale(0f);
-                    break;
-                }
-                case 2: vlc.setScale(0f); vlc.setAspectRatio(ww + ":" + wh); break;   // stretch to the window
-                case 3: vlc.setScale(0f); vlc.setAspectRatio("16:9"); break;
-                case 4: vlc.setScale(0f); vlc.setAspectRatio("4:3"); break;
-                default: vlc.setAspectRatio(null); vlc.setScale(0f);
-            }
-        } catch (Throwable ignored) { }
-    }
+    public void setMode(int m) { mode = m; requestLayout(); }
     public int getMode() { return mode; }
-    private Uri uri;
-    private Map<String, String> headers;
-    private String path;
-    private MediaPlayer.OnPreparedListener onPrepared;
-    private MediaPlayer.OnCompletionListener onCompletion;
-    private MediaPlayer.OnErrorListener onError;
-    private MediaPlayer.OnInfoListener onInfo;
 
-    public PlayerView(Context c) {
-        super(c);
-        getHolder().addCallback(this);
-    }
+    public PlayerView(Context c) { super(c); }
 
-    // ---------------- VLC engine (all formats) ----------------
-    private org.videolan.libvlc.LibVLC lib;
-    private org.videolan.libvlc.MediaPlayer vlc;
-    private android.os.ParcelFileDescriptor vlcPfd;
-    private boolean vlcOn, vlcReady, vlcAttached;
-    public String audioSlave;   // optional separate audio stream (YouTube video-only + audio-only pairs)
-    private volatile boolean voutSeen, playPending;
-    private volatile int voutCount = -1;
-    private boolean kicked;
-    private int voutTries;
-    private int vlcStart, vlcLen;
-    private Runnable vlcReadyCb, vlcErrorCb;
-
-    public boolean isVlc() { return vlcOn; }
     public int getVideoW() { return vw; }
     public int getVideoH() { return vh; }
+    public int getAudioSessionId() { try { return ex != null ? ex.getAudioSessionId() : 0; } catch (Throwable e) { return 0; } }
 
-    /** Plays the file with libVLC (any container / codec). Returns false if the engine could not start. */
-    public boolean playVlc(Uri u, Map<String, String> h, int startMs, Runnable ready, Runnable error) {
+    public void setOnEnded(Runnable r) { endCb = r; }
+
+    private java.util.function.Consumer<CharSequence> cueCb;
+    public void setOnCues(java.util.function.Consumer<CharSequence> c) { cueCb = c; }
+
+    /** Plays a file or stream. Returns false if the engine could not start. */
+    public boolean playMedia(Uri u, Map<String, String> h, int startMs, Runnable ready, Runnable error) {
         try {
             release();
-            kicked = false; playPending = false;
-            vlcReadyCb = ready; vlcErrorCb = error; vlcStart = startMs; vlcReady = false;
-            java.util.ArrayList<String> o = new java.util.ArrayList<>();
-            o.add("--network-caching=2500");
-            o.add("--file-caching=1200");
-            o.add("--audio-time-stretch");
-            o.add("--drop-late-frames");      // keep audio/video in sync instead of lagging behind
-            o.add("--avcodec-fast");          // speed tricks in the software decoder
-            o.add("--avcodec-skiploopfilter=4"); // skip the deblocking filter: the biggest 4K saving
-            o.add("--avcodec-threads=0");     // use every CPU core
-            lib = new org.videolan.libvlc.LibVLC(getContext().getApplicationContext(), o);
-            vlc = new org.videolan.libvlc.MediaPlayer(lib);
-            org.videolan.libvlc.Media m;
-            String sc = u.getScheme();
-            if ("content".equals(sc)) {
-                vlcPfd = getContext().getContentResolver().openFileDescriptor(u, "r");
-                m = new org.videolan.libvlc.Media(lib, vlcPfd.getFileDescriptor());
-            } else if (sc == null || "file".equals(sc)) {
-                m = new org.videolan.libvlc.Media(lib, u.getPath() != null && sc == null ? Uri.fromFile(new java.io.File(u.toString())) : u);
-            } else {
-                m = new org.videolan.libvlc.Media(lib, u);
-                if (h != null) for (Map.Entry<String, String> e : h.entrySet()) {
-                    String k = e.getKey().toLowerCase();
-                    if (k.equals("user-agent")) m.addOption(":http-user-agent=" + e.getValue());
-                    else if (k.equals("referer") || k.equals("referrer")) m.addOption(":http-referrer=" + e.getValue());
-                    else if (k.equals("cookie")) m.addOption(":http-cookie=" + e.getValue());
-                }
+            readyCb = ready; errorCb = error; readyFired = false; subtitleUri = null;
+            Context c = getContext().getApplicationContext();
+
+            DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory()
+                    .setAllowCrossProtocolRedirects(true).setConnectTimeoutMs(15000).setReadTimeoutMs(25000);
+            if (h != null && !h.isEmpty()) {
+                Map<String, String> copy = new HashMap<>(h);
+                String ua = null;
+                for (String k : new ArrayList<>(copy.keySet())) if (k.equalsIgnoreCase("User-Agent")) ua = copy.remove(k);
+                if (ua != null) http.setUserAgent(ua);
+                http.setDefaultRequestProperties(copy);
             }
-            m.setHWDecoderEnabled(true, false);
-            vlc.setMedia(m);
-            m.release();
-            vlcOn = true;
-            vlc.setEventListener(ev -> {
-                switch (ev.type) {
-                    case org.videolan.libvlc.MediaPlayer.Event.Playing:
-                        if (!vlcReady && audioSlave != null) {
-                            try { vlc.addSlave(org.videolan.libvlc.interfaces.IMedia.Slave.Type.Audio, Uri.parse(audioSlave), true); } catch (Throwable ignored) { }
-                        }
-                        if (!vlcReady) {
-                            vlcReady = true;
-                            vlcLen = (int) vlc.getLength();
-                            if (vlcStart > 0) vlc.setTime(vlcStart);
-                            post(() -> { if (vlcReadyCb != null) vlcReadyCb.run(); });
-                        }
-                        break;
-                    case org.videolan.libvlc.MediaPlayer.Event.Vout:
-                        voutCount = ev.getVoutCount();
-                        voutSeen = voutCount > 0;
-                        post(this::applyVlcScaleSafe);
-                        try {
-                            org.videolan.libvlc.interfaces.IMedia.VideoTrack t = vlc.getCurrentVideoTrack();
-                            if (t != null && t.width > 0) { vw = t.width; vh = t.height; post(this::requestLayout); }
-                        } catch (Throwable ignored) { }
-                        break;
-                    case org.videolan.libvlc.MediaPlayer.Event.LengthChanged:
-                        vlcLen = (int) vlc.getLength();
-                        break;
-                    case org.videolan.libvlc.MediaPlayer.Event.EndReached:
-                        wantPlay = false;
-                        post(() -> { if (onCompletion != null) onCompletion.onCompletion(null); });
-                        break;
-                    case org.videolan.libvlc.MediaPlayer.Event.EncounteredError:
-                        post(() -> { if (vlcErrorCb != null) vlcErrorCb.run(); });
-                        break;
-                    default:
+            DataSource.Factory df = new DefaultDataSource.Factory(c, http);
+            DefaultMediaSourceFactory msf = new DefaultMediaSourceFactory(df);
+
+            // software decoders (FFmpeg) are used whenever the phone has no hardware decoder for a track
+            DefaultRenderersFactory rf = new io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory(c)
+                    .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+                    .setEnableDecoderFallback(true);
+
+            DefaultLoadControl lc = new DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(15000, 60000, 1500, 3000).build();
+
+            ex = new ExoPlayer.Builder(c).setRenderersFactory(rf).setMediaSourceFactory(msf).setLoadControl(lc)
+                    .setHandleAudioBecomingNoisy(true).build();
+            ex.setVideoSurfaceView(this);
+            ex.addListener(new Player.Listener() {
+                @Override public void onPlaybackStateChanged(int s) {
+                    if (s == Player.STATE_READY && !readyFired) {
+                        readyFired = true;
+                        VideoSize vs = ex.getVideoSize();
+                        applySize(vs);
+                        if (readyCb != null) readyCb.run();
+                    } else if (s == Player.STATE_ENDED && endCb != null) endCb.run();
                 }
+                @Override public void onVideoSizeChanged(VideoSize vs) { applySize(vs); }
+                @Override public void onCues(androidx.media3.common.text.CueGroup cg) {
+                    if (cueCb == null) return;
+                    StringBuilder sb = new StringBuilder();
+                    for (androidx.media3.common.text.Cue c : cg.cues) if (c.text != null) { if (sb.length() > 0) sb.append('\n'); sb.append(c.text); }
+                    cueCb.accept(sb);
+                }
+                @Override public void onPlayerError(PlaybackException e) { if (errorCb != null) errorCb.run(); }
             });
-            wantPlay = true;
-            if (surfaceReady) { vlcAttach(); vlc.play(); }
-            else playPending = true;      // starting before the picture surface exists gives a black screen: wait for it
+
+            MediaItem item = MediaItem.fromUri(u);
+            if (audioSlave != null && !audioSlave.isEmpty()) {
+                MediaSource v = msf.createMediaSource(item);
+                MediaSource a = new ProgressiveMediaSource.Factory(df).createMediaSource(MediaItem.fromUri(Uri.parse(audioSlave)));
+                ex.setMediaSource(new MergingMediaSource(v, a));
+            } else {
+                ex.setMediaItem(item);
+            }
+            if (startMs > 0) ex.seekTo(startMs);
+            ex.prepare();
+            ex.setPlayWhenReady(true);
             return true;
         } catch (Throwable e) {
-            vlcRelease();
             return false;
         }
     }
 
-    private void vlcAttach() {
-        if (vlc == null || vlcAttached) return;
+    private void applySize(VideoSize vs) {
+        if (vs == null || vs.width <= 0 || vs.height <= 0) return;
+        vw = Math.round(vs.width * (vs.pixelWidthHeightRatio > 0 ? vs.pixelWidthHeightRatio : 1f));
+        vh = vs.height;
+        requestLayout();
+    }
+
+    public void setRate(float r) { try { if (ex != null) ex.setPlaybackParameters(new PlaybackParameters(r)); } catch (Throwable ignored) { } }
+    public void setVolumePct(int pct) { try { if (ex != null) ex.setVolume(Math.max(0f, Math.min(1f, pct / 100f))); } catch (Throwable ignored) { } }
+
+    /** names[i] / ids[i]. Subtitles start with "Off" (-1). ids are positions in the file's list of tracks of that kind. */
+    public List<String> trackNames(boolean audio, List<Integer> ids) {
+        List<String> names = new ArrayList<>();
         try {
-            org.videolan.libvlc.interfaces.IVLCVout v = vlc.getVLCVout();
-            v.setVideoView(this);
-            v.attachViews();
-            v.setWindowSize(Math.max(1, getWidth()), Math.max(1, getHeight()));
-            vlcAttached = true;
-            applyVlcScale();
-            voutSeen = false;
-            voutTries = 0;
-            postDelayed(voutWatch, 1400);
-        } catch (Throwable ignored) { }
-    }
-
-    /** Audio-only guard: if VLC never opened a video output after attaching, re-attach and nudge it. */
-    private final Runnable voutWatch = new Runnable() {
-        @Override public void run() {
-            if (!vlcOn || vlc == null || !surfaceReady) return;
-            try {
-                if ((voutSeen && voutCount > 0) || vlc.getVideoTracksCount() <= 0) return;
-                if (++voutTries > 3) return;
-                long t = vlc.getTime();
-                org.videolan.libvlc.interfaces.IVLCVout v = vlc.getVLCVout();
-                v.detachViews();
-                vlcAttached = false;
-                v.setVideoView(PlayerView.this);
-                v.attachViews();
-                v.setWindowSize(Math.max(1, getWidth()), Math.max(1, getHeight()));
-                vlcAttached = true;
-                int cur = vlc.getVideoTrack();
-                vlc.setVideoTrack(-1);
-                vlc.setVideoTrack(cur >= 0 ? cur : 0);
-                if (t > 0) vlc.setTime(t);
-                postDelayed(this, 1400);
-            } catch (Throwable ignored) { }
-        }
-    };
-
-    private void vlcDetach() {
-        if (vlc == null || !vlcAttached) return;
-        try { vlc.getVLCVout().detachViews(); } catch (Throwable ignored) { }
-        vlcAttached = false;
-    }
-
-    private void vlcRelease() {
-        vlcOn = false; vlcReady = false;
-        try { if (vlc != null) { vlc.setEventListener(null); vlcDetach(); vlc.stop(); vlc.release(); } } catch (Throwable ignored) { }
-        try { if (lib != null) lib.release(); } catch (Throwable ignored) { }
-        try { if (vlcPfd != null) vlcPfd.close(); } catch (Exception ignored) { }
-        vlc = null; lib = null; vlcPfd = null;
-    }
-
-    public void vlcRate(float r) { try { if (vlc != null) vlc.setRate(r); } catch (Throwable ignored) { } }
-    public void vlcVolume(int pct) { try { if (vlc != null) vlc.setVolume(pct); } catch (Throwable ignored) { } }
-
-    /** names[i] / ids[i] pairs; ids[0] of the subtitle list can be -1 = off. */
-    public java.util.List<String> vlcTracks(boolean audio, java.util.List<Integer> ids) {
-        java.util.List<String> names = new java.util.ArrayList<>();
-        try {
-            org.videolan.libvlc.MediaPlayer.TrackDescription[] t = audio ? vlc.getAudioTracks() : vlc.getSpuTracks();
-            if (t != null) for (org.videolan.libvlc.MediaPlayer.TrackDescription d : t) { names.add(d.name); ids.add(d.id); }
+            if (!audio) { names.add("Off"); ids.add(-1); }
+            Tracks t = ex.getCurrentTracks();
+            int type = audio ? C.TRACK_TYPE_AUDIO : C.TRACK_TYPE_TEXT, n = 0;
+            for (Tracks.Group g : t.getGroups()) {
+                if (g.getType() != type) continue;
+                Format f = g.getTrackFormat(0);
+                StringBuilder s = new StringBuilder();
+                if (f.label != null && !f.label.isEmpty()) s.append(f.label);
+                else if (f.language != null && !f.language.equals("und")) s.append(new java.util.Locale(f.language).getDisplayLanguage());
+                else s.append(audio ? "Audio " : "Subtitle ").append(n + 1);
+                if (audio) {
+                    if (f.channelCount > 0) s.append(" · ").append(f.channelCount > 2 ? f.channelCount - 1 + ".1" : f.channelCount == 2 ? "stereo" : "mono");
+                    if (f.sampleMimeType != null) s.append(" · ").append(f.sampleMimeType.replace("audio/", ""));
+                }
+                names.add(s.toString());
+                ids.add(n++);
+            }
         } catch (Throwable ignored) { }
         return names;
     }
 
-    public int vlcCurrentTrack(boolean audio) {
-        try { return audio ? vlc.getAudioTrack() : vlc.getSpuTrack(); } catch (Throwable e) { return -1; }
-    }
-
-    public void vlcSelect(boolean audio, int id) {
-        try { if (audio) vlc.setAudioTrack(id); else vlc.setSpuTrack(id); } catch (Throwable ignored) { }
-    }
-
-    public void vlcAddSubtitle(Uri u) {
-        try { vlc.addSlave(org.videolan.libvlc.interfaces.IMedia.Slave.Type.Subtitle, u, true); } catch (Throwable ignored) { }
-    }
-
-    public void setOnPreparedListener(MediaPlayer.OnPreparedListener l) { onPrepared = l; }
-    public void setOnCompletionListener(MediaPlayer.OnCompletionListener l) { onCompletion = l; }
-    public void setOnErrorListener(MediaPlayer.OnErrorListener l) { onError = l; }
-    public void setOnInfoListener(MediaPlayer.OnInfoListener l) { onInfo = l; }
-
-    public void setVideoURI(Uri u) { setVideoURI(u, null); }
-
-    public void setVideoURI(Uri u, Map<String, String> h) {
-        uri = u; headers = h; path = null;
-        open();
-    }
-
-    public void setVideoPath(String p) {
-        path = p; uri = null; headers = null;
-        open();
-    }
-
-    private void open() {
-        release();
+    public int currentTrack(boolean audio) {
         try {
-            mp = new MediaPlayer();
-            mp.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build());
-            mp.setScreenOnWhilePlaying(true);
-            if (path != null) mp.setDataSource(path); else mp.setDataSource(getContext(), uri, headers);
-            mp.setOnVideoSizeChangedListener((m, w, h) -> { vw = w; vh = h; requestLayout(); });
-            mp.setOnPreparedListener(m -> {
-                prepared = true;
-                vw = m.getVideoWidth(); vh = m.getVideoHeight();
-                requestLayout();
-                if (onPrepared != null) onPrepared.onPrepared(m);
-                if (seekAfter > 0) { m.seekTo(seekAfter); seekAfter = -1; }
-            });
-            mp.setOnCompletionListener(m -> { wantPlay = false; if (onCompletion != null) onCompletion.onCompletion(m); });
-            mp.setOnErrorListener((m, w, e) -> { prepared = false; return onError != null && onError.onError(m, w, e); });
-            mp.setOnInfoListener((m, w, e) -> onInfo != null && onInfo.onInfo(m, w, e));
-            if (surfaceReady) mp.setDisplay(getHolder());
-            mp.prepareAsync();
-        } catch (Exception e) {
-            if (onError != null) onError.onError(mp, MediaPlayer.MEDIA_ERROR_UNKNOWN, 0);
-        }
+            int type = audio ? C.TRACK_TYPE_AUDIO : C.TRACK_TYPE_TEXT, n = 0;
+            if (!audio && ex.getTrackSelectionParameters().disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)) return -1;
+            for (Tracks.Group g : ex.getCurrentTracks().getGroups()) {
+                if (g.getType() != type) continue;
+                if (g.isSelected()) return n;
+                n++;
+            }
+        } catch (Throwable ignored) { }
+        return audio ? 0 : -1;
     }
 
-    private void release() {
-        vlcRelease();
-        prepared = false;
-        if (mp != null) { try { mp.release(); } catch (Exception ignored) { } mp = null; }
+    public void selectTrack(boolean audio, int id) {
+        try {
+            int type = audio ? C.TRACK_TYPE_AUDIO : C.TRACK_TYPE_TEXT, n = 0;
+            if (!audio && id < 0) {
+                ex.setTrackSelectionParameters(ex.getTrackSelectionParameters().buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build());
+                return;
+            }
+            for (Tracks.Group g : ex.getCurrentTracks().getGroups()) {
+                if (g.getType() != type) continue;
+                if (n++ == id) {
+                    TrackGroup tg = g.getMediaTrackGroup();
+                    ex.setTrackSelectionParameters(ex.getTrackSelectionParameters().buildUpon()
+                            .setTrackTypeDisabled(type, false)
+                            .setOverrideForType(new TrackSelectionOverride(tg, 0)).build());
+                    return;
+                }
+            }
+        } catch (Throwable ignored) { }
     }
 
-    public void start() {
-        wantPlay = true;
-        if (vlcOn) { try { vlc.play(); } catch (Throwable ignored) { } return; }
-        if (mp != null && prepared) { try { mp.start(); } catch (Exception ignored) { } }
+    /** Loads an external subtitle file (srt, vtt, ass, ttml) and shows it. */
+    public void addSubtitle(Uri u) {
+        try {
+            String name = u.getLastPathSegment() == null ? "" : u.getLastPathSegment().toLowerCase(java.util.Locale.US);
+            String mime = name.endsWith(".vtt") ? "text/vtt" : name.endsWith(".ass") || name.endsWith(".ssa") ? "text/x-ssa" : name.endsWith(".ttml") || name.endsWith(".xml") ? "application/ttml+xml" : "application/x-subrip";
+            MediaItem cur = ex.getCurrentMediaItem();
+            if (cur == null) return;
+            MediaItem.SubtitleConfiguration sc = new MediaItem.SubtitleConfiguration.Builder(u).setMimeType(mime).setSelectionFlags(C.SELECTION_FLAG_DEFAULT).setLanguage("und").build();
+            List<MediaItem.SubtitleConfiguration> subs = new ArrayList<>();
+            subs.add(sc);
+            MediaItem next = cur.buildUpon().setSubtitleConfigurations(subs).build();
+            long pos = ex.getCurrentPosition();
+            boolean play = ex.getPlayWhenReady();
+            ex.setTrackSelectionParameters(ex.getTrackSelectionParameters().buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build());
+            ex.setMediaItem(next, pos);
+            ex.prepare();
+            ex.setPlayWhenReady(play);
+        } catch (Throwable ignored) { }
     }
 
-    public void pause() {
-        wantPlay = false;
-        if (vlcOn) { try { vlc.pause(); } catch (Throwable ignored) { } return; }
-        if (mp != null && prepared) { try { if (mp.isPlaying()) mp.pause(); } catch (Exception ignored) { } }
-    }
+    /** Subtitles drawn by the player itself (kept simple: the engine renders them on the surface overlay). */
+    public ExoPlayer engine() { return ex; }
 
-    public boolean isPlaying() {
-        if (vlcOn) { try { return vlc.isPlaying(); } catch (Throwable e) { return false; } }
-        try { return mp != null && prepared && mp.isPlaying(); } catch (Exception e) { return false; }
-    }
-
-    public int getDuration() {
-        if (vlcOn) { try { long l = vlc.getLength(); return (int) (l > 0 ? l : vlcLen); } catch (Throwable e) { return vlcLen; } }
-        try { return mp != null && prepared ? mp.getDuration() : 0; } catch (Exception e) { return 0; }
-    }
-
-    public int getCurrentPosition() {
-        if (vlcOn) { try { return (int) Math.max(0, vlc.getTime()); } catch (Throwable e) { return 0; } }
-        try { return mp != null && prepared ? mp.getCurrentPosition() : 0; } catch (Exception e) { return 0; }
-    }
-
-    public void seekTo(int ms) {
-        if (vlcOn) {
-            try {
-                vlc.setTime(ms);
-                final long want = ms;
-                // a seek can leave the decoder frozen: if the clock has not moved a moment later, nudge it once
-                postDelayed(() -> { try {
-                    if (vlcOn && vlc != null && vlc.isPlaying() && Math.abs(vlc.getTime() - want) < 250) {
-                        postDelayed(() -> { try { if (vlcOn && vlc != null && vlc.isPlaying() && Math.abs(vlc.getTime() - want) < 400) vlc.setTime(want + 500); } catch (Throwable ignored) { } }, 1200);
-                    }
-                } catch (Throwable ignored) { } }, 1500);
-            } catch (Throwable ignored) { }
-            return;
-        }
-        if (mp != null && prepared) { try { mp.seekTo(ms); } catch (Exception ignored) { } } else seekAfter = ms;
-    }
-
+    public void start() { try { if (ex != null) ex.play(); } catch (Throwable ignored) { } }
+    public void pause() { try { if (ex != null) ex.pause(); } catch (Throwable ignored) { } }
+    public boolean isPlaying() { try { return ex != null && ex.isPlaying(); } catch (Throwable e) { return false; } }
+    public int getDuration() { try { long d = ex == null ? 0 : ex.getDuration(); return d == C.TIME_UNSET ? 0 : (int) d; } catch (Throwable e) { return 0; } }
+    public int getCurrentPosition() { try { return ex == null ? 0 : (int) Math.max(0, ex.getCurrentPosition()); } catch (Throwable e) { return 0; } }
+    public void seekTo(int ms) { try { if (ex != null) ex.seekTo(ms); } catch (Throwable ignored) { } }
     public void stopPlayback() { release(); }
 
-    @Override public void surfaceCreated(SurfaceHolder h) {
-        surfaceReady = true;
-        vlcAttach();
-        if (playPending && vlc != null) { playPending = false; try { vlc.play(); } catch (Throwable ignored) { } }
-        if (mp != null) { try { mp.setDisplay(h); } catch (Exception ignored) { } }
+    private void release() {
+        try {
+            if (ex != null) { ex.clearVideoSurface(); ex.release(); }
+        } catch (Throwable ignored) { }
+        ex = null;
     }
 
-    @Override public void surfaceChanged(SurfaceHolder h, int f, int w, int hh) {
-        if (vlcOn && vlc != null) { try { vlc.getVLCVout().setWindowSize(w, hh); } catch (Throwable ignored) { } applyVlcScale(); }
-    }
-
-    @Override public void surfaceDestroyed(SurfaceHolder h) {
-        surfaceReady = false;
-        vlcDetach();
-        if (mp != null) { try { mp.setDisplay(null); } catch (Exception ignored) { } } // sound carries on without a picture
+    @Override protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
     }
 
     @Override protected void onMeasure(int wSpec, int hSpec) {
         int sw = MeasureSpec.getSize(wSpec), sh = MeasureSpec.getSize(hSpec);
-        if (vlcOn) {   // VLC scales the picture itself: the surface must stay full size or the picture lands in a small off-centre box / goes black
-            setMeasuredDimension(sw, sh);
-            return;
-        }
         int w = getDefaultSize(vw, wSpec), h = getDefaultSize(vh, hSpec);
         if (vw > 0 && vh > 0) {
             float ar = mode == 3 ? 16f / 9f : mode == 4 ? 4f / 3f : (float) vw / vh;

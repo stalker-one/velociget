@@ -28,7 +28,7 @@ PAGES = {
  ("Your responsibilities", ["You may download and keep only content you have the right to: your own files, public-domain or openly licensed material, and content the owner or the site's terms allow you to save. You are responsible for following the laws of your country and the terms of every site you use with the app. Do not use the app to infringe copyright, to bypass paywalls or access controls you are not entitled to bypass, to attack any service, or to harm others."]),
  ("Protected content", ["The app does not remove or circumvent DRM and is not designed to. Streams that the site protects with DRM cannot be saved."]),
  ("Third-party services", ["The app can open third-party websites such as YouTube. Those services are not ours; their own terms apply to your use of them. Using the app with a site does not mean we are affiliated with, or endorsed by, that site."]),
- ("Intellectual property", ["The app's name, logo and design belong to Encodal. The app includes open-source components (for example VLC's libVLC, yt-dlp and Chaquopy) that are licensed under their own licences, which continue to apply to those components."]),
+ ("Intellectual property", ["The app's name, logo and design belong to Encodal. The app includes open-source components (for example AndroidX Media3, FFmpeg, yt-dlp and Chaquopy) that are licensed under their own licences, which continue to apply to those components."]),
  ("Updates", ["The app may offer updates and may change or remove features. Using an old version after an update is released is at your own risk."]),
  ("No warranty and limit of liability", ["The app is provided \"as is\" and \"as available\", without warranties of any kind. To the fullest extent the law allows, Encodal is not liable for any loss of data, files, device problems or other damages arising from the use of, or inability to use, the app. Nothing in these terms limits rights you have under law that cannot be excluded."]),
  ("Ending use", ["You may stop using the app at any time by uninstalling it. We may stop providing the app or updates at any time."]),
@@ -38,7 +38,7 @@ PAGES = {
 "disclaimer": ("Disclaimer", [
  ("General", ["The information and software provided by %s are for general use. We make no promise that the app will work with every website, file format or device, or that it will be uninterrupted or error free." % APP]),
  ("Copyright and downloaded content", ["%s does not host, store or distribute third-party content. It only downloads what you ask it to from the address you give. You alone are responsible for making sure you have the right to download, keep, play or share that content. We do not encourage or condone copyright infringement." % APP]),
- ("Third-party sites and trademarks", ["YouTube and other names, logos and trademarks that appear in the app or on this site belong to their owners. %s is an independent product and is not affiliated with, sponsored or endorsed by YouTube, Google, Internet Download Manager (Tonec Inc.), VideoLAN or any other company mentioned." % APP]),
+ ("Third-party sites and trademarks", ["YouTube and other names, logos and trademarks that appear in the app or on this site belong to their owners. %s is an independent product and is not affiliated with, sponsored or endorsed by YouTube, Google, Internet Download Manager (Tonec Inc.) or any other company mentioned." % APP]),
  ("Site changes", ["Websites change how they deliver media without notice, so a feature that works today may stop working until the app is updated."]),
  ("Software and data", ["Use the app at your own risk. Keep backups of files that matter to you. We are not responsible for files that are lost, deleted or corrupted."]),
  ("No professional advice", ["Nothing in the app or on this site is legal or professional advice."]),
@@ -57,16 +57,26 @@ PAGES = {
 ]),
 "about": ("About", [
  ("About %s" % APP, ["%s is a fast download manager built by Encodal. It splits downloads into several connections, resumes broken transfers, lists the video and audio qualities of supported pages, and comes with a browser extension for Windows and a full app for Android." % APP,
-  "On Android it also includes a built-in player powered by the VLC engine that plays almost every format, picture-in-picture and background audio, a YouTube view without ads, a file manager with thumbnails, and a page scanner that lists every image, video and file on a web page."]),
- ("Built with", ["Electron (Windows), Manifest V3 (browser extension), Android framework Java, libVLC, yt-dlp and Chaquopy. Open-source components stay under their own licences."]),
+  "On Android it also includes a built-in player that plays almost every format, picture-in-picture and background audio, a YouTube view without ads, a file manager with thumbnails, and a page scanner that lists every image, video and file on a web page."]),
+ ("Built with", ["Electron (Windows), Manifest V3 (browser extension), Android Java, AndroidX Media3 with FFmpeg decoders, yt-dlp and Chaquopy. Open-source components stay under their own licences."]),
  ("Get in touch", ["Bug reports, ideas and questions: %s" % ISSUES]),
+]),
+"licenses": ("Open-source licences", [
+ ("Components", ["%s is built on open-source software. Their licences require that these notices stay with the app." % APP,
+   "AndroidX Media3 (ExoPlayer) — Copyright The Android Open Source Project — Apache License 2.0 — https://github.com/androidx/media",
+   "nextlib (Media3 FFmpeg extension) — Copyright Anil Beesetti — Apache License 2.0 — https://github.com/anilbeesetti/nextlib",
+   "FFmpeg — Copyright the FFmpeg developers — GNU Lesser General Public License v2.1 or later, used as a separate shared library — https://ffmpeg.org",
+   "yt-dlp — public domain (The Unlicense) — https://github.com/yt-dlp/yt-dlp",
+   "Chaquopy — Copyright Chaquo Ltd — MIT licence — https://chaquo.com/chaquopy"]),
+ ("Apache License 2.0", ["Licensed under the Apache License, Version 2.0 (the \"License\"); you may not use these components except in compliance with the License. You may obtain a copy of the License at http://www.apache.org/licenses/LICENSE-2.0. Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on an \"AS IS\" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language governing permissions and limitations under the License."]),
+ ("LGPL and FFmpeg", ["FFmpeg is licensed under the LGPL v2.1 or later. It is included as a separate library; its source code is available from https://ffmpeg.org and from the nextlib project above. You may replace that library with your own build under the terms of the LGPL."]),
 ]),
 "contact": ("Contact", [
  ("Support and feedback", ["The fastest way to reach us is to open an issue on our public tracker: %s. Please include your app version (More, then Check for updates), your device model and Android version, and what you did before the problem happened. A screen recording helps a lot." % ISSUES]),
  ("Privacy and legal requests", ["Use the same address and mention \"privacy\" or \"legal\" in the title. Please do not post personal documents in public issues; say you have a private matter and we will arrange another way."]),
 ]),
 }
-ORDER = ["privacy", "terms", "disclaimer", "cookies", "dmca", "about", "contact"]
+ORDER = ["privacy", "terms", "disclaimer", "cookies", "dmca", "licenses", "about", "contact"]
 
 CSS = """:root{--bg:#f4f7fb;--surface:#fff;--ink:#0d1b2a;--muted:#55677d;--line:#dbe3ee;--accent:#2563eb;--navy:#0b1f4d}
 @media(prefers-color-scheme:dark){:root{--bg:#0a121c;--surface:#111d2c;--ink:#e8eff6;--muted:#9bb0c4;--line:#22344a;--accent:#5b9dff;--navy:#06122e}}

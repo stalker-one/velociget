@@ -512,7 +512,7 @@ public class YouTubeActivity extends Activity {
                 vidAudio = "";
                 if (bv != null) { vidUrl = bv.url; vidHdr = bv.headers; vidFor = page; }
                 else if (best != null) {
-                    // no ready-made video+sound file: pair a video-only stream with the audio stream (the VLC engine joins them)
+                    // no ready-made video+sound file: pair a video-only stream with the audio stream (the player joins them)
                     Extractor.Fmt vo = null;
                     for (Extractor.Fmt f : in.fmts) {
                         if (!f.video || f.audio || f.hls || f.url.isEmpty()) continue;

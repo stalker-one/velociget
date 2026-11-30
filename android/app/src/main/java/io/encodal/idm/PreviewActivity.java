@@ -23,7 +23,6 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.media.AudioManager;
-import android.media.MediaPlayer;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.GestureDetector;
@@ -58,7 +57,7 @@ public class PreviewActivity extends Activity {
     private android.media.audiofx.Equalizer eq;
     private android.media.audiofx.LoudnessEnhancer boost;
     private boolean isImage, slide;
-    private boolean webMode, inPip, bgOn, audioOnly, renderSeen;
+    private boolean inPip, bgOn, audioOnly, renderSeen;
     private BroadcastReceiver rx;
 
     private void startBg() {
@@ -93,14 +92,14 @@ public class PreviewActivity extends Activity {
 
     private void setMuted(boolean m) {
         muted = m;
-        try { if (player != null) player.setVolume(muted ? 0f : 1f, muted ? 0f : 1f); if (video != null && video.isVlc()) video.vlcVolume(muted ? 0 : 100); } catch (Exception ignored) { }
+        try { if (video != null) video.setVolumePct(muted ? 0 : 100); } catch (Exception ignored) { }
         lit("mute", muted);
         pushState();
     }
 
     /** Background AUDIO mode: leave the app, sound only, notification says "Background playing". */
     private void goBackgroundAudio() {
-        if (video == null || webMode) { toast("Background audio is not available in compatibility mode"); return; }
+        if (video == null) return;
         curMode = "audio";
         audioOnly = false;
         startBg();
@@ -112,7 +111,7 @@ public class PreviewActivity extends Activity {
 
     /** Mini window (picture-in-picture) mode: floating video, notification says "Mini window". */
     private void goMiniWindow() {
-        if (Build.VERSION.SDK_INT < 26 || webMode) { toast("Mini window needs Android 8+ and the normal player"); return; }
+        if (Build.VERSION.SDK_INT < 26) { toast("Mini window needs Android 8 or newer"); return; }
         curMode = "pip";
         startBg();
         pushState();
@@ -130,7 +129,6 @@ public class PreviewActivity extends Activity {
     private java.util.ArrayList<String> plUris, plNames, plMimes;
     private int plIdx;
     private TextView titleView;
-    private MediaPlayer player;
     private boolean muted, locked, shown = true, fullscreen, seeking;
     private float speed = 1f;
     private int swipeSeekMs;
@@ -246,12 +244,9 @@ public class PreviewActivity extends Activity {
         badge.setColor(0xFF4F46E5);
         badge.setCornerRadius(dp(10));
         hwBtn.setBackground(badge);
-        hwBtn.setOnClickListener(v -> {
-            if (webMode || vlcMode) { toast("Already using the VLC engine"); return; }
-            new android.app.AlertDialog.Builder(this).setTitle("Decoder").setMessage("HW: the phone's hardware decoder (fast, battery friendly).\nSW: the built-in VLC engine. It plays every format (MKV, HEVC, AVI, FLV, AC3, DTS, WebM…) inside this player.")
-                    .setPositiveButton("Use SW", (d, w) -> startVlc(getIntent().getStringExtra("headers"), video == null ? 0 : video.getCurrentPosition()))
-                    .setNegativeButton("Keep HW", null).show();
-        });
+        hwBtn.setOnClickListener(v -> new android.app.AlertDialog.Builder(this).setTitle("Player")
+                .setMessage("This player decodes with your phone's hardware when it can and switches to built-in software decoders for everything else, so MKV, HEVC, AV1, AVI, FLV, AC3, DTS, WebM and more all play here.")
+                .setPositiveButton("OK", null).show());
         pipTop = hwBtn;
         LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(dp(38), dp(24));
         hlp.leftMargin = dp(2); hlp.rightMargin = dp(2);
@@ -330,12 +325,13 @@ public class PreviewActivity extends Activity {
         try { return new Locale(code).getDisplayLanguage(); } catch (Exception e) { return code; }
     }
 
-    private void vlcTrackMenu(final boolean audio) {
+    private void trackMenu(final boolean audio) {
+        if (video == null) return;
         final java.util.List<Integer> ids = new java.util.ArrayList<>();
-        final java.util.List<String> names = video.vlcTracks(audio, ids);
+        final java.util.List<String> names = video.trackNames(audio, ids);
         if (!audio) { names.add("Add subtitle file…"); ids.add(-99); }
-        if (names.isEmpty()) { toast(audio ? "No audio tracks" : "No subtitles in this file"); return; }
-        int cur = video.vlcCurrentTrack(audio), sel = -1;
+        if (names.isEmpty() || (audio && names.size() < 1)) { toast(audio ? "No audio tracks" : "No subtitles in this file"); return; }
+        int cur = video.currentTrack(audio), sel = -1;
         for (int i = 0; i < ids.size(); i++) if (ids.get(i) == cur) sel = i;
         new android.app.AlertDialog.Builder(this).setTitle(audio ? "Audio track / language" : "Subtitles")
                 .setSingleChoiceItems(names.toArray(new String[0]), sel, (d, i) -> {
@@ -343,72 +339,13 @@ public class PreviewActivity extends Activity {
                     if (ids.get(i) == -99) {
                         Intent in = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);
                         startActivityForResult(in, 77);
-                    } else video.vlcSelect(audio, ids.get(i));
+                    } else video.selectTrack(audio, ids.get(i));
                 }).show();
     }
 
-    private void audioMenu() {
-        if (video != null && video.isVlc()) { vlcTrackMenu(true); return; }
-        if (player == null) return;
-        try {
-            MediaPlayer.TrackInfo[] ti = player.getTrackInfo();
-            final java.util.List<Integer> idx = new java.util.ArrayList<>();
-            final java.util.List<String> names = new java.util.ArrayList<>();
-            int cur = -1;
-            try { cur = player.getSelectedTrack(MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_AUDIO); } catch (Exception ignored) { }
-            int checked = 0;
-            for (int i = 0; i < ti.length; i++) {
-                if (ti[i].getTrackType() != MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_AUDIO) continue;
-                String l = langName(ti[i].getLanguage());
-                if (i == cur) checked = idx.size();
-                names.add("Audio " + (idx.size() + 1) + (l.isEmpty() ? "" : " · " + l));
-                idx.add(i);
-            }
-            if (idx.size() < 2) { toast(idx.isEmpty() ? "No audio track list in this file" : "This file has one audio track"); return; }
-            new android.app.AlertDialog.Builder(this).setTitle("Audio / language").setSingleChoiceItems(names.toArray(new String[0]), checked, (d, w) -> {
-                try {
-                    int pos = video.getCurrentPosition();
-                    player.selectTrack(idx.get(w));
-                    video.seekTo(pos);
-                    toast(names.get(w));
-                } catch (Exception e) { toast("Could not switch the audio"); }
-                d.dismiss();
-            }).show();
-        } catch (Exception e) {
-            toast("Audio tracks are not available");
-        }
-    }
+    private void audioMenu() { trackMenu(true); }
 
-    private void subMenu() {
-        if (video != null && video.isVlc()) { vlcTrackMenu(false); return; }
-        if (player == null) return;
-        final java.util.List<Integer> idx = new java.util.ArrayList<>();
-        final java.util.List<String> names = new java.util.ArrayList<>();
-        names.add("Off");
-        idx.add(-1);
-        try {
-            MediaPlayer.TrackInfo[] ti = player.getTrackInfo();
-            for (int i = 0; i < ti.length; i++) {
-                int ty = ti[i].getTrackType();
-                if (ty != MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_TIMEDTEXT && ty != MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_SUBTITLE) continue;
-                String l = langName(ti[i].getLanguage());
-                names.add("Subtitle " + idx.size() + (l.isEmpty() ? "" : " · " + l));
-                idx.add(i);
-            }
-        } catch (Exception ignored) { }
-        names.add("＋ Add subtitle file (.srt / .vtt)…");
-        idx.add(-2);
-        new android.app.AlertDialog.Builder(this).setTitle("Subtitles").setItems(names.toArray(new String[0]), (d, w) -> {
-            int t = idx.get(w);
-            if (t == -2) {
-                startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 77);
-            } else if (t == -1) {
-                subtitleOff();
-            } else {
-                subtitleOn(t);
-            }
-        }).show();
-    }
+    private void subMenu() { trackMenu(false); }
 
     private void ensureSubView() {
         if (subView != null) return;
@@ -423,63 +360,20 @@ public class PreviewActivity extends Activity {
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         lp.bottomMargin = dp(150);
         stage.addView(subView, lp);
-        player.setOnTimedTextListener((mp, text) -> runOnUiThread(() -> {
-            String t = text == null ? "" : text.getText();
-            subView.setText(t == null ? "" : t.trim());
-            subView.setVisibility(t == null || t.trim().isEmpty() ? View.GONE : View.VISIBLE);
+        video.setOnCues(t -> runOnUiThread(() -> {
+            String s = t == null ? "" : t.toString().trim();
+            subView.setText(s);
+            subView.setVisibility(s.isEmpty() ? View.GONE : View.VISIBLE);
         }));
-    }
-
-    private int subTrack = -1;
-
-    private void subtitleOn(int track) {
-        try {
-            ensureSubView();
-            if (subTrack >= 0) { try { player.deselectTrack(subTrack); } catch (Exception ignored) { } }
-            player.selectTrack(track);
-            subTrack = track;
-            toast("Subtitles on");
-        } catch (Exception e) {
-            toast("Could not show these subtitles");
-        }
-    }
-
-    private void subtitleOff() {
-        try {
-            if (subTrack >= 0) player.deselectTrack(subTrack);
-        } catch (Exception ignored) { }
-        subTrack = -1;
-        if (subView != null) subView.setVisibility(View.GONE);
-        toast("Subtitles off");
     }
 
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
-        if (req == 77 && res == RESULT_OK && data != null && data.getData() != null && video != null && video.isVlc()) { video.vlcAddSubtitle(data.getData()); return; }
-        if (req != 77 || res != RESULT_OK || data == null || data.getData() == null || player == null) return;
-        try {
-            java.io.InputStream in = getContentResolver().openInputStream(data.getData());
-            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
-            byte[] b = new byte[8192];
-            int n;
-            while ((n = in.read(b)) > 0) bo.write(b, 0, n);
-            in.close();
-            String txt = bo.toString("UTF-8");
-            if (txt.startsWith("\uFEFF")) txt = txt.substring(1);
-            if (txt.startsWith("WEBVTT")) { // .vtt -> .srt
-                txt = txt.replaceFirst("WEBVTT[^\n]*\n", "").replaceAll("(\\d\\d:\\d\\d:\\d\\d)\\.(\\d\\d\\d)", "$1,$2").replaceAll("(?m)^(\\d\\d:\\d\\d)\\.(\\d\\d\\d)", "00:$1,$2");
-            }
-            java.io.File f = new java.io.File(getCacheDir(), "sub.srt");
-            try (java.io.FileOutputStream fo = new java.io.FileOutputStream(f)) { fo.write(txt.getBytes("UTF-8")); }
+        if (req == 77 && res == RESULT_OK && data != null && data.getData() != null && video != null) {
             ensureSubView();
-            player.addTimedTextSource(f.getAbsolutePath(), MediaPlayer.MEDIA_MIMETYPE_TEXT_SUBRIP);
-            MediaPlayer.TrackInfo[] ti = player.getTrackInfo();
-            int last = -1;
-            for (int i = 0; i < ti.length; i++) if (ti[i].getTrackType() == MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_TIMEDTEXT) last = i;
-            if (last >= 0) subtitleOn(last); else toast("Could not read that subtitle file");
-        } catch (Exception e) {
-            toast("Could not load the subtitle file");
+            video.addSubtitle(data.getData());
+            toast("Subtitles loaded");
         }
     }
 
@@ -498,7 +392,7 @@ public class PreviewActivity extends Activity {
         if (n < 0 || n >= plUris.size()) return;
         String nm = plMimes == null || n >= plMimes.size() ? "" : plMimes.get(n);
         boolean nextVideo = nm.startsWith("video/") || nm.startsWith("audio/");
-        if (video == null || webMode || !nextVideo) { // pictures (or a change between picture and video): open the neighbour in a fresh screen
+        if (video == null || !nextVideo) { // pictures (or a change between picture and video): open the neighbour in a fresh screen
             Intent i = new Intent(getIntent()).putExtra("uri", plUris.get(n)).putExtra("mime", nm).putExtra("title", plNames.get(n)).putExtra("pl_index", n).putExtra("slide", slide);
             startActivity(i);
             finish();
@@ -654,17 +548,11 @@ public class PreviewActivity extends Activity {
     private final Runnable sleepRun = () -> { if (video != null) video.pause(); toast("Sleep timer: stopped"); finish(); };
 
     private void boostMenu() {
-        if (video != null && video.isVlc()) {
-            final String[] n = {"100% normal", "150%", "200%", "300%"};
-            final int[] v = {100, 150, 200, 300};
-            new android.app.AlertDialog.Builder(this).setTitle("Volume boost").setItems(n, (d, i) -> { video.vlcVolume(muted ? 0 : v[i]); toast("Volume " + n[i]); }).show();
-            return;
-        }
-        if (player == null) return;
+        if (video == null) return;
         final String[] n = {"Off", "+3 dB", "+6 dB", "+9 dB"};
         new android.app.AlertDialog.Builder(this).setTitle("Volume boost").setItems(n, (d, i) -> {
             try {
-                if (boost == null) boost = new android.media.audiofx.LoudnessEnhancer(player.getAudioSessionId());
+                if (boost == null) boost = new android.media.audiofx.LoudnessEnhancer(video.getAudioSessionId());
                 boost.setTargetGain(i * 300);
                 boost.setEnabled(i > 0);
                 lit("fx", i > 0);
@@ -674,10 +562,9 @@ public class PreviewActivity extends Activity {
     }
 
     private void eqMenu() {
-        if (video != null && video.isVlc()) { toast("Equalizer is available with the normal decoder"); return; }
-        if (player == null) return;
+        if (video == null) return;
         try {
-            if (eq == null) eq = new android.media.audiofx.Equalizer(0, player.getAudioSessionId());
+            if (eq == null) eq = new android.media.audiofx.Equalizer(0, video.getAudioSessionId());
             final short np = eq.getNumberOfPresets();
             final String[] n = new String[np + 1];
             n[0] = "Off";
@@ -695,7 +582,7 @@ public class PreviewActivity extends Activity {
     }
 
     private void screenshot() {
-        if (video == null || webMode || Build.VERSION.SDK_INT < 26) { toast("Screenshot works with the normal player"); return; }
+        if (video == null || Build.VERSION.SDK_INT < 26) { toast("Screenshot needs Android 8 or newer"); return; }
         try {
             final Bitmap bm = Bitmap.createBitmap(Math.max(2, video.getWidth()), Math.max(2, video.getHeight()), Bitmap.Config.ARGB_8888);
             android.view.PixelCopy.request(video, bm, res -> {
@@ -770,8 +657,7 @@ public class PreviewActivity extends Activity {
     private void setSpeed(float sp) {
         speed = sp;
         try {
-            if (player != null) player.setPlaybackParams(player.getPlaybackParams().setSpeed(sp));
-            if (video != null && video.isVlc()) video.vlcRate(sp);
+            if (video != null) video.setRate(sp);
         } catch (Exception ignored) { }
         if (speedBtn != null) speedBtn.setText(" " + (sp == (int) sp ? String.valueOf((int) sp) : String.valueOf(sp)) + "×");
     }
@@ -978,7 +864,6 @@ public class PreviewActivity extends Activity {
     protected void onDestroy() {
         progress.removeCallbacksAndMessages(null);
         if (video != null) video.stopPlayback();
-        if (webView != null) { try { webView.destroy(); } catch (Exception ignored) { } }
         if (bgOn) { try { unregisterReceiver(rx); } catch (Exception ignored) { } BgPlayService.stop(this); }
         super.onDestroy();
     }
@@ -1011,59 +896,13 @@ public class PreviewActivity extends Activity {
             loadArt();
         }
         attachControls(audio);
-        video.setOnPreparedListener(mp -> {
-            player = mp;
-            vlcMode = false;
-            spinner.setVisibility(View.GONE);
-            mp.setLooping(false);
-            try { mp.setVolume(muted ? 0f : 1f, muted ? 0f : 1f); } catch (Exception ignored) { }
-            if (speed != 1f) setSpeed(speed);
-            if (startAtMs > 0) { video.seekTo(startAtMs); startAtMs = 0; }
-            video.start();
-            startBg();
-            if (pendingPip) { pendingPip = false; progress.postDelayed(this::goMiniWindow, 300); }
-            renderSeen = false;
-            if (!audio) progress.postDelayed(() -> {
-                // picture never appeared (4K / HEVC / AV1 the phone cannot draw): switch to the compatibility player at the same second
-                if (!renderSeen && !webMode && !vlcMode && video != null && video.isPlaying() && mp.getVideoWidth() > 0) startVlc(headers, video.getCurrentPosition());
-            }, 1800);
-            progress.removeCallbacks(tick);
-            progress.post(tick);
-            if (audio) say("♪");
-        });
-        video.setOnCompletionListener(mp -> {
+        video.setOnEnded(() -> {
             if (loop) { video.seekTo(0); video.start(); return; }
             if (sleepAfter) { finish(); return; }
             if (plUris != null && plUris.size() > 1 && (shuffle || plIdx < plUris.size() - 1)) step(1);
         });
-        video.setOnErrorListener((mp, what, extra) -> {
-            if (uri.startsWith("http") && !cachedTry) {
-                cachedTry = true;
-                cacheAndPlay(headers);
-                return true;
-            }
-            if (vlcMode) return true;
-            startVlc(headers, video.getCurrentPosition());
-            return true;
-        });
-        video.setOnInfoListener((mp, what, extra) -> {
-            if (what == 3) renderSeen = true; // MEDIA_INFO_VIDEO_RENDERING_START
-            // 860 / 862: the phone cannot decode the picture / the sound of this file (VP9, AV1, …) → use the built-in browser engine
-            if ((what == 860 || what == 862) && !webMode && !vlcMode) { startVlc(headers, video.getCurrentPosition()); return true; }
-            return false;
-        });
-        try {
-            if (!audio && !uri.startsWith("http") && !deviceCanDecode(uri)) {
-                // the phone cannot draw this file smoothly: go straight to the VLC engine instead of waiting for a black screen
-                startVlc(headers, 0);
-                return;
-            }
-            if (Prefs.getBool(this, "vlc_default", true)) { startVlc(headers, 0); return; }   // one engine for everything: no more "sometimes video, sometimes only sound"
-            if (uri.startsWith("http")) video.setVideoURI(Uri.parse(uri), headerMap(headers));
-            else video.setVideoURI(Uri.parse(uri));
-        } catch (Exception e) {
-            say("Cannot start the preview.");
-        }
+        ensureSubView();
+        startEngine(headers, 0);
     }
 
     private TextView subTitle;
@@ -1076,67 +915,38 @@ public class PreviewActivity extends Activity {
         return g;
     }
 
-    private boolean vlcMode, pendingPip;
+    private boolean engineMode, pendingPip;
     private int startAtMs;
+    private String playUri;
 
-    /** Quick look inside the file: is there a hardware decoder (and audio decoder) able to handle every track at this size? */
-    private boolean deviceCanDecode(String u) {
-        android.media.MediaExtractor ex = new android.media.MediaExtractor();
-        try {
-            Uri uu = Uri.parse(u);
-            if ("content".equals(uu.getScheme()) || "file".equals(uu.getScheme())) ex.setDataSource(this, uu, null);
-            else ex.setDataSource(u);
-            android.media.MediaCodecList list = new android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS);
-            boolean video = false;
-            for (int i = 0; i < ex.getTrackCount(); i++) {
-                android.media.MediaFormat f = ex.getTrackFormat(i);
-                String mime = f.getString(android.media.MediaFormat.KEY_MIME);
-                if (mime == null) continue;
-                if (mime.startsWith("video/")) {
-                    video = true;
-                    String name = list.findDecoderForFormat(f);
-                    if (name == null) return false;
-                    android.media.MediaCodecInfo info = null;
-                    for (android.media.MediaCodecInfo ci : list.getCodecInfos()) if (ci.getName().equals(name)) info = ci;
-                    int w = f.containsKey(android.media.MediaFormat.KEY_WIDTH) ? f.getInteger(android.media.MediaFormat.KEY_WIDTH) : 0;
-                    int h = f.containsKey(android.media.MediaFormat.KEY_HEIGHT) ? f.getInteger(android.media.MediaFormat.KEY_HEIGHT) : 0;
-                    if (info != null && Build.VERSION.SDK_INT >= 29) {
-                        if (!info.isHardwareAccelerated() && w * h > 1280 * 720) return false; // software 1080p/4K stutters or stays black
-                        try { if (w > 0 && !info.getCapabilitiesForType(mime).getVideoCapabilities().isSizeSupported(w, h)) return false; } catch (Exception ignored) { }
-                    }
-                } else if (mime.startsWith("audio/")) {
-                    if (list.findDecoderForFormat(f) == null) return false; // AC3 / DTS / TrueHD: MediaPlayer would play silently
-                }
-            }
-            return video;
-        } catch (Exception e) {
-            return true; // cannot tell: try the normal player first, the watchdog still protects us
-        } finally {
-            try { ex.release(); } catch (Exception ignored) { }
-        }
-    }
-
-    /** Universal engine (libVLC) inside this same player: used whenever the phone's own decoder cannot play a file. */
-    private void startVlc(final String headers, final int startMs) {
-        if (vlcMode || webMode) return;
-        vlcMode = true;
-        player = null;
+    /** Starts (or restarts) playback of the current file / stream. */
+    private void startEngine(final String headers, final int startMs) {
+        if (engineMode) return;
+        engineMode = true;
         spinner.setVisibility(View.VISIBLE);
-        if (hwBtn != null) { hwBtn.setText("VLC"); if (subTitle != null) subTitle.setText("VLC engine · all formats"); }
+        if (hwBtn != null) hwBtn.setText("ALL");
+        if (subTitle != null) subTitle.setText("IDM By Encodal player · all formats");
         final String hdr = headers;
+        final String src = playUri != null ? playUri : uri;
         progress.removeCallbacks(tick);
         progress.post(tick);
         video.audioSlave = getIntent().getStringExtra("audio_uri");
-        boolean ok = video.playVlc(Uri.parse(uri), uri.startsWith("http") ? headerMap(hdr) : null, startMs > 0 ? startMs : startAtMs, () -> {
+        boolean ok = video.playMedia(Uri.parse(src), src.startsWith("http") ? headerMap(hdr) : null, startMs > 0 ? startMs : startAtMs, () -> {
             spinner.setVisibility(View.GONE);
+            startAtMs = 0;
             renderSeen = true;
             if (speed != 1f) setSpeed(speed);
-            if (muted) video.vlcVolume(0);
+            if (muted) video.setVolumePct(0);
             startBg();
             kick();
+            if (audioOnly) say("♪");
             if (pendingPip) { pendingPip = false; goMiniWindow(); }
-        }, () -> { vlcMode = false; webFallback(hdr, video.getCurrentPosition() / 1000); });
-        if (!ok) { vlcMode = false; webFallback(hdr, startMs / 1000); }
+        }, () -> {
+            engineMode = false;
+            if (src.startsWith("http") && !cachedTry) { cachedTry = true; cacheAndPlay(hdr); }
+            else say("This file can't be played.\nTap \"Open with…\" or download it.");
+        });
+        if (!ok) { engineMode = false; say("Cannot start the player."); }
     }
 
     private AudioViz viz;
@@ -1157,37 +967,6 @@ public class PreviewActivity extends Activity {
             } catch (Throwable ignored) { }
         }).start();
     }
-
-    /** Formats the phone's own player cannot decode (VP9 / AV1 .webm, some .mkv, Opus): the web engine plays them in software. */
-    private void webFallback(final String headers) { webFallback(headers, 0); }
-
-    private void webFallback(final String headers, int startSec) {
-        if (webMode) return;
-        webMode = true;
-        try { video.stopPlayback(); } catch (Exception ignored) { }
-        progress.removeCallbacks(tick);
-        spinner.setVisibility(View.GONE);
-        final android.webkit.WebView wv = new android.webkit.WebView(this);
-        wv.setBackgroundColor(Color.BLACK);
-        android.webkit.WebSettings ws = wv.getSettings();
-        ws.setJavaScriptEnabled(true);
-        ws.setMediaPlaybackRequiresUserGesture(false);
-        ws.setAllowContentAccess(true);
-        ws.setAllowFileAccess(true);
-        wv.setWebChromeClient(new android.webkit.WebChromeClient());
-        wv.setWebViewClient(new android.webkit.WebViewClient() {
-            @Override public void onPageFinished(android.webkit.WebView v, String u) {
-                v.evaluateJavascript("(function(){var v=document.querySelector('video');if(v){v.controls=true;v.autoplay=true;v.play&&v.play().catch(function(){});v.style.background='#000'}})()", null);
-            }
-        });
-        stage.addView(wv, new FrameLayout.LayoutParams(-1, -1));
-        Toast.makeText(this, "Compatibility player (software decoding)", Toast.LENGTH_SHORT).show();
-        if (uri.startsWith("http")) wv.loadUrl(uri, headerMap(headers)); else wv.loadUrl(uri);
-        if (startSec > 0) wv.postDelayed(() -> wv.evaluateJavascript("(function(){var v=document.querySelector('video');if(v){v.currentTime=" + startSec + "}})()", null), 1500);
-        webView = wv;
-    }
-
-    private android.webkit.WebView webView;
 
     /** Some servers refuse to stream to the phone's player: fetch the file into the cache with the right headers and play that. */
     private void cacheAndPlay(final String headers) {
@@ -1223,7 +1002,9 @@ public class PreviewActivity extends Activity {
                 runOnUiThread(() -> {
                     message.setVisibility(View.GONE);
                     video.stopPlayback();
-                    video.setVideoPath(f.getAbsolutePath());
+                    playUri = Uri.fromFile(f).toString();
+                    engineMode = false;
+                    startEngine(null, video.getCurrentPosition());
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> say("This file cannot be previewed (" + e.getMessage() + ").\nTap \"Open with…\" or download it."));
@@ -1345,12 +1126,11 @@ public class PreviewActivity extends Activity {
         super.onPause();
         // keep playing when the app goes to the background / screen turns off (sound continues; picture returns when you come back)
 
-        if (webMode && webView != null) { webView.onResume(); }
     }
 
     @Override
     protected void onUserLeaveHint() {
-        if (video != null && video.isPlaying() && !audioOnly && Build.VERSION.SDK_INT >= 26 && !webMode && Prefs.getBool(this, "autopip", true)) {
+        if (video != null && video.isPlaying() && !audioOnly && Build.VERSION.SDK_INT >= 26 && Prefs.getBool(this, "autopip", true)) {
             curMode = "pip"; pushState();
             try { enterPip(); } catch (Exception ignored) { }
         }
@@ -1358,8 +1138,7 @@ public class PreviewActivity extends Activity {
 
     private void enterPip() {
         int w = 16, h = 9;
-        if (player != null && player.getVideoWidth() > 0 && player.getVideoHeight() > 0) { w = player.getVideoWidth(); h = player.getVideoHeight(); }
-        else if (video != null && video.getVideoW() > 0 && video.getVideoH() > 0) { w = video.getVideoW(); h = video.getVideoH(); }
+        if (video != null && video.getVideoW() > 0 && video.getVideoH() > 0) { w = video.getVideoW(); h = video.getVideoH(); }
         android.util.Rational r = new android.util.Rational(Math.max(1, Math.min(w, h * 2)), Math.max(1, Math.min(h, w * 2)));
         enterPictureInPictureMode(new android.app.PictureInPictureParams.Builder().setAspectRatio(r).build());
     }
