@@ -157,6 +157,8 @@ public class YouTubeActivity extends Activity {
             else applyPipTransform();
         });
         root.addView(wvHost, new LinearLayout.LayoutParams(-1, 0, 1));
+        navBar = Nav.bar(this, Nav.YOUTUBE);
+        root.addView(navBar);
         setContentView(root);
 
         WebSettings s = wv.getSettings();
@@ -165,7 +167,8 @@ public class YouTubeActivity extends Activity {
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setUserAgentString(MOBILE_UA);
         s.setLoadWithOverviewMode(true);
-        s.setSupportMultipleWindows(false);
+        s.setSupportMultipleWindows(true);
+        s.setJavaScriptCanOpenWindowsAutomatically(true);
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(wv, true);
         if (Build.VERSION.SDK_INT >= 26) wv.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
@@ -194,6 +197,17 @@ public class YouTubeActivity extends Activity {
         }, "IDMYT");
         wv.postDelayed(pfLoop, 1500);
         wv.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onCreateWindow(WebView view, boolean dialog, boolean userGesture, android.os.Message resultMsg) {
+                // links that ask for a new window open in this same screen
+                WebView tmp = new WebView(YouTubeActivity.this);
+                tmp.setWebViewClient(new WebViewClient() {
+                    @Override public boolean shouldOverrideUrlLoading(WebView v2, WebResourceRequest rq) { wv.loadUrl(rq.getUrl().toString()); v2.destroy(); return true; }
+                });
+                ((WebView.WebViewTransport) resultMsg.obj).setWebView(tmp);
+                resultMsg.sendToTarget();
+                return true;
+            }
+
             private View custom;
             private CustomViewCallback cb;
 
@@ -230,8 +244,24 @@ public class YouTubeActivity extends Activity {
         });
         wv.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
-                String u = r.getUrl().toString().toLowerCase(Locale.US);
-                return !(u.startsWith("http://") || u.startsWith("https://")); // never jump out to the YouTube app
+                String raw = r.getUrl().toString();
+                String u = raw.toLowerCase(Locale.US);
+                if (u.startsWith("http://") || u.startsWith("https://")) return false;   // every page and video stays inside this screen
+                // app links (vnd.youtube:ID, intent://...) are turned into normal pages so nothing opens the YouTube app
+                try {
+                    if (u.startsWith("vnd.youtube:") || u.startsWith("vnd.youtube.launch:")) {
+                        String id = raw.substring(raw.indexOf(':') + 1).replace("//", "");
+                        int q = id.indexOf('?'); if (q > 0) id = id.substring(0, q);
+                        v.loadUrl("https://m.youtube.com/watch?v=" + id);
+                    } else if (u.startsWith("intent:")) {
+                        String fb = null;
+                        int k = raw.indexOf("S.browser_fallback_url=");
+                        if (k > 0) { fb = raw.substring(k + 23); int e = fb.indexOf(';'); if (e > 0) fb = fb.substring(0, e); fb = java.net.URLDecoder.decode(fb, "UTF-8"); }
+                        if (fb != null && fb.startsWith("http")) v.loadUrl(fb);
+                        else if (raw.contains("youtube.com") || raw.contains("youtu.be")) v.loadUrl("https://" + raw.substring(9, raw.indexOf('#') > 0 ? raw.indexOf('#') : raw.length()));
+                    }
+                } catch (Exception ignored) { }
+                return true;
             }
 
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
@@ -303,6 +333,7 @@ public class YouTubeActivity extends Activity {
     private Ico headBtn;
     private boolean ytMuted, ytLoop;
     private FrameLayout wvHost;
+    private View navBar;
     private boolean pipOn;
     private int fullW, fullH;
     private float pvx, pvy, pvw, pvh;
@@ -602,6 +633,7 @@ public class YouTubeActivity extends Activity {
     public void onPictureInPictureModeChanged(boolean inPip, android.content.res.Configuration c) {
         super.onPictureInPictureModeChanged(inPip, c);
         top.setVisibility(inPip ? View.GONE : View.VISIBLE);
+        if (navBar != null) navBar.setVisibility(inPip ? View.GONE : View.VISIBLE);
         bar.setVisibility(View.GONE);
         if (wv != null) { wv.onResume(); wv.resumeTimers(); }
         if (inPip) prepPip(); else leavePip();

@@ -1,3 +1,7 @@
+## v0.10.1
+- Player redesigned to follow the reference layout: animated bars + scrolling title, flat icon row (info, audio, subtitles, speed, timer, more) with a round close button, time "00:00 / 00:00 (1.0x)", lock + thin seek bar, outlined round play button with previous / next (or -10 s / +10 s), aspect, rotate and mini-window buttons
+- YouTube: the bottom bar is back, every video, link and new-window stays inside the YouTube screen, app links never open another app
+
 ## v0.10.0
 - New player engine for everything: hardware decoding where your phone supports it, built-in software decoders (FFmpeg) for the rest - MKV, HEVC, AV1, VP9, AVI, FLV, AC3, DTS, Opus and more
 - Subtitles (embedded or from a file), audio tracks, speed, volume boost and equalizer all work in the one engine

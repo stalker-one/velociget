@@ -146,6 +146,7 @@ public class PreviewActivity extends Activity {
                 if (abState == 2 && p >= abB) video.seekTo(abA);
                 ((Ico) playBtn).setKind(video.isPlaying() ? Ico.PAUSE : Ico.PLAY);
                 if (viz != null) viz.setPlaying(video.isPlaying());
+                if (eqBars != null) eqBars.setPlaying(video.isPlaying());
             }
             progress.postDelayed(this, 400);
         }
@@ -187,77 +188,54 @@ public class PreviewActivity extends Activity {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(dp(4), dp(4), dp(4), dp(14));
         bar.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xCC000000, 0x00000000}));
-        Ico close = new Ico(this, Ico.BACK);
-        close.setPadding(dp(9), dp(9), dp(9), dp(9));
-        close.setBackground(glass(20, true));
-        close.setOnClickListener(v -> finish());
-        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(dp(40), dp(40));
-        clp.leftMargin = dp(6); clp.rightMargin = dp(10);
-        bar.addView(close, clp);
-        LinearLayout tcol = new LinearLayout(this);
-        tcol.setOrientation(LinearLayout.VERTICAL);
+        eqBars = new EqBars(this);
+        LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(dp(20), dp(20));
+        elp.leftMargin = dp(14); elp.rightMargin = dp(10);
+        bar.addView(eqBars, elp);
         TextView t = new TextView(this);
         t.setText(title == null || title.isEmpty() ? "Preview" : title);
         t.setTextColor(Color.WHITE);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
         t.setSingleLine(true);
-        t.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.MARQUEE);
+        t.setMarqueeRepeatLimit(-1);
+        t.setSelected(true);
         titleView = t;
-        tcol.addView(t);
-        subTitle = new TextView(this);
-        subTitle.setTextColor(0xB3FFFFFF);
-        subTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        subTitle.setSingleLine(true);
-        subTitle.setText("IDM By Encodal player");
-        tcol.addView(subTitle);
-        bar.addView(tcol, new LinearLayout.LayoutParams(0, -2, 1));
-        LinearLayout pillBar = new LinearLayout(this);
-        pillBar.setGravity(Gravity.CENTER_VERTICAL);
-        pillBar.setBackground(glass(22, false));
-        pillBar.setPadding(dp(4), 0, dp(4), 0);
-        if (plUris != null && plUris.size() > 1) {
-            TextView pv = new Ico(this, Ico.PREV);
-            pv.setPadding(dp(10), dp(10), dp(10), dp(10));
-            pv.setOnClickListener(v -> step(-1));
-            pillBar.addView(pv, new LinearLayout.LayoutParams(dp(38), dp(40)));
-            TextView nx = new Ico(this, Ico.NEXT);
-            nx.setPadding(dp(10), dp(10), dp(10), dp(10));
-            nx.setOnClickListener(v -> step(1));
-            pillBar.addView(nx, new LinearLayout.LayoutParams(dp(38), dp(40)));
-        }
-        auTop = new Ico(this, Ico.TRACKS);
-        auTop.setPadding(dp(10), dp(10), dp(10), dp(10));
-        auTop.setOnClickListener(v -> audioMenu());
-        pillBar.addView(auTop, new LinearLayout.LayoutParams(dp(38), dp(40)));
-        ccTop = new Ico(this, Ico.CC);
-        ccTop.setPadding(dp(10), dp(10), dp(10), dp(10));
-        ccTop.setOnClickListener(v -> subMenu());
-        pillBar.addView(ccTop, new LinearLayout.LayoutParams(dp(38), dp(40)));
-        hwBtn = new TextView(this);
-        hwBtn.setText("HW");
-        hwBtn.setTextColor(Color.WHITE);
-        hwBtn.setTypeface(Typeface.DEFAULT_BOLD);
-        hwBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        hwBtn.setGravity(Gravity.CENTER);
-        GradientDrawable badge = new GradientDrawable();
-        badge.setColor(0xFF4F46E5);
-        badge.setCornerRadius(dp(10));
-        hwBtn.setBackground(badge);
-        hwBtn.setOnClickListener(v -> new android.app.AlertDialog.Builder(this).setTitle("Player")
-                .setMessage("This player decodes with your phone's hardware when it can and switches to built-in software decoders for everything else, so MKV, HEVC, AV1, AVI, FLV, AC3, DTS, WebM and more all play here.")
+        subTitle = new TextView(this);   // kept for status messages, not shown
+        bar.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+        // flat icon row, like the reference player: info, audio, subtitles, speed, timer, more, close
+        Ico info = new Ico(this, Ico.INFO);
+        info.setOnClickListener(v -> new android.app.AlertDialog.Builder(this).setTitle(title == null ? "Details" : title)
+                .setMessage("Source: " + uri + (video != null && video.getVideoW() > 0 ? "\nPicture: " + video.getVideoW() + " x " + video.getVideoH() : "")
+                        + (video != null && video.getDuration() > 0 ? "\nLength: " + clock(video.getDuration()) : ""))
                 .setPositiveButton("OK", null).show());
-        pipTop = hwBtn;
-        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(dp(38), dp(24));
-        hlp.leftMargin = dp(2); hlp.rightMargin = dp(2);
-        pillBar.addView(hwBtn, hlp);
+        hwBtn = info;
+        pipTop = info;
+        addTopIcon(info);
+        auTop = new Ico(this, Ico.TRACKS);
+        auTop.setOnClickListener(v -> audioMenu());
+        addTopIcon(auTop);
+        ccTop = new Ico(this, Ico.CC);
+        ccTop.setOnClickListener(v -> subMenu());
+        addTopIcon(ccTop);
+        Ico spd = new Ico(this, Ico.SPEED);
+        spd.setOnClickListener(v -> speedMenu());
+        addTopIcon(spd);
+        Ico tmr = new Ico(this, Ico.TIMER);
+        tmr.setOnClickListener(v -> sleepMenu());
+        addTopIcon(tmr);
         moreTop = new Ico(this, Ico.MORE);
-        moreTop.setPadding(dp(10), dp(10), dp(10), dp(10));
         moreTop.setOnClickListener(v -> { stripScroll.setVisibility(stripScroll.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE); kick(); });
-        pillBar.addView(moreTop, new LinearLayout.LayoutParams(dp(38), dp(40)));
-        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(-2, dp(40));
-        plp.rightMargin = dp(8);
-        bar.addView(pillBar, plp);
+        addTopIcon(moreTop);
+        Ico close = new Ico(this, Ico.BACK);
+        close.setRotation(-90);
+        close.setPadding(dp(9), dp(9), dp(9), dp(9));
+        close.setBackground(glass(20, true));
+        close.setOnClickListener(v -> finish());
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(dp(38), dp(38));
+        clp.leftMargin = dp(4); clp.rightMargin = dp(10);
+        bar.addView(close, clp);
         topWrap = new LinearLayout(this);
         topWrap.setOrientation(LinearLayout.VERTICAL);
         topWrap.addView(bar, new LinearLayout.LayoutParams(-1, -2));
@@ -423,7 +401,7 @@ public class PreviewActivity extends Activity {
 
     private TextView ctl(String t, View.OnClickListener l) {
         int k = "🔓".equals(t) ? Ico.UNLOCK : "🔊".equals(t) ? Ico.VOL : "⏪".equals(t) ? Ico.BACK10 : "⏸".equals(t) ? Ico.PAUSE
-                : "⏩".equals(t) ? Ico.FWD10 : "⛶".equals(t) ? Ico.FULL : "cc".equals(t) ? Ico.CC : "list".equals(t) ? Ico.LIST : "prev".equals(t) ? Ico.PREV : "next".equals(t) ? Ico.NEXT : "aspect".equals(t) ? Ico.ASPECT : "rot".equals(t) ? Ico.ROTATE : 0;
+                : "⏩".equals(t) ? Ico.FWD10 : "⛶".equals(t) ? Ico.FULL : "cc".equals(t) ? Ico.CC : "list".equals(t) ? Ico.LIST : "prev".equals(t) ? Ico.PREV : "next".equals(t) ? Ico.NEXT : "aspect".equals(t) ? Ico.ASPECT : "rot".equals(t) ? Ico.ROTATE : "pip".equals(t) ? Ico.PIP : 0;
         TextView v;
         if (k != 0) {
             v = new Ico(this, k);
@@ -511,11 +489,7 @@ public class PreviewActivity extends Activity {
         }, "ab");
         toolItem(Ico.FX, "Volume boost", v -> boostMenu(), "fx");
         toolItem(Ico.EQ, "Equalizer", v -> eqMenu(), "eq");
-        toolItem(Ico.SPEED, "Speed", v -> {
-            final String[] n = {"0.5×", "0.75×", "1×  normal", "1.25×", "1.5×", "2×"};
-            final float[] f = {0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f};
-            new android.app.AlertDialog.Builder(this).setTitle("Speed").setItems(n, (d, i) -> { setSpeed(f[i]); toast("Speed " + f[i] + "×"); }).show();
-        }, "speed");
+        toolItem(Ico.SPEED, "Speed", v -> speedMenu(), "speed");
         toolItem(Ico.PIP, "Mini player", v -> {
             goMiniWindow();
         }, "pip");
@@ -660,7 +634,7 @@ public class PreviewActivity extends Activity {
         try {
             if (video != null) video.setRate(sp);
         } catch (Exception ignored) { }
-        if (speedBtn != null) speedBtn.setText(" " + (sp == (int) sp ? String.valueOf((int) sp) : String.valueOf(sp)) + "×");
+        if (speedBtn != null) speedBtn.setText(" (" + String.format(Locale.US, "%.1f", sp) + "x)");
     }
 
     private void toast(String s) {
@@ -772,66 +746,80 @@ public class PreviewActivity extends Activity {
         panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, new int[]{0xE6000000, 0x00000000}));
-        panel.setPadding(dp(12), dp(24), dp(12), dp(8));
-        LinearLayout t = new LinearLayout(this);
-        t.setGravity(Gravity.CENTER_VERTICAL);
+        panel.setPadding(dp(16), dp(24), dp(16), dp(10));
         cur = new TextView(this);
         cur.setTextColor(Color.WHITE);
         cur.setText("00:00");
         dur = new TextView(this);
         dur.setTextColor(Color.WHITE);
         dur.setText("00:00");
+        speedBtn = new TextView(this);
+        speedBtn.setTextColor(0xB3FFFFFF);
+        speedBtn.setText(" (1.0x)");
+        TextView sl = new TextView(this);
+        sl.setTextColor(0xB3FFFFFF);
+        sl.setText(" / ");
+        for (TextView x : new TextView[]{cur, sl, dur, speedBtn}) {
+            x.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+            x.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        }
+        LinearLayout info = new LinearLayout(this);
+        info.setGravity(Gravity.CENTER_VERTICAL);
+        info.addView(cur); info.addView(sl); info.addView(dur); info.addView(speedBtn);
+        panel.addView(info);
+
         seek = new SeekBar(this);
+        seek.setSplitTrack(false);
+        seek.setPadding(dp(14), dp(10), dp(14), dp(10));
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar s2, int p, boolean user) { if (user) cur.setText(clock(p)); }
             public void onStartTrackingTouch(SeekBar s2) { seeking = true; progress.removeCallbacks(hide); }
             public void onStopTrackingTouch(SeekBar s2) { seeking = false; if (video != null) video.seekTo(s2.getProgress()); kick(); }
         });
-        t.addView(cur);
-        t.addView(seek, new LinearLayout.LayoutParams(0, -2, 1));
-        t.addView(dur);
-        panel.addView(t);
-        LinearLayout r = new LinearLayout(this);
-        r.setGravity(Gravity.CENTER);
+        try {
+            seek.setProgressTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));
+            seek.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0x55FFFFFF));
+            seek.setThumbTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));
+        } catch (Throwable ignored) { }
         lockBtn = ctl("🔓", v -> { locked = true; showControls(false); toast("Locked — tap the lock to unlock"); });
-        TextView prevB = ctl("prev", v -> step(-1));
+        lockBtn.setPadding(dp(6), dp(6), dp(6), dp(6));
+        LinearLayout sr = new LinearLayout(this);
+        sr.setGravity(Gravity.CENTER_VERTICAL);
+        sr.addView(lockBtn, new LinearLayout.LayoutParams(dp(34), dp(34)));
+        sr.addView(seek, new LinearLayout.LayoutParams(0, -2, 1));
+        panel.addView(sr);
+
+        boolean multi = plUris != null && plUris.size() > 1;
+        TextView prevB = multi ? ctl("prev", v -> step(-1)) : ctl("⏪", v -> seekBy(-10000));
+        TextView nextB = multi ? ctl("next", v -> step(1)) : ctl("⏩", v -> seekBy(10000));
         playBtn = ctl("⏸", v -> { if (video.isPlaying()) video.pause(); else video.start(); });
-        GradientDrawable pg = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xFF4F46E5, 0xFF22D3EE});
+        GradientDrawable pg = new GradientDrawable();
         pg.setShape(GradientDrawable.OVAL);
+        pg.setColor(0x22FFFFFF);
+        pg.setStroke(dp(2), Color.WHITE);
         playBtn.setBackground(pg);
-        TextView nextB = ctl("next", v -> step(1));
         TextView asp = ctl("aspect", v -> {
             aspect = (aspect + 1) % 5;
             video.setMode(aspect);
             toast(new String[]{"Fit", "Fill (crop)", "Stretch", "16:9", "4:3"}[aspect]);
         });
         TextView rotB = ctl("rot", v -> rotate());
-        boolean multi = plUris != null && plUris.size() > 1;
-        prevB.setAlpha(multi ? 1f : 0.35f);
-        nextB.setAlpha(multi ? 1f : 0.35f);
-        for (TextView x : new TextView[]{lockBtn, rotB, prevB, playBtn, nextB, asp}) {
-            int sz = x == playBtn ? 62 : 44;
-            if (x != playBtn) {
-                // soft glass circle behind every secondary control
-                GradientDrawable gl = new GradientDrawable();
-                gl.setShape(GradientDrawable.OVAL);
-                gl.setColor(0x26FFFFFF);
-                gl.setStroke(dp(1), 0x33FFFFFF);
-                x.setBackground(gl);
-            }
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(sz), dp(sz));
-            lp.weight = 0;
-            r.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
-            x.setPadding(dp(x == playBtn ? 16 : 11), dp(x == playBtn ? 16 : 11), dp(x == playBtn ? 16 : 11), dp(x == playBtn ? 16 : 11));
-            r.addView(x, lp);
-        }
+        TextView pipB = ctl("pip", v -> goMiniWindow());
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(0, dp(2), 0, dp(2));
         r.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
-        r.setPadding(0, dp(4), 0, dp(4));
-        try {
-            seek.getProgressDrawable().setColorFilter(0xFF22D3EE, android.graphics.PorterDuff.Mode.SRC_IN);
-            seek.getThumb().setColorFilter(0xFFFFFFFF, android.graphics.PorterDuff.Mode.SRC_IN);
-        } catch (Throwable ignored) { }
-        speedBtn = new TextView(this);
+        r.addView(prevB, new LinearLayout.LayoutParams(dp(46), dp(46)));
+        LinearLayout.LayoutParams plp2 = new LinearLayout.LayoutParams(dp(60), dp(60));
+        plp2.leftMargin = dp(14); plp2.rightMargin = dp(14);
+        playBtn.setPadding(dp(15), dp(15), dp(15), dp(15));
+        r.addView(playBtn, plp2);
+        r.addView(nextB, new LinearLayout.LayoutParams(dp(46), dp(46)));
+        r.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        for (TextView x : new TextView[]{asp, rotB, pipB}) {
+            x.setPadding(dp(9), dp(9), dp(9), dp(9));
+            r.addView(x, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        }
         muteBtn = new Ico(this, Ico.VOL);
         panel.addView(r);
         stage.addView(panel, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
@@ -907,6 +895,18 @@ public class PreviewActivity extends Activity {
     }
 
     private TextView subTitle;
+    private EqBars eqBars;
+
+    private void addTopIcon(TextView ic) {
+        ic.setPadding(dp(8), dp(8), dp(8), dp(8));
+        bar.addView(ic, new LinearLayout.LayoutParams(dp(36), dp(40)));
+    }
+
+    private void speedMenu() {
+        final String[] n = {"0.5×", "0.75×", "1×  normal", "1.25×", "1.5×", "2×"};
+        final float[] f = {0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f};
+        new android.app.AlertDialog.Builder(this).setTitle("Speed").setItems(n, (d, i) -> { setSpeed(f[i]); toast("Speed " + f[i] + "×"); }).show();
+    }
 
     private GradientDrawable glass(int radiusDp, boolean round) {
         GradientDrawable g = new GradientDrawable();
@@ -925,8 +925,6 @@ public class PreviewActivity extends Activity {
         if (engineMode) return;
         engineMode = true;
         spinner.setVisibility(View.VISIBLE);
-        if (hwBtn != null) hwBtn.setText("ALL");
-        if (subTitle != null) subTitle.setText("IDM By Encodal player · all formats");
         final String hdr = headers;
         final String src = playUri != null ? playUri : uri;
         progress.removeCallbacks(tick);
