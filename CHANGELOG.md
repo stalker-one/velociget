@@ -1,3 +1,6 @@
+## v0.11.3
+- YouTube shortcut downloads: a proper Downloads screen with thumbnails and durations, list or grid view, and sort by newest, oldest, name or size; tap to play, press and hold to play, share or remove
+
 ## v0.11.2
 - Windows: dialog windows now resize themselves reliably (the progress window shrinks when details are hidden, and the complete window fits long addresses)
 - Open-source licences are no longer shown in the Android app

@@ -353,17 +353,8 @@ public class YouTubeActivity extends Activity {
 
     /** Shortcut mode: the videos downloaded so far, playable right here without opening the main app. */
     private void showDownloaded() {
-        final java.util.List<Item> done = Store.finished(this);
-        if (done.isEmpty()) { Toast.makeText(this, "No downloads yet", Toast.LENGTH_SHORT).show(); return; }
-        final String[] names = new String[done.size()];
-        for (int i = 0; i < names.length; i++) names[i] = done.get(i).name + "  ·  " + MainActivity.sizeText(Math.max(0, done.get(i).total));
-        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Downloaded videos")
-                .setItems(names, (d, w) -> {
-                    Item it = done.get(w);
-                    startActivity(new Intent(this, PreviewActivity.class).putExtra("uri", it.uri).putExtra("title", it.name).putExtra("mime", it.mime));
-                }).setNegativeButton("Close", null).show();
-    }
-    private boolean pipOn;
+        startActivity(new Intent(this, YtDownloadsActivity.class));
+    }    private boolean pipOn;
     private int fullW, fullH;
     private float pvx, pvy, pvw, pvh;
 
