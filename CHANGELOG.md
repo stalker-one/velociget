@@ -1,3 +1,8 @@
+## v0.12.0
+- Playlists: tap download on a YouTube playlist page (a drama or show) and pick one quality for every episode; all episodes are read and queued in order
+- Downloads page redesigned: storage overview, filters (All, Downloading, Completed, Queued), live progress with speed and time left, Watch buttons, list or grid, sorting
+- Playlists show as one series card; open it for the episode page with Download All, Play, and a Downloaded badge on each episode
+
 ## v0.11.4
 - YouTube shortcut downloads now show every download, not only finished ones: a progress bar, percent, size so far, speed and time left, with tap to pause or resume and press and hold to cancel
 - Finished videos have a play button on the thumbnail, and thumbnails skip black first frames

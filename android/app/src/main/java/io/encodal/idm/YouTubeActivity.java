@@ -436,6 +436,11 @@ public class YouTubeActivity extends Activity {
 
     private void download() {
         String u = wv.getUrl();
+        if (u != null && u.contains("list=") && u.contains("/playlist")) {
+            startActivity(new Intent(this, YtSheetActivity.class).setAction(Intent.ACTION_VIEW).setData(Uri.parse(u)).putExtra("details", true).putExtra("playlist", true));
+            overridePendingTransition(0, 0);
+            return;
+        }
         if (u == null || !(u.contains("watch") || u.contains("shorts") || u.contains("youtu.be"))) {
             Toast.makeText(this, "Open a video first, then tap ⬇", Toast.LENGTH_SHORT).show();
             return;

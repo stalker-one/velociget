@@ -161,7 +161,8 @@ public class MainActivity extends Activity {
         if (u != null && u.startsWith("http")) {
             urlField.setText(u);
             urlField.setSelection(u.length());
-            if (i.getBooleanExtra("details", false)) openDetails(u, false);
+            if (i.getBooleanExtra("playlist", false)) PlaylistSheet.show(this, u, sheetOnly);
+            else if (i.getBooleanExtra("details", false)) openDetails(u, false);
             else Toast.makeText(this, "Link ready — tap Start download", Toast.LENGTH_SHORT).show();
         }
     }
@@ -1052,10 +1053,12 @@ public class MainActivity extends Activity {
         return e == null ? "" : e.getText().toString().trim();
     }
 
-    private String advancedHeaders() {
+    private String advancedHeaders() { return advancedHeaders(this); }
+
+    static String advancedHeaders(android.content.Context c) {
         StringBuilder b = new StringBuilder();
-        String ref = Prefs.getStr(this, "adv_ref", "").trim(), ck = Prefs.getStr(this, "adv_cookie", "").trim(), ua = Prefs.getStr(this, "adv_ua", "").trim();
-        String hd = Prefs.getStr(this, "adv_headers", ""), us = Prefs.getStr(this, "adv_user", "").trim(), pw = Prefs.getStr(this, "adv_pass", "");
+        String ref = Prefs.getStr(c, "adv_ref", "").trim(), ck = Prefs.getStr(c, "adv_cookie", "").trim(), ua = Prefs.getStr(c, "adv_ua", "").trim();
+        String hd = Prefs.getStr(c, "adv_headers", ""), us = Prefs.getStr(c, "adv_user", "").trim(), pw = Prefs.getStr(c, "adv_pass", "");
         if (!ref.isEmpty()) b.append("Referer: ").append(ref).append('\n');
         if (!ck.isEmpty()) b.append("Cookie: ").append(ck).append('\n');
         if (!ua.isEmpty()) b.append("User-Agent: ").append(ua).append('\n');

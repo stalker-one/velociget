@@ -121,6 +121,17 @@ final class PyEngine {
         return l.split("\\.")[0].toUpperCase(Locale.US);
     }
 
+    /** Every video of a playlist (title, address, length) without reading each one in full. */
+    static JSONObject playlist(Context c, String url) throws Exception {
+        try {
+            return new JSONObject(py(c).getModule("engine").callAttr("playlist", url, null, updPath(c)).toString());
+        } catch (Throwable e) {
+            String m = String.valueOf(e.getMessage());
+            m = m.replaceAll("(?s)^.*?(ERROR: )", "").split("\n")[0];
+            throw new Exception(m.length() > 220 ? m.substring(0, 220) : m);
+        }
+    }
+
     private static String run(Context c, String url, File ck) throws Throwable {
         PyObject r = py(c).getModule("engine").callAttr("probe", url, ck == null ? null : ck.getAbsolutePath(), updPath(c));
         return r.toString();

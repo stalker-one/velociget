@@ -35,6 +35,10 @@
         </activity>
 
         <activity
+            android:name=".YtSeriesActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+        <activity
             android:name=".YtDownloadsActivity"
             android:exported="false"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />

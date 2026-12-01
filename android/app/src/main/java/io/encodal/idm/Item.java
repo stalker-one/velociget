@@ -23,6 +23,8 @@ final class Item {
     volatile String audioUrl = "";
     volatile String audioHeaders = "";
     volatile String phase = "";
+    volatile String list = "", listThumb = ""; // playlist (series) this download belongs to
+    volatile int ep;
     volatile String headers = ""; // extra request headers (cookies, referer) needed by some sites
     volatile long[] segStart;
     volatile long[] segEnd;
@@ -60,7 +62,7 @@ final class Item {
             JSONObject o = new JSONObject();
             o.put("id", id).put("url", url).put("name", name).put("mime", mime).put("total", total)
                     .put("state", state).put("error", error).put("conns", connections).put("resumable", resumable).put("hls", hls)
-                    .put("uri", uri).put("headers", headers).put("audioUrl", audioUrl).put("audioHeaders", audioHeaders).put("created", created).put("finished", finishedAt);
+                    .put("uri", uri).put("headers", headers).put("audioUrl", audioUrl).put("audioHeaders", audioHeaders).put("created", created).put("finished", finishedAt).put("list", list).put("lthumb", listThumb).put("ep", ep);
             if (segStart != null && segPos != null) {
                 JSONArray a = new JSONArray(), b = new JSONArray(), c = new JSONArray();
                 for (int i = 0; i < segStart.length; i++) { a.put(segStart[i]); b.put(segEnd[i]); c.put(segPos.get(i)); }
@@ -89,6 +91,9 @@ final class Item {
             it.audioHeaders = o.optString("audioHeaders");
             it.created = o.optLong("created");
             it.finishedAt = o.optLong("finished");
+            it.list = o.optString("list");
+            it.listThumb = o.optString("lthumb");
+            it.ep = o.optInt("ep");
             if (o.has("ss")) {
                 JSONArray a = o.getJSONArray("ss"), b = o.getJSONArray("se"), c = o.getJSONArray("sp");
                 int n = a.length();

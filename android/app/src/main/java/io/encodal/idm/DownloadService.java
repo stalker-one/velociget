@@ -47,6 +47,7 @@ public class DownloadService extends Service {
             if (intent.getStringExtra("headers") != null) it.headers = intent.getStringExtra("headers");
             if (intent.getStringExtra("name") != null) it.name = intent.getStringExtra("name");
             it.hls = intent.getBooleanExtra("hls", false);
+            if (intent.getStringExtra("list") != null) { it.list = intent.getStringExtra("list"); it.listThumb = String.valueOf(intent.getStringExtra("lthumb")); it.ep = intent.getIntExtra("ep", 0); }
             if (intent.getStringExtra("audio") != null) it.audioUrl = intent.getStringExtra("audio");
             if (intent.getStringExtra("audioHeaders") != null) it.audioHeaders = intent.getStringExtra("audioHeaders");
             ITEMS.add(0, it);

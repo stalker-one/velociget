@@ -99,3 +99,38 @@ def probe(url, cookiefile=None, upd=None):
             "page": _s(info.get("webpage_url")),
             "fmts": fmts,
         })
+
+
+def playlist(url, cookiefile=None, upd=None):
+    _load(upd)
+    import yt_dlp
+
+    opts = {
+        "quiet": True,
+        "no_warnings": True,
+        "skip_download": True,
+        "extract_flat": "in_playlist",
+        "socket_timeout": 25,
+        "source_address": "0.0.0.0",
+        "extractor_retries": 1,
+        "ignoreconfig": True,
+        "cachedir": False,
+    }
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        info = ydl.extract_info(url, download=False)
+        out = []
+        for e in (info.get("entries") or []):
+            if not e:
+                continue
+            vid = _s(e.get("id"))
+            u = _s(e.get("url"))
+            if not u.startswith("http"):
+                u = "https://www.youtube.com/watch?v=" + vid
+            th = ("https://i.ytimg.com/vi/%s/hqdefault.jpg" % vid) if len(vid) == 11 else ""
+            out.append({"id": vid, "title": _s(e.get("title")), "url": u, "dur": e.get("duration") or 0, "thumb": th})
+        return json.dumps({
+            "title": _s(info.get("title")),
+            "uploader": _s(info.get("uploader")) or _s(info.get("channel")),
+            "thumb": out[0]["thumb"] if out else "",
+            "entries": out,
+        })
