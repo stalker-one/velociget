@@ -473,11 +473,16 @@ function registerIpc() {
   });
   h('app:openExtensionFolder', () => shell.openPath(extensionDir()));
   h('app:copy', (text) => clipboard.writeText(String(text)));
-  h('win:resize', (height) => {
-    const w = BrowserWindow.getFocusedWindow();
-    if (w && w !== win) w.setContentSize(w.getContentSize()[0], Math.max(120, Math.min(900, Math.round(height))));
+  ipcMain.handle('win:resize', (e, height) => {
+    const w = BrowserWindow.fromWebContents(e.sender);
+    if (!w || w.isDestroyed() || w === win) return;
+    const hh = Math.max(120, Math.min(900, Math.round(height)));
+    const was = w.isResizable();
+    w.setResizable(true); // some Windows builds ignore size changes on fixed-size windows
+    w.setContentSize(w.getContentSize()[0], hh);
+    w.setResizable(was);
   });
-  h('win:close', () => BrowserWindow.getFocusedWindow()?.close());
+  ipcMain.handle('win:close', (e) => BrowserWindow.fromWebContents(e.sender)?.close());
 }
 
 // ---- lifecycle -----------------------------------------------------------------------------------------------

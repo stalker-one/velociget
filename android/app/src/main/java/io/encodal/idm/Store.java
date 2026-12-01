@@ -18,6 +18,19 @@ final class Store {
         return c.getApplicationContext().getSharedPreferences("downloads", Context.MODE_PRIVATE);
     }
 
+    /** Finished downloads, read straight from storage (used by the YouTube shortcut's own list). */
+    static List<Item> finished(Context c) {
+        List<Item> out = new java.util.ArrayList<>();
+        try {
+            JSONArray a = new JSONArray(prefs(c).getString("items", "[]"));
+            for (int i = a.length() - 1; i >= 0; i--) {
+                Item it = Item.fromJson(a.getJSONObject(i));
+                if (it != null && it.state == Item.DONE && it.uri != null && !it.uri.isEmpty()) out.add(it);
+            }
+        } catch (Exception ignored) { }
+        return out;
+    }
+
     static synchronized void load(Context c, List<Item> into) {
         if (loaded) return;
         loaded = true;

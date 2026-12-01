@@ -25,3 +25,4 @@ window.fitWindow = function () {
     api.resizeWindow(h);
   });
 };
+window.addEventListener('load', () => { window.fitWindow(); setTimeout(window.fitWindow, 250); });

@@ -1,3 +1,8 @@
+## v0.11.2
+- Windows: dialog windows now resize themselves reliably (the progress window shrinks when details are hidden, and the complete window fits long addresses)
+- Open-source licences are no longer shown in the Android app
+- YouTube shortcut opens as its own screen without the bottom bar, with a new button in the top bar that lists your downloaded videos and plays them right there
+
 ## v0.11.1
 - YouTube quality list works while signed in: sign-in cookies are no longer sent to YouTube for the list (this caused "format not available"), and a failed signed-in read is retried as a guest
 - The YouTube download sheet is always white, matching the rest of the app

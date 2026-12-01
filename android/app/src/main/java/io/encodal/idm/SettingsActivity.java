@@ -223,6 +223,7 @@ public class SettingsActivity extends Activity {
         final String[] ico = {"\uD83D\uDD12", "\uD83D\uDCC4", "\u26A0", "\uD83C\uDF6A", "\u00A9", "\u2699", "\u24D8", "\u2709"};
         final int[] tint = {0xFF2563EB, 0xFF7C3AED, 0xFFF59E0B, 0xFFEA580C, 0xFFDC2626, 0xFF059669, 0xFF0891B2, 0xFFDB2777};
         for (int k = 0; k < LegalText.KEYS.length; k++) {
+            if (LegalText.KEYS[k].equals("licenses")) continue;
             final int idx = k;
             LinearLayout row = new LinearLayout(this);
             row.setGravity(Gravity.CENTER_VERTICAL);

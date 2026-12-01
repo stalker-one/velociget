@@ -135,6 +135,8 @@ public class YouTubeActivity extends Activity {
         headBtn = ibtn(Ico.HEADSET, bgWanted() ? 0xFF34D399 : 0xFF9CA3AF, v -> goBackgroundAudio());
         top.addView(headBtn);
         top.addView(ibtn(Ico.PIP, 0xFFFFFFFF, v -> enterPip()));
+        shortcutMode = getIntent().getBooleanExtra("shortcut", false);
+        if (shortcutMode) top.addView(ibtn(Ico.LIST, 0xFFFBBF24, v -> showDownloaded()));
         top.addView(ibtn(Ico.REFRESH, 0xFFFFFFFF, v -> wv.loadUrl("https://m.youtube.com/")));
         root.addView(top, new LinearLayout.LayoutParams(-1, -2));
 
@@ -157,8 +159,10 @@ public class YouTubeActivity extends Activity {
             else applyPipTransform();
         });
         root.addView(wvHost, new LinearLayout.LayoutParams(-1, 0, 1));
-        navBar = Nav.bar(this, Nav.YOUTUBE);
-        root.addView(navBar);
+        if (!shortcutMode) {
+            navBar = Nav.bar(this, Nav.YOUTUBE);
+            root.addView(navBar);
+        }
         setContentView(root);
 
         WebSettings s = wv.getSettings();
@@ -345,6 +349,20 @@ public class YouTubeActivity extends Activity {
     private boolean ytMuted, ytLoop;
     private FrameLayout wvHost;
     private View navBar;
+    private boolean shortcutMode;
+
+    /** Shortcut mode: the videos downloaded so far, playable right here without opening the main app. */
+    private void showDownloaded() {
+        final java.util.List<Item> done = Store.finished(this);
+        if (done.isEmpty()) { Toast.makeText(this, "No downloads yet", Toast.LENGTH_SHORT).show(); return; }
+        final String[] names = new String[done.size()];
+        for (int i = 0; i < names.length; i++) names[i] = done.get(i).name + "  ·  " + MainActivity.sizeText(Math.max(0, done.get(i).total));
+        new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Downloaded videos")
+                .setItems(names, (d, w) -> {
+                    Item it = done.get(w);
+                    startActivity(new Intent(this, PreviewActivity.class).putExtra("uri", it.uri).putExtra("title", it.name).putExtra("mime", it.mime));
+                }).setNegativeButton("Close", null).show();
+    }
     private boolean pipOn;
     private int fullW, fullH;
     private float pvx, pvy, pvw, pvh;

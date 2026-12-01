@@ -44,7 +44,7 @@ final class YtShortcut {
             ShortcutManager sm = a.getSystemService(ShortcutManager.class);
             if (sm == null || !sm.isRequestPinShortcutSupported()) { Toast.makeText(a, "Your launcher does not allow pinned shortcuts", Toast.LENGTH_LONG).show(); return; }
             String n = name(a);
-            Intent open = new Intent(a, YouTubeActivity.class).setAction(Intent.ACTION_MAIN).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            Intent open = new Intent(a, YouTubeActivity.class).setAction(Intent.ACTION_MAIN).putExtra("shortcut", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
             ShortcutInfo si = new ShortcutInfo.Builder(a, "yt-" + System.currentTimeMillis())
                     .setShortLabel(n).setLongLabel(n)
                     .setIcon(Icon.createWithAdaptiveBitmap(icon()))
