@@ -1,3 +1,8 @@
+## v0.11.4
+- YouTube shortcut downloads now show every download, not only finished ones: a progress bar, percent, size so far, speed and time left, with tap to pause or resume and press and hold to cancel
+- Finished videos have a play button on the thumbnail, and thumbnails skip black first frames
+- Faster download sheet from YouTube: the same video address is used for the read-ahead and the sheet, and the engine is started as soon as YouTube opens
+
 ## v0.11.3
 - YouTube shortcut downloads: a proper Downloads screen with thumbnails and durations, list or grid view, and sort by newest, oldest, name or size; tap to play, press and hold to play, share or remove
 

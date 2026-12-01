@@ -106,7 +106,17 @@ final class Resolver {
         return f;
     }
 
+    /** One address per YouTube video, so the list read ahead of time is found again when the sheet opens. */
+    static String canon(String url) {
+        try {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("^https?://([^/]*\\.)?(youtube\\.com/(watch\\?(?:[^#]*&)?v=|shorts/|live/)|youtu\\.be/)([A-Za-z0-9_-]{11})").matcher(url);
+            if (m.find()) return "https://www.youtube.com/watch?v=" + m.group(4);
+        } catch (Exception ignored) { }
+        return url;
+    }
+
     static void prefetch(Activity act, String url) {
+        url = canon(url);
         job(act, url, false);
         meta(url);
     }
@@ -132,6 +142,7 @@ final class Resolver {
     }
 
     static Extractor.Info get(Activity act, String url, boolean force) throws Exception {
+        url = canon(url);
         Future<Extractor.Info> f = job(act, url, force);
         try {
             Extractor.Info in = f.get();
@@ -145,6 +156,7 @@ final class Resolver {
     }
 
     static synchronized void forget(String url) {
+        url = canon(url);
         JOBS.remove(url);
         STAMP.remove(url);
     }
