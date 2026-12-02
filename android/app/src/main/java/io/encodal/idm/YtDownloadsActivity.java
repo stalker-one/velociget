@@ -903,12 +903,6 @@ public class YtDownloadsActivity extends Activity {
     }
 
 
-    static String title(Item it) {
-        String n = it.name == null || it.name.isEmpty() ? it.url : it.name;
-        int dot = n.lastIndexOf('.');
-        return dot > 0 && n.length() - dot <= 5 ? n.substring(0, dot) : n;
-    }
-
     private void play(Item it) {
         startActivity(new Intent(this, PreviewActivity.class).putExtra("uri", it.uri).putExtra("title", it.name).putExtra("mime", it.mime));
     }
