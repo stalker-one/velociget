@@ -67,6 +67,15 @@ final class Segmented {
         return "download-" + System.currentTimeMillis();
     }
 
+    static void drop(Context c, String uri) {
+        if (uri == null || uri.isEmpty()) return;
+        try {
+            Uri u = Uri.parse(uri);
+            if ("file".equals(u.getScheme())) new java.io.File(u.getPath()).delete();
+            else c.getContentResolver().delete(u, null, null);
+        } catch (Throwable ignored) { }
+    }
+
     /** Ask the server for size and Range support, create the file in Downloads and split it into segments. */
     private static void prepare(Context ctx, Item it) throws Exception {
         HttpURLConnection probe = open(it.url, 0, 0, 8, it.headers);
@@ -96,15 +105,38 @@ final class Segmented {
         it.mime = mime;
         it.total = total;
         it.connections = n;
+        it.auxDone = 0;
+        it.auxTotal = 0;
+        if (!it.audioUrl.isEmpty()) {
+            try {
+                HttpURLConnection ap = open(it.audioUrl, 0, 0, 8, it.audioHeaders);
+                String ar = ap.getHeaderField("Content-Range");
+                if (ar != null && ar.contains("/")) it.auxTotal = Long.parseLong(ar.substring(ar.indexOf('/') + 1).trim());
+                ap.disconnect();
+            } catch (Exception ignored) { }
+            if (it.auxTotal > 0 && total > 0) it.total = total + it.auxTotal;
+        }
 
-        ContentValues v = new ContentValues();
-        v.put(MediaStore.Downloads.DISPLAY_NAME, name);
-        v.put(MediaStore.Downloads.MIME_TYPE, mime);
-        v.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + Prefs.folder(ctx));
-        v.put(MediaStore.Downloads.IS_PENDING, 1);
-        Uri out = ctx.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
-        if (out == null) throw new Exception("Cannot create the file in Downloads");
-        it.uri = out.toString();
+        if (it.priv) {
+            java.io.File dir = ctx.getExternalFilesDir("YouTube");
+            if (dir == null) dir = new java.io.File(ctx.getFilesDir(), "YouTube");
+            dir.mkdirs();
+            String base = name.replaceAll("\\.[A-Za-z0-9]{1,5}$", ""), ext = name.substring(base.length());
+            java.io.File f = new java.io.File(dir, name);
+            for (int k = 1; f.exists(); k++) f = new java.io.File(dir, base + " (" + k + ")" + ext);
+            f.createNewFile();
+            it.name = f.getName();
+            it.uri = Uri.fromFile(f).toString();
+        } else {
+            ContentValues v = new ContentValues();
+            v.put(MediaStore.Downloads.DISPLAY_NAME, name);
+            v.put(MediaStore.Downloads.MIME_TYPE, mime);
+            v.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + Prefs.folder(ctx));
+            v.put(MediaStore.Downloads.IS_PENDING, 1);
+            Uri out = ctx.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+            if (out == null) throw new Exception("Cannot create the file in Downloads");
+            it.uri = out.toString();
+        }
 
         long[] s = new long[n], e = new long[n];
         long seg = ranges ? (total + n - 1) / n : 0;
@@ -141,6 +173,17 @@ final class Segmented {
 
             final int n = it.segStart.length;
             final Throwable[] failure = new Throwable[1];
+            final java.io.File audioFile = Merger.audioFile(ctx, it);
+            final Throwable[] audioFail = new Throwable[1];
+            Thread audioT = null;
+            it.auxDone = 0;
+            it.audioReady = false;
+            if (!it.audioUrl.isEmpty()) {
+                audioT = new Thread(() -> {
+                    try { Merger.fetchAudio(it, audioFile); it.audioReady = true; } catch (Throwable e) { audioFail[0] = e; }
+                });
+                audioT.start();
+            }
             Thread[] ts = new Thread[n];
             for (int i = 0; i < n; i++) {
                 final int idx = i;
@@ -155,11 +198,12 @@ final class Segmented {
                 ts[i].start();
             }
             for (Thread t : ts) t.join();
+            if (audioT != null) audioT.join();
             ch.close();
             pfd.close();
 
             if (it.cancel) {
-                try { cr.delete(uri, null, null); } catch (Throwable ignored) { }
+                drop(ctx, it.uri);
                 it.state = Item.CANCELED;
             } else if (failure[0] != null) {
                 it.error = String.valueOf(failure[0].getMessage());
@@ -168,7 +212,7 @@ final class Segmented {
                 it.state = Item.PAUSED;
             } else {
                 if (!it.audioUrl.isEmpty()) {
-                    it.phase = "Adding sound…";
+                    it.phase = "Finishing…";
                     try {
                         Merger.merge(ctx, it);
                         it.audioUrl = "";
@@ -179,15 +223,19 @@ final class Segmented {
                         it.phase = "";
                     }
                 }
-                ContentValues done = new ContentValues();
-                done.put(MediaStore.Downloads.IS_PENDING, 0);
-                cr.update(uri, done, null, null);
+                if (!"file".equals(uri.getScheme())) {
+                    ContentValues done = new ContentValues();
+                    done.put(MediaStore.Downloads.IS_PENDING, 0);
+                    cr.update(uri, done, null, null);
+                }
+                try (ParcelFileDescriptor sp = cr.openFileDescriptor(uri, "r")) { if (sp != null && sp.getStatSize() > 0) it.total = sp.getStatSize(); } catch (Throwable ignored) { }
+                it.auxDone = 0;
                 it.state = Item.DONE;
                 it.finishedAt = System.currentTimeMillis();
             }
         } catch (Throwable e) {
             if (it.cancel) {
-                try { if (!it.uri.isEmpty()) cr.delete(Uri.parse(it.uri), null, null); } catch (Throwable ignored) { }
+                drop(ctx, it.uri);
                 it.state = Item.CANCELED;
             } else {
                 it.error = String.valueOf(e.getMessage());

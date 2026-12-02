@@ -20,7 +20,6 @@ import android.view.WindowManager;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
-import android.widget.RadioButton;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -78,7 +77,7 @@ final class PlaylistSheet {
         return t;
     }
 
-    static void show(final Activity host, final String url, final boolean closeHost) {
+    static void show(final Activity host, final String url, final boolean closeHost, final boolean priv) {
         final Context app = host.getApplicationContext();
         final Dialog dlg = new Dialog(host, android.R.style.Theme_DeviceDefault_Light_Dialog_NoActionBar);
         dlg.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -214,34 +213,51 @@ final class PlaylistSheet {
                 if (opts.isEmpty()) throw new Exception("No downloadable quality was found");
                 UI.post(() -> {
                     list.removeAllViews();
-                    final List<RadioButton> radios = new ArrayList<>();
                     Opt pick = opts.get(0);
                     for (Opt o : opts) if (o.height == 720) pick = o;
                     chosen[0] = pick;
+                    final List<LinearLayout> rowViews = new ArrayList<>();
+                    final List<TextView> dots = new ArrayList<>();
+                    final Runnable restyle = () -> {
+                        for (int i = 0; i < opts.size(); i++) {
+                            boolean on = opts.get(i) == chosen[0];
+                            GradientDrawable rb = new GradientDrawable();
+                            rb.setCornerRadius(dp(host, 14));
+                            rb.setColor(on ? 0xFFE8F0FE : Color.WHITE);
+                            rb.setStroke(dp(host, on ? 2 : 1), on ? 0xFF0B57D0 : 0xFFE0E3E8);
+                            rowViews.get(i).setBackground(rb);
+                            GradientDrawable dd = new GradientDrawable();
+                            dd.setShape(GradientDrawable.OVAL);
+                            dd.setColor(on ? 0xFF0B57D0 : Color.WHITE);
+                            dd.setStroke(dp(host, 2), on ? 0xFF0B57D0 : 0xFFB0B7C3);
+                            dots.get(i).setBackground(dd);
+                            dots.get(i).setText(on ? "\u2713" : "");
+                        }
+                    };
                     for (final Opt o : opts) {
                         LinearLayout row = new LinearLayout(host);
                         row.setGravity(Gravity.CENTER_VERTICAL);
-                        row.setPadding(dp(host, 4), dp(host, 14), dp(host, 4), dp(host, 14));
-                        RadioButton rb = new RadioButton(host);
-                        rb.setClickable(false);
-                        rb.setChecked(o == chosen[0]);
-                        radios.add(rb);
-                        row.addView(rb);
-                        TextView lb = tv(host, o.label, 17, 0xFF0F0F0F, false);
-                        lb.setPadding(dp(host, 12), 0, 0, 0);
+                        row.setPadding(dp(host, 14), dp(host, 12), dp(host, 14), dp(host, 12));
+                        TextView dot = tv(host, "", 13, Color.WHITE, true);
+                        dot.setGravity(Gravity.CENTER);
+                        dots.add(dot);
+                        row.addView(dot, new LinearLayout.LayoutParams(dp(host, 24), dp(host, 24)));
+                        TextView lb = tv(host, o.label, 16, 0xFF0F0F0F, false);
+                        lb.setPadding(dp(host, 14), 0, 0, 0);
                         row.addView(lb, new LinearLayout.LayoutParams(0, -2, 1));
-                        if (o.perVideo > 0) row.addView(tv(host, "≈ " + MainActivity.sizeText(o.perVideo * entries.size()), 15, 0xFF606060, false));
-                        row.setOnClickListener(v -> {
-                            chosen[0] = o;
-                            for (int i = 0; i < radios.size(); i++) radios.get(i).setChecked(opts.get(i) == o);
-                        });
-                        list.addView(row);
+                        if (o.perVideo > 0) row.addView(tv(host, "\u2248 " + MainActivity.sizeText(o.perVideo * entries.size()), 14, 0xFF606060, false));
+                        row.setOnClickListener(v -> { chosen[0] = o; restyle.run(); });
+                        rowViews.add(row);
+                        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
+                        rp.topMargin = dp(host, 8);
+                        list.addView(row, rp);
                     }
+                    restyle.run();
                     gbg.setColor(0xFF0B57D0);
                     go.setOnClickListener(v -> {
                         if (chosen[0] == null) return;
                         dlg.dismiss();
-                        queueAll(app, entries, chosen[0].height, listTitle[0], listThumb[0]);
+                        queueAll(app, entries, chosen[0].height, listTitle[0], listThumb[0], priv);
                     });
                 });
             } catch (final Exception e) {
@@ -257,7 +273,7 @@ final class PlaylistSheet {
     }
 
     /** Resolves each episode in turn and hands it to the download service at the chosen quality. */
-    private static void queueAll(final Context app, final List<JSONObject> entries, final int height, final String listTitle, final String listThumb) {
+    private static void queueAll(final Context app, final List<JSONObject> entries, final int height, final String listTitle, final String listThumb, final boolean priv) {
         UI.post(() -> Toast.makeText(app, "Queuing " + entries.size() + " videos…", Toast.LENGTH_SHORT).show());
         QUEUE.execute(() -> {
             int ok = 0;
@@ -279,7 +295,8 @@ final class PlaylistSheet {
                     Intent s = new Intent(app, DownloadService.class).setAction(DownloadService.ADD)
                             .putExtra("url", pick.url).putExtra("connections", Prefs.conns(app))
                             .putExtra("headers", headers).putExtra("name", pick.name)
-                            .putExtra("list", listTitle).putExtra("lthumb", listThumb).putExtra("ep", i + 1);
+                            .putExtra("list", listTitle).putExtra("lthumb", listThumb).putExtra("ep", i + 1).putExtra("thumb", e.optString("thumb"));
+                    if (priv) s.putExtra("priv", true);
                     if (!pick.audioUrl.isEmpty()) s.putExtra("audio", pick.audioUrl).putExtra("audioHeaders", pick.audioHeaders);
                     if (pick.hls) s.putExtra("hls", true);
                     app.startForegroundService(s);

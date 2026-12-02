@@ -1,3 +1,10 @@
+## v0.12.1
+- Sound and picture now download side by side and finish together, so the sound is no longer fetched after the video is complete
+- YouTube shortcut downloads are saved inside the app only (not in your phone's Downloads or gallery) and appear only in the shortcut's Downloads page
+- Episode and video thumbnails show right away, even while a download is still running
+- Playlist quality sheet redesigned with clean selectable rows
+- YouTube quality list opens faster
+
 ## v0.12.0
 - Playlists: tap download on a YouTube playlist page (a drama or show) and pick one quality for every episode; all episodes are read and queued in order
 - Downloads page redesigned: storage overview, filters (All, Downloading, Completed, Queued), live progress with speed and time left, Watch buttons, list or grid, sorting

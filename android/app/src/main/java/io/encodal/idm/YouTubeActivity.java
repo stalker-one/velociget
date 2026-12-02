@@ -437,7 +437,7 @@ public class YouTubeActivity extends Activity {
     private void download() {
         String u = wv.getUrl();
         if (u != null && u.contains("list=") && u.contains("/playlist")) {
-            startActivity(new Intent(this, YtSheetActivity.class).setAction(Intent.ACTION_VIEW).setData(Uri.parse(u)).putExtra("details", true).putExtra("playlist", true));
+            startActivity(new Intent(this, YtSheetActivity.class).setAction(Intent.ACTION_VIEW).setData(Uri.parse(u)).putExtra("details", true).putExtra("playlist", true).putExtra("priv", shortcutMode));
             overridePendingTransition(0, 0);
             return;
         }
@@ -445,7 +445,7 @@ public class YouTubeActivity extends Activity {
             Toast.makeText(this, "Open a video first, then tap ⬇", Toast.LENGTH_SHORT).show();
             return;
         }
-        startActivity(new Intent(this, YtSheetActivity.class).setAction(Intent.ACTION_VIEW).setData(Uri.parse(u)).putExtra("details", true));
+        startActivity(new Intent(this, YtSheetActivity.class).setAction(Intent.ACTION_VIEW).setData(Uri.parse(u)).putExtra("details", true).putExtra("priv", shortcutMode));
         overridePendingTransition(0, 0);
     }
 

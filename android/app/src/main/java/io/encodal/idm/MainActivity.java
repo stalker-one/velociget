@@ -120,6 +120,8 @@ public class MainActivity extends Activity {
     private int themeSeen;
     /** True in the YouTube overlay: only the download sheet shows, closing it returns to YouTube. */
     protected boolean sheetOnly = false;
+    private boolean privDl;       // downloads from the YouTube shortcut stay inside the app
+    private String curThumb = "";
 
     @Override
     protected void onNewIntent(Intent i) {
@@ -161,7 +163,8 @@ public class MainActivity extends Activity {
         if (u != null && u.startsWith("http")) {
             urlField.setText(u);
             urlField.setSelection(u.length());
-            if (i.getBooleanExtra("playlist", false)) PlaylistSheet.show(this, u, sheetOnly);
+            privDl = i.getBooleanExtra("priv", false);
+            if (i.getBooleanExtra("playlist", false)) PlaylistSheet.show(this, u, sheetOnly, privDl);
             else if (i.getBooleanExtra("details", false)) openDetails(u, false);
             else Toast.makeText(this, "Link ready — tap Start download", Toast.LENGTH_SHORT).show();
         }
@@ -685,6 +688,8 @@ public class MainActivity extends Activity {
         if (name != null && !name.isEmpty()) s.putExtra("name", name);
         if (audio != null && !audio.isEmpty()) s.putExtra("audio", audio).putExtra("audioHeaders", audioHeaders);
         if (hls) s.putExtra("hls", true);
+        if (!curThumb.isEmpty()) s.putExtra("thumb", curThumb);
+        if (privDl) s.putExtra("priv", true);
         startForegroundService(s);
     }
 
@@ -780,6 +785,7 @@ public class MainActivity extends Activity {
     }
 
     private void openDetails(final String url, final boolean autoStartDirect) {
+        curThumb = "";
         final LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(16), dp(16), dp(16), dp(12));
@@ -936,6 +942,7 @@ public class MainActivity extends Activity {
             body.addView(all, ap);
         }
 
+        curThumb = in.thumb == null ? "" : in.thumb;
         if (!in.fmts.isEmpty()) {
             TextView hd = text("Available downloads · " + in.fmts.size(), 13, SUB, true);
             hd.setPadding(0, dp(14), 0, dp(6));
@@ -1148,8 +1155,7 @@ public class MainActivity extends Activity {
     private void removeFile(Item it) {
         if (it.uri == null || it.uri.isEmpty()) return;
         try {
-            ContentResolver cr = getContentResolver();
-            cr.delete(Uri.parse(it.uri), null, null);
+            Segmented.drop(this, it.uri);
         } catch (Exception ignored) { }
     }
 

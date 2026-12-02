@@ -21,6 +21,33 @@ import java.nio.ByteBuffer;
 final class Merger {
     private Merger() { }
 
+    static File audioFile(Context c, Item it) { return new File(c.getCacheDir(), "a" + it.id + ".bin"); }
+
+    /** Fetches the sound track while the picture track downloads, so both finish together. */
+    static void fetchAudio(Item it, File to) throws Exception {
+        final long chunk = 8L * 1024 * 1024;
+        long pos = 0, total = -1;
+        try (FileOutputStream out = new FileOutputStream(to)) {
+            while (!it.stop && (total < 0 || pos < total)) {
+                HttpURLConnection c = Segmented.open(it.audioUrl, pos, pos + chunk - 1, 8, it.audioHeaders);
+                int code = c.getResponseCode();
+                if (code != 206 && code != 200) throw new Exception("Audio server answered " + code);
+                String cr = c.getHeaderField("Content-Range");
+                if (cr != null && cr.contains("/")) {
+                    try { total = Long.parseLong(cr.substring(cr.indexOf('/') + 1).trim()); } catch (Exception ignored) { }
+                }
+                try (InputStream in = c.getInputStream()) {
+                    byte[] b = new byte[65536];
+                    int n;
+                    while (!it.stop && (n = in.read(b)) > 0) { out.write(b, 0, n); pos += n; it.auxDone = pos; }
+                }
+                c.disconnect();
+                if (code == 200 || total < 0) break;
+            }
+        }
+        if (it.stop) throw new Exception("stopped");
+    }
+
     private static void fetch(String url, String headers, File to) throws Exception {
         final long chunk = 8L * 1024 * 1024;
         long pos = 0, total = -1;
@@ -58,7 +85,7 @@ final class Merger {
         ContentResolver cr = ctx.getContentResolver();
         Uri uri = Uri.parse(it.uri);
         try {
-            fetch(it.audioUrl, it.audioHeaders, audio);
+            if (!(it.audioReady && audio.exists() && audio.length() > 0)) fetch(it.audioUrl, it.audioHeaders, audio);
 
             try (ParcelFileDescriptor vp = cr.openFileDescriptor(uri, "r")) {
                 MediaExtractor ve = new MediaExtractor();

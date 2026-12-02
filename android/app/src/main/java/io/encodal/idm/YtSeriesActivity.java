@@ -163,7 +163,7 @@ public class YtSeriesActivity extends Activity {
         boolean busy = false;
         long now = System.currentTimeMillis();
         for (Item it : m.values()) {
-            if (!listName.equals(it.list) || it.state == Item.CANCELED) continue;
+            if (!it.priv || !listName.equals(it.list) || it.state == Item.CANCELED) continue;
             mine.add(it);
             if (it.active()) {
                 busy = true;
@@ -188,7 +188,7 @@ public class YtSeriesActivity extends Activity {
         if (label != null) label.setText(eps.size() + " EPISODES  •  " + (done == eps.size() ? "DOWNLOADED" : "DOWNLOADING"));
         dlAll.setAlpha(done == eps.size() ? 0.45f : 1f);
         if (!heroSet) {
-            for (Item it : eps) if (it.state == Item.DONE) { YtDownloadsActivity.loadThumb(this, pool, it, hero, null); heroSet = true; break; }
+            for (Item it : eps) if (it.state == Item.DONE || (it.thumb != null && !it.thumb.isEmpty())) { YtDownloadsActivity.loadThumb(this, pool, it, hero, null); heroSet = true; break; }
         }
         adapter.notifyDataSetChanged();
         return busy;
@@ -227,7 +227,7 @@ public class YtSeriesActivity extends Activity {
         FrameLayout.LayoutParams dl = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
         dl.setMargins(0, 0, dp(4), dp(4));
         box.addView(dur, dl);
-        if (it.state == Item.DONE) YtDownloadsActivity.loadThumb(this, pool, it, img, dur); else dur.setVisibility(View.GONE);
+        YtDownloadsActivity.loadThumb(this, pool, it, img, dur);
         r.addView(box, new LinearLayout.LayoutParams(dp(130), dp(76)));
 
         LinearLayout info = new LinearLayout(this);

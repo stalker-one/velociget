@@ -47,6 +47,8 @@ public class DownloadService extends Service {
             if (intent.getStringExtra("headers") != null) it.headers = intent.getStringExtra("headers");
             if (intent.getStringExtra("name") != null) it.name = intent.getStringExtra("name");
             it.hls = intent.getBooleanExtra("hls", false);
+            if (intent.getStringExtra("thumb") != null) it.thumb = intent.getStringExtra("thumb");
+            it.priv = intent.getBooleanExtra("priv", false);
             if (intent.getStringExtra("list") != null) { it.list = intent.getStringExtra("list"); it.listThumb = String.valueOf(intent.getStringExtra("lthumb")); it.ep = intent.getIntExtra("ep", 0); }
             if (intent.getStringExtra("audio") != null) it.audioUrl = intent.getStringExtra("audio");
             if (intent.getStringExtra("audioHeaders") != null) it.audioHeaders = intent.getStringExtra("audioHeaders");
@@ -112,7 +114,7 @@ public class DownloadService extends Service {
             }
         } finally {
             if (it.state == Item.CANCELED) {
-                try { if (!it.uri.isEmpty()) app.getContentResolver().delete(Uri.parse(it.uri), null, null); } catch (Exception ignored) { }
+                Segmented.drop(app, it.uri);
                 ITEMS.remove(it);
             }
             running.decrementAndGet();

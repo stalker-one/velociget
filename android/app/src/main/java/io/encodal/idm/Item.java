@@ -25,6 +25,10 @@ final class Item {
     volatile String phase = "";
     volatile String list = "", listThumb = ""; // playlist (series) this download belongs to
     volatile int ep;
+    volatile String thumb = ""; // picture address shown before the file exists
+    volatile boolean priv;        // saved inside the app only (YouTube shortcut)
+    volatile long auxDone, auxTotal; // sound track fetched next to the picture track
+    volatile boolean audioReady;
     volatile String headers = ""; // extra request headers (cookies, referer) needed by some sites
     volatile long[] segStart;
     volatile long[] segEnd;
@@ -48,11 +52,11 @@ final class Item {
     long done() {
         AtomicLongArray p = segPos;
         long[] s = segStart;
-        if (p == null || s == null) return 0;
-        if (!resumable) return singleDone;
+        if (p == null || s == null) return auxDone;
+        if (!resumable) return singleDone + auxDone;
         long d = 0;
         for (int i = 0; i < s.length; i++) d += Math.max(0, p.get(i) - s[i]);
-        return d;
+        return d + auxDone;
     }
 
     boolean active() { return state == DOWNLOADING || state == QUEUED; }
@@ -62,7 +66,7 @@ final class Item {
             JSONObject o = new JSONObject();
             o.put("id", id).put("url", url).put("name", name).put("mime", mime).put("total", total)
                     .put("state", state).put("error", error).put("conns", connections).put("resumable", resumable).put("hls", hls)
-                    .put("uri", uri).put("headers", headers).put("audioUrl", audioUrl).put("audioHeaders", audioHeaders).put("created", created).put("finished", finishedAt).put("list", list).put("lthumb", listThumb).put("ep", ep);
+                    .put("uri", uri).put("headers", headers).put("audioUrl", audioUrl).put("audioHeaders", audioHeaders).put("created", created).put("finished", finishedAt).put("list", list).put("lthumb", listThumb).put("ep", ep).put("thumb", thumb).put("priv", priv);
             if (segStart != null && segPos != null) {
                 JSONArray a = new JSONArray(), b = new JSONArray(), c = new JSONArray();
                 for (int i = 0; i < segStart.length; i++) { a.put(segStart[i]); b.put(segEnd[i]); c.put(segPos.get(i)); }
@@ -94,6 +98,8 @@ final class Item {
             it.list = o.optString("list");
             it.listThumb = o.optString("lthumb");
             it.ep = o.optInt("ep");
+            it.thumb = o.optString("thumb");
+            it.priv = o.optBoolean("priv");
             if (o.has("ss")) {
                 JSONArray a = o.getJSONArray("ss"), b = o.getJSONArray("se"), c = o.getJSONArray("sp");
                 int n = a.length();

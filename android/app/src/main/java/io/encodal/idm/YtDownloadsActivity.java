@@ -279,6 +279,7 @@ public class YtDownloadsActivity extends Activity {
         long now = System.currentTimeMillis();
         List<Item> fresh = new ArrayList<>();
         for (Item it : m.values()) {
+            if (!it.priv) continue;
             if (it.state == Item.DONE && (it.uri == null || it.uri.isEmpty())) continue;
             fresh.add(it);
             if (it.active()) {
@@ -433,7 +434,7 @@ public class YtDownloadsActivity extends Activity {
 
     private void removeItem(Item it) {
         if (it.active()) { it.cancel = true; it.stop = true; }
-        try { if (it.uri != null && !it.uri.isEmpty()) getContentResolver().delete(Uri.parse(it.uri), null, null); } catch (Exception ignored) { }
+        Segmented.drop(this, it.uri);
         DownloadService.ITEMS.remove(it);
         Store.save(this, DownloadService.ITEMS.isEmpty() ? Store.all(this) : DownloadService.ITEMS);
         all.remove(it);
@@ -484,14 +485,32 @@ public class YtDownloadsActivity extends Activity {
         return n == 0 || sum / n < 14;
     }
 
+    static void loadRemote(final Activity a, ExecutorService pool, final String url, final ImageView img) {
+        Bitmap c = THUMBS.get(url);
+        if (c != null) { img.setImageBitmap(c); return; }
+        try {
+            pool.execute(() -> {
+                try (java.io.InputStream in = new java.net.URL(url).openStream()) {
+                    final Bitmap bm = android.graphics.BitmapFactory.decodeStream(in);
+                    if (bm == null) return;
+                    THUMBS.put(url, bm);
+                    a.runOnUiThread(() -> img.setImageBitmap(bm));
+                } catch (Exception ignored) { }
+            });
+        } catch (Exception ignored) { }
+    }
+
     /** Fills the picture and the length of a finished video, reading the file in the background. */
     static void loadThumb(final Activity a, ExecutorService pool, final Item it, final ImageView img, final TextView dur) {
+        final boolean remote = it.thumb != null && !it.thumb.isEmpty();
+        if (remote) loadRemote(a, pool, it.thumb, img);
+        if (it.state != Item.DONE || it.uri == null || it.uri.isEmpty()) { if (dur != null) dur.setVisibility(View.GONE); return; }
         final String key = it.uri;
-        Bitmap cached = THUMBS.get(key);
+        Bitmap cached = remote ? null : THUMBS.get(key);
         Long d = DURS.get(key);
         if (cached != null) img.setImageBitmap(cached);
         if (dur != null) { if (d != null && d > 0) dur.setText(clock(d)); else dur.setVisibility(View.GONE); }
-        if (cached != null && d != null) return;
+        if (remote ? d != null : (cached != null && d != null)) return;
         try {
             pool.execute(() -> {
                 Bitmap bm = null;
@@ -502,11 +521,11 @@ public class YtDownloadsActivity extends Activity {
                     if ("content".equals(u.getScheme())) r.setDataSource(a, u); else r.setDataSource(u.getPath() != null ? u.getPath() : it.uri);
                     String ds = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
                     if (ds != null) len = Long.parseLong(ds);
-                    if (Build.VERSION.SDK_INT >= 29 && "content".equals(u.getScheme())) {
+                    if (!remote && Build.VERSION.SDK_INT >= 29 && "content".equals(u.getScheme())) {
                         try { Bitmap t = a.getContentResolver().loadThumbnail(u, new Size(480, 270), null); if (!dark(t)) bm = t; } catch (Exception ignored) { }
                     }
                     double[] at = {0.10, 0.25, 0.5, 0.05};
-                    for (int i = 0; bm == null && i < at.length; i++) {
+                    for (int i = 0; !remote && bm == null && i < at.length; i++) {
                         Bitmap f = r.getFrameAtTime((long) (len * 1000 * at[i]), MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
                         if (f != null && (!dark(f) || i == at.length - 1)) bm = f;
                     }
@@ -517,7 +536,7 @@ public class YtDownloadsActivity extends Activity {
                 if (fb != null) THUMBS.put(key, fb);
                 DURS.put(key, fl);
                 a.runOnUiThread(() -> {
-                    if (fb != null) img.setImageBitmap(fb);
+                    if (fb != null && !remote) img.setImageBitmap(fb);
                     if (dur != null && fl > 0) { dur.setText(clock(fl)); dur.setVisibility(View.VISIBLE); }
                 });
             });
@@ -567,9 +586,9 @@ public class YtDownloadsActivity extends Activity {
         dl.setMargins(0, 0, dp(6), dp(6));
         box.addView(dur, dl);
         Item thumbItem = null;
-        for (Item e : u.eps) if (e.state == Item.DONE) { thumbItem = e; break; }
+        for (Item e : u.eps) if (e.state == Item.DONE || (e.thumb != null && !e.thumb.isEmpty())) { thumbItem = e; break; }
         if (thumbItem != null) {
-            if (!group) {
+            if (!group && thumbItem.state == Item.DONE) {
                 TextView pl = text("▶", 15, Color.WHITE, false);
                 pl.setGravity(Gravity.CENTER);
                 GradientDrawable pg = new GradientDrawable();
