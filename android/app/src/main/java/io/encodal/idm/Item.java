@@ -26,6 +26,7 @@ final class Item {
     volatile String list = "", listThumb = ""; // playlist (series) this download belongs to
     volatile int ep;
     volatile String thumb = ""; // picture address shown before the file exists
+    volatile String chan = ""; // channel / uploader
     volatile boolean priv;        // saved inside the app only (YouTube shortcut)
     volatile long auxDone, auxTotal; // sound track fetched next to the picture track
     volatile boolean audioReady;
@@ -66,7 +67,7 @@ final class Item {
             JSONObject o = new JSONObject();
             o.put("id", id).put("url", url).put("name", name).put("mime", mime).put("total", total)
                     .put("state", state).put("error", error).put("conns", connections).put("resumable", resumable).put("hls", hls)
-                    .put("uri", uri).put("headers", headers).put("audioUrl", audioUrl).put("audioHeaders", audioHeaders).put("created", created).put("finished", finishedAt).put("list", list).put("lthumb", listThumb).put("ep", ep).put("thumb", thumb).put("priv", priv);
+                    .put("uri", uri).put("headers", headers).put("audioUrl", audioUrl).put("audioHeaders", audioHeaders).put("created", created).put("finished", finishedAt).put("list", list).put("lthumb", listThumb).put("ep", ep).put("thumb", thumb).put("priv", priv).put("chan", chan);
             if (segStart != null && segPos != null) {
                 JSONArray a = new JSONArray(), b = new JSONArray(), c = new JSONArray();
                 for (int i = 0; i < segStart.length; i++) { a.put(segStart[i]); b.put(segEnd[i]); c.put(segPos.get(i)); }
@@ -100,6 +101,7 @@ final class Item {
             it.ep = o.optInt("ep");
             it.thumb = o.optString("thumb");
             it.priv = o.optBoolean("priv");
+            it.chan = o.optString("chan");
             if (o.has("ss")) {
                 JSONArray a = o.getJSONArray("ss"), b = o.getJSONArray("se"), c = o.getJSONArray("sp");
                 int n = a.length();

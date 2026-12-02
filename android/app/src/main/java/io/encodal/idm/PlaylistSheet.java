@@ -171,7 +171,7 @@ final class PlaylistSheet {
 
         final Opt[] chosen = new Opt[1];
         final List<JSONObject> entries = new ArrayList<>();
-        final String[] listTitle = {""}, listThumb = {""};
+        final String[] listTitle = {""}, listThumb = {""}, listChan = {""};
 
         QUEUE.execute(() -> {
             try {
@@ -181,6 +181,7 @@ final class PlaylistSheet {
                 for (int i = 0; i < arr.length(); i++) entries.add(arr.getJSONObject(i));
                 listTitle[0] = pl.optString("title", "Playlist");
                 listThumb[0] = pl.optString("thumb");
+                listChan[0] = pl.optString("uploader");
                 final int n = entries.size();
                 UI.post(() -> { title.setText(listTitle[0]); sub.setText(n + (n == 1 ? " video" : " videos") + (pl.optString("uploader").isEmpty() ? "" : "  ·  " + pl.optString("uploader"))); });
                 final String tu = listThumb[0];
@@ -214,7 +215,10 @@ final class PlaylistSheet {
                 UI.post(() -> {
                     list.removeAllViews();
                     Opt pick = opts.get(0);
-                    for (Opt o : opts) if (o.height == 720) pick = o;
+                    int want = 720;
+                    try { int q = Integer.parseInt(Prefs.getStr(host, "yt_quality", "0")); if (q > 0) want = q; } catch (Exception ignored) { }
+                    int bh = -1;
+                    for (Opt o : opts) if (o.height > 0 && o.height <= want && o.height > bh) { pick = o; bh = o.height; }
                     chosen[0] = pick;
                     final List<LinearLayout> rowViews = new ArrayList<>();
                     final List<TextView> dots = new ArrayList<>();
@@ -257,7 +261,7 @@ final class PlaylistSheet {
                     go.setOnClickListener(v -> {
                         if (chosen[0] == null) return;
                         dlg.dismiss();
-                        queueAll(app, entries, chosen[0].height, listTitle[0], listThumb[0], priv);
+                        queueAll(app, entries, chosen[0].height, listTitle[0], listThumb[0], listChan[0], priv);
                     });
                 });
             } catch (final Exception e) {
@@ -273,7 +277,7 @@ final class PlaylistSheet {
     }
 
     /** Resolves each episode in turn and hands it to the download service at the chosen quality. */
-    private static void queueAll(final Context app, final List<JSONObject> entries, final int height, final String listTitle, final String listThumb, final boolean priv) {
+    private static void queueAll(final Context app, final List<JSONObject> entries, final int height, final String listTitle, final String listThumb, final String listChan, final boolean priv) {
         UI.post(() -> Toast.makeText(app, "Queuing " + entries.size() + " videos…", Toast.LENGTH_SHORT).show());
         QUEUE.execute(() -> {
             int ok = 0;
@@ -296,6 +300,7 @@ final class PlaylistSheet {
                             .putExtra("url", pick.url).putExtra("connections", Prefs.conns(app))
                             .putExtra("headers", headers).putExtra("name", pick.name)
                             .putExtra("list", listTitle).putExtra("lthumb", listThumb).putExtra("ep", i + 1).putExtra("thumb", e.optString("thumb"));
+                    s.putExtra("chan", listChan);
                     if (priv) s.putExtra("priv", true);
                     if (!pick.audioUrl.isEmpty()) s.putExtra("audio", pick.audioUrl).putExtra("audioHeaders", pick.audioHeaders);
                     if (pick.hls) s.putExtra("hls", true);

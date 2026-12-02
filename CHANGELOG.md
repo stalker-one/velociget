@@ -1,3 +1,13 @@
+## v0.12.2
+- YouTube shortcut Downloads page now looks like the YouTube app: dark page, storage card, chips (All, Videos, Shorts, Playlists, Audio, Downloaded), Play all and Shuffle
+- Sort by newest, oldest, name A to Z or Z to A, largest, smallest or longest; switch between list and grid
+- Search your downloads, hold a video to select several, select all, delete selected
+- Each video has a menu: Play, Details, Rename, Select, Delete; playlists: Open, Play all episodes, Details, Delete
+- Details show channel, size, length, resolution, format and date; channel name is now saved with new downloads
+- New Downloads settings page: default quality, Wi-Fi only, storage, delete all downloads, help
+- Fixed: deleting a download could bring it back after the app was restarted
+- Removed the Share option for shortcut downloads
+
 ## v0.12.1
 - Sound and picture now download side by side and finish together, so the sound is no longer fetched after the video is complete
 - YouTube shortcut downloads are saved inside the app only (not in your phone's Downloads or gallery) and appear only in the shortcut's Downloads page

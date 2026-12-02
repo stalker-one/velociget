@@ -121,7 +121,7 @@ public class MainActivity extends Activity {
     /** True in the YouTube overlay: only the download sheet shows, closing it returns to YouTube. */
     protected boolean sheetOnly = false;
     private boolean privDl;       // downloads from the YouTube shortcut stay inside the app
-    private String curThumb = "";
+    private String curThumb = "", curChan = "";
 
     @Override
     protected void onNewIntent(Intent i) {
@@ -689,6 +689,7 @@ public class MainActivity extends Activity {
         if (audio != null && !audio.isEmpty()) s.putExtra("audio", audio).putExtra("audioHeaders", audioHeaders);
         if (hls) s.putExtra("hls", true);
         if (!curThumb.isEmpty()) s.putExtra("thumb", curThumb);
+        if (!curChan.isEmpty()) s.putExtra("chan", curChan);
         if (privDl) s.putExtra("priv", true);
         startForegroundService(s);
     }
@@ -786,6 +787,7 @@ public class MainActivity extends Activity {
 
     private void openDetails(final String url, final boolean autoStartDirect) {
         curThumb = "";
+        curChan = "";
         final LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(16), dp(16), dp(16), dp(12));
@@ -943,6 +945,7 @@ public class MainActivity extends Activity {
         }
 
         curThumb = in.thumb == null ? "" : in.thumb;
+        curChan = in.uploader == null ? "" : in.uploader;
         if (!in.fmts.isEmpty()) {
             TextView hd = text("Available downloads · " + in.fmts.size(), 13, SUB, true);
             hd.setPadding(0, dp(14), 0, dp(6));

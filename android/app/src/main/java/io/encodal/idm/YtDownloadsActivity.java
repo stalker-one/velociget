@@ -2,10 +2,20 @@ package io.encodal.idm;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.Dialog;
+import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorFilter;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.PixelFormat;
+import android.graphics.RectF;
 import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.media.MediaMetadataRetriever;
 import android.net.Uri;
@@ -13,18 +23,28 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.os.StatFs;
+import android.text.Editable;
+import android.text.SpannableStringBuilder;
+import android.text.TextWatcher;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.ImageSpan;
 import android.util.Size;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.BaseAdapter;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.PopupMenu;
 import android.widget.ProgressBar;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.text.SimpleDateFormat;
@@ -33,38 +53,47 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** Downloads page of the YouTube shortcut: storage overview, filters, live progress, finished videos and playlists as series. */
+/** Downloads page of the YouTube shortcut, laid out like the YouTube app: storage, chips, play all, sort, grid, select, details. */
 public class YtDownloadsActivity extends Activity {
     static final android.util.LruCache<String, Bitmap> THUMBS = new android.util.LruCache<>(200);
-    static final Map<String, Long> DURS = new HashMap<>();
-    static final int RED = 0xFFE60000, INK = 0xFF0F0F0F, GREY = 0xFF606060, LINE = 0xFFE5E5E5, PAGE = 0xFFF9F9F9;
+    static final Map<String, Long> DURS = Collections.synchronizedMap(new HashMap<String, Long>());
+    static final int BG = 0xFF0F0F0F, CARD = 0xFF272727, WHITE = 0xFFFFFFFF, GREYT = 0xFFAAAAAA, BLUE = 0xFF3EA6FF, RED = 0xFFFF0000, BAD = 0xFFFF8A80;
+
+    interface Pick { void on(int i); }
 
     private final ExecutorService pool = Executors.newFixedThreadPool(3);
     private final List<Item> all = new ArrayList<>();
-    private final Map<Integer, long[]> spd = new HashMap<>(); // id -> {last bytes, last time, bytes per second}
+    private final Map<Integer, long[]> spd = new HashMap<>();
     private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
-    private final List<Object[]> rows = new ArrayList<>(); // {type, payload...}
-    private static final int R_SECTION = 0, R_UNIT = 1, R_PAIR = 2, R_EMPTY = 3;
+    private final List<Object[]> rows = new ArrayList<>();
+    private final Set<String> sel = new HashSet<>();
+    private final Set<String> scanning = new HashSet<>();
+    private final List<Unit> visible = new ArrayList<>();
+    private final List<Unit> doneNow = new ArrayList<>();
+    private static final int R_SECTION = 0, R_UNIT = 1, R_PAIR = 2, R_EMPTY = 3, R_HEAD = 4;
 
     private ListView listView;
     private Adapter adapter;
-    private TextView countPill, usedText, availText, totalText, sortBtn, modeBtn;
-    private View usedBar;
-    private FrameLayout usedTrack;
-    private final TextView[] chips = new TextView[4];
-    private final TextView[] chipCount = new TextView[4];
-    private int filter; // 0 all, 1 downloading, 2 completed, 3 queued
-    private boolean gridMode;
-    private int sort;
-    private static final String[] SORTS = {"Newest first", "Oldest first", "Name (A to Z)", "Largest first"};
-    private static final String[] CHIP_NAMES = {"All", "Downloading", "Completed", "Queued"};
+    private FrameLayout storageHolder, bars;
+    private LinearLayout barNormal, barSearch, barSelect;
+    private TextView selTitle;
+    private EditText searchBox;
+    private final TextView[] chips = new TextView[6];
+    private boolean gridMode, selecting, searching;
+    private int filter, sort;
+    private String query = "", lastSig = "";
+    private static final String[] SORTS = {"Newest first", "Oldest first", "Name (A to Z)", "Name (Z to A)", "Largest first", "Smallest first", "Longest first"};
+    private static final String[] CHIP_NAMES = {"All", "Videos", "Shorts", "Playlists", "Audio", "Downloaded"};
+    private static final String[] HEADS = {"All downloads", "Downloaded videos", "Downloaded shorts", "Downloaded playlists", "Downloaded audio", "Downloaded"};
 
     /** One row of the page: a single download, or all episodes of one playlist. */
     static final class Unit {
@@ -72,39 +101,146 @@ public class YtDownloadsActivity extends Activity {
         final List<Item> eps = new ArrayList<>();
         Item first() { return eps.get(0); }
         boolean group() { return !list.isEmpty(); }
-        boolean anyState(int s) { for (Item i : eps) if (i.state == s) return true; return false; }
         boolean allDone() { for (Item i : eps) if (i.state != Item.DONE) return false; return true; }
-        boolean running() { for (Item i : eps) if (i.state == Item.DOWNLOADING || i.state == Item.PAUSED || i.state == Item.ERROR) return true; return false; }
-        boolean onlyQueued() { boolean q = false; for (Item i : eps) { if (i.state == Item.QUEUED) q = true; else if (i.state != Item.DONE) return false; } return q; }
         long newest() { long t = 0; for (Item i : eps) t = Math.max(t, i.finishedAt > 0 ? i.finishedAt : i.created); return t; }
         long size() { long t = 0; for (Item i : eps) t += Math.max(0, i.total); return t; }
-        String name() { return group() ? list : first().name; }
+        long length() { long t = 0; for (Item i : eps) { Long d = DURS.get(i.uri); if (d != null) t += d; } return t; }
+        String name() { return group() ? list : title(first()); }
+        String chan() { for (Item i : eps) if (i.chan != null && !i.chan.isEmpty()) return i.chan; return ""; }
+        String key() { return group() ? "L:" + list : "I:" + first().id; }
     }
 
     private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
 
-    @Override
-    protected void onCreate(Bundle b) {
-        super.onCreate(b);
-        gridMode = "grid".equals(Prefs.getStr(this, "yt_dl_mode", "list"));
-        try { sort = Integer.parseInt(Prefs.getStr(this, "yt_dl_sort", "0")); } catch (Exception e) { sort = 0; }
-        getWindow().setStatusBarColor(PAGE);
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
-        getWindow().setNavigationBarColor(PAGE);
+    // ------------------------------------------------------------------ small drawing helpers
 
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(PAGE);
+    /** Line icons drawn in code so the page needs no image files. */
+    static final class Icon extends View {
+        static final int BACK = 0, SEARCH = 1, GEAR = 2, GRID = 3, LIST = 4, SORT = 5, PLAY = 6, SHUFFLE = 7, CLOSE = 8, TRASH = 9, ALL = 10, MORE = 11, CHECK = 12;
+        private final int kind;
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final int color;
 
-        listView = new ListView(this);
-        listView.setDivider(null);
-        listView.setSelector(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
-        listView.addHeaderView(header(), null, false);
-        adapter = new Adapter();
-        listView.setAdapter(adapter);
-        root.addView(listView, new LinearLayout.LayoutParams(-1, -1));
-        setContentView(root);
-        reload();
+        Icon(Context c, int kind, int color) { super(c); this.kind = kind; this.color = color; }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            float s = Math.min(getWidth(), getHeight());
+            c.save();
+            c.translate((getWidth() - s) / 2f, (getHeight() - s) / 2f);
+            p.setColor(color);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(s * 0.085f);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeJoin(Paint.Join.ROUND);
+            Path pa = new Path();
+            switch (kind) {
+                case BACK:
+                    c.drawLine(.82f * s, .5f * s, .2f * s, .5f * s, p);
+                    pa.moveTo(.45f * s, .25f * s); pa.lineTo(.2f * s, .5f * s); pa.lineTo(.45f * s, .75f * s);
+                    c.drawPath(pa, p);
+                    break;
+                case SEARCH:
+                    c.drawCircle(.43f * s, .43f * s, .22f * s, p);
+                    c.drawLine(.6f * s, .6f * s, .82f * s, .82f * s, p);
+                    break;
+                case GEAR:
+                    c.drawCircle(.5f * s, .5f * s, .24f * s, p);
+                    c.drawCircle(.5f * s, .5f * s, .09f * s, p);
+                    for (int i = 0; i < 8; i++) {
+                        double a = Math.PI * i / 4;
+                        c.drawLine((float) (.5f * s + Math.cos(a) * .24f * s), (float) (.5f * s + Math.sin(a) * .24f * s),
+                                (float) (.5f * s + Math.cos(a) * .36f * s), (float) (.5f * s + Math.sin(a) * .36f * s), p);
+                    }
+                    break;
+                case GRID:
+                    c.drawRoundRect(new RectF(.15f * s, .15f * s, .45f * s, .45f * s), .05f * s, .05f * s, p);
+                    c.drawRoundRect(new RectF(.55f * s, .15f * s, .85f * s, .45f * s), .05f * s, .05f * s, p);
+                    c.drawRoundRect(new RectF(.15f * s, .55f * s, .45f * s, .85f * s), .05f * s, .05f * s, p);
+                    c.drawRoundRect(new RectF(.55f * s, .55f * s, .85f * s, .85f * s), .05f * s, .05f * s, p);
+                    break;
+                case LIST:
+                    for (int i = 0; i < 3; i++) c.drawLine(.34f * s, (.25f + .25f * i) * s, .86f * s, (.25f + .25f * i) * s, p);
+                    p.setStyle(Paint.Style.FILL);
+                    for (int i = 0; i < 3; i++) c.drawCircle(.16f * s, (.25f + .25f * i) * s, .04f * s, p);
+                    break;
+                case SORT:
+                    c.drawLine(.15f * s, .28f * s, .85f * s, .28f * s, p);
+                    c.drawLine(.15f * s, .5f * s, .65f * s, .5f * s, p);
+                    c.drawLine(.15f * s, .72f * s, .45f * s, .72f * s, p);
+                    break;
+                case PLAY:
+                    p.setStyle(Paint.Style.FILL);
+                    pa.moveTo(.3f * s, .18f * s); pa.lineTo(.82f * s, .5f * s); pa.lineTo(.3f * s, .82f * s); pa.close();
+                    c.drawPath(pa, p);
+                    break;
+                case SHUFFLE:
+                    pa.moveTo(.1f * s, .3f * s); pa.lineTo(.4f * s, .3f * s); pa.lineTo(.6f * s, .7f * s); pa.lineTo(.78f * s, .7f * s);
+                    c.drawPath(pa, p);
+                    Path pb = new Path();
+                    pb.moveTo(.1f * s, .7f * s); pb.lineTo(.4f * s, .7f * s); pb.lineTo(.6f * s, .3f * s); pb.lineTo(.78f * s, .3f * s);
+                    c.drawPath(pb, p);
+                    p.setStyle(Paint.Style.FILL);
+                    Path h1 = new Path();
+                    h1.moveTo(.76f * s, .58f * s); h1.lineTo(.92f * s, .7f * s); h1.lineTo(.76f * s, .82f * s); h1.close();
+                    c.drawPath(h1, p);
+                    Path h2 = new Path();
+                    h2.moveTo(.76f * s, .18f * s); h2.lineTo(.92f * s, .3f * s); h2.lineTo(.76f * s, .42f * s); h2.close();
+                    c.drawPath(h2, p);
+                    break;
+                case CLOSE:
+                    c.drawLine(.25f * s, .25f * s, .75f * s, .75f * s, p);
+                    c.drawLine(.75f * s, .25f * s, .25f * s, .75f * s, p);
+                    break;
+                case TRASH:
+                    c.drawLine(.18f * s, .3f * s, .82f * s, .3f * s, p);
+                    pa.moveTo(.4f * s, .3f * s); pa.lineTo(.4f * s, .18f * s); pa.lineTo(.6f * s, .18f * s); pa.lineTo(.6f * s, .3f * s);
+                    c.drawPath(pa, p);
+                    Path tb = new Path();
+                    tb.moveTo(.27f * s, .3f * s); tb.lineTo(.32f * s, .84f * s); tb.lineTo(.68f * s, .84f * s); tb.lineTo(.73f * s, .3f * s);
+                    c.drawPath(tb, p);
+                    c.drawLine(.45f * s, .46f * s, .45f * s, .7f * s, p);
+                    c.drawLine(.55f * s, .46f * s, .55f * s, .7f * s, p);
+                    break;
+                case ALL:
+                    c.drawRoundRect(new RectF(.16f * s, .16f * s, .84f * s, .84f * s), .1f * s, .1f * s, p);
+                    pa.moveTo(.32f * s, .5f * s); pa.lineTo(.45f * s, .64f * s); pa.lineTo(.68f * s, .36f * s);
+                    c.drawPath(pa, p);
+                    break;
+                case MORE:
+                    p.setStyle(Paint.Style.FILL);
+                    c.drawCircle(.5f * s, .2f * s, .07f * s, p);
+                    c.drawCircle(.5f * s, .5f * s, .07f * s, p);
+                    c.drawCircle(.5f * s, .8f * s, .07f * s, p);
+                    break;
+                default:
+                    pa.moveTo(.22f * s, .52f * s); pa.lineTo(.42f * s, .72f * s); pa.lineTo(.78f * s, .3f * s);
+                    c.drawPath(pa, p);
+            }
+            c.restore();
+        }
+    }
+
+    /** Blue round tick shown next to "Downloaded". */
+    static final class Tick extends Drawable {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        @Override public void draw(Canvas c) {
+            float w = getBounds().width(), h = getBounds().height();
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(BLUE);
+            c.drawCircle(w / 2, h / 2, Math.min(w, h) / 2, p);
+            p.setStyle(Paint.Style.STROKE);
+            p.setColor(0xFF0F0F0F);
+            p.setStrokeWidth(w * 0.13f);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeJoin(Paint.Join.ROUND);
+            Path pa = new Path();
+            pa.moveTo(w * .27f, h * .52f); pa.lineTo(w * .43f, h * .68f); pa.lineTo(w * .74f, h * .34f);
+            c.drawPath(pa, p);
+        }
+        @Override public void setAlpha(int a) { }
+        @Override public void setColorFilter(ColorFilter f) { }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 
     private TextView text(String s, int sp, int color, boolean bold) {
@@ -116,151 +252,237 @@ public class YtDownloadsActivity extends Activity {
         return t;
     }
 
-    private GradientDrawable shape(int fill, int radius, int stroke) {
+    private GradientDrawable shape(int fill, int radius) {
         GradientDrawable g = new GradientDrawable();
         g.setColor(fill);
         g.setCornerRadius(dp(radius));
-        if (stroke != 0) g.setStroke(dp(1), stroke);
         return g;
+    }
+
+    private View iconBtn(int kind, View.OnClickListener l) {
+        FrameLayout f = new FrameLayout(this);
+        f.addView(new Icon(this, kind, WHITE), new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
+        f.setOnClickListener(l);
+        f.setLayoutParams(new LinearLayout.LayoutParams(dp(44), dp(48)));
+        return f;
+    }
+
+    private LinearLayout bar() {
+        LinearLayout l = new LinearLayout(this);
+        l.setGravity(Gravity.CENTER_VERTICAL);
+        l.setPadding(dp(4), 0, dp(4), 0);
+        return l;
+    }
+
+    // ------------------------------------------------------------------ page
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        gridMode = "grid".equals(Prefs.getStr(this, "yt_dl_mode", "list"));
+        try { sort = Math.max(0, Math.min(SORTS.length - 1, Integer.parseInt(Prefs.getStr(this, "yt_dl_sort", "0")))); } catch (Exception e) { sort = 0; }
+        getWindow().setStatusBarColor(BG);
+        getWindow().setNavigationBarColor(BG);
+        Store.load(this, DownloadService.ITEMS);
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(BG);
+
+        bars = new FrameLayout(this);
+        barNormal = bar();
+        barNormal.addView(iconBtn(Icon.BACK, v -> finish()));
+        TextView ttl = text("Downloads", 22, WHITE, false);
+        ttl.setPadding(dp(6), 0, 0, 0);
+        barNormal.addView(ttl, new LinearLayout.LayoutParams(0, -2, 1));
+        barNormal.addView(iconBtn(Icon.SEARCH, v -> openSearch()));
+        barNormal.addView(iconBtn(Icon.GEAR, v -> startActivity(new Intent(this, YtDownloadSettingsActivity.class))));
+        View more = iconBtn(Icon.MORE, null);
+        more.setOnClickListener(v -> topMenu(v));
+        barNormal.addView(more);
+        bars.addView(barNormal, new FrameLayout.LayoutParams(-1, dp(56)));
+
+        barSearch = bar();
+        barSearch.addView(iconBtn(Icon.BACK, v -> closeSearch()));
+        searchBox = new EditText(this);
+        searchBox.setHint("Search downloads");
+        searchBox.setHintTextColor(GREYT);
+        searchBox.setTextColor(WHITE);
+        searchBox.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        searchBox.setSingleLine(true);
+        searchBox.setBackground(null);
+        searchBox.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b2, int c) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b2, int c) { }
+            @Override public void afterTextChanged(Editable e) { query = e.toString().trim().toLowerCase(Locale.getDefault()); rebuild(); }
+        });
+        barSearch.addView(searchBox, new LinearLayout.LayoutParams(0, -2, 1));
+        barSearch.addView(iconBtn(Icon.CLOSE, v -> searchBox.setText("")));
+        bars.addView(barSearch, new FrameLayout.LayoutParams(-1, dp(56)));
+
+        barSelect = bar();
+        barSelect.addView(iconBtn(Icon.CLOSE, v -> endSelect()));
+        selTitle = text("0 selected", 20, WHITE, false);
+        selTitle.setPadding(dp(6), 0, 0, 0);
+        barSelect.addView(selTitle, new LinearLayout.LayoutParams(0, -2, 1));
+        barSelect.addView(iconBtn(Icon.ALL, v -> selectAll()));
+        barSelect.addView(iconBtn(Icon.TRASH, v -> deleteSelected()));
+        bars.addView(barSelect, new FrameLayout.LayoutParams(-1, dp(56)));
+        root.addView(bars, new LinearLayout.LayoutParams(-1, dp(56)));
+        showBar(0);
+
+        listView = new ListView(this);
+        listView.setDivider(null);
+        listView.setSelector(new ColorDrawable(Color.TRANSPARENT));
+        listView.addHeaderView(header(), null, false);
+        adapter = new Adapter();
+        listView.setAdapter(adapter);
+        root.addView(listView, new LinearLayout.LayoutParams(-1, -1));
+        setContentView(root);
+        reload();
+    }
+
+    private void showBar(int m) {
+        barNormal.setVisibility(m == 0 ? View.VISIBLE : View.GONE);
+        barSearch.setVisibility(m == 1 ? View.VISIBLE : View.GONE);
+        barSelect.setVisibility(m == 2 ? View.VISIBLE : View.GONE);
     }
 
     private View header() {
         LinearLayout h = new LinearLayout(this);
         h.setOrientation(LinearLayout.VERTICAL);
-        h.setPadding(dp(16), dp(14), dp(16), dp(4));
+        h.setPadding(dp(16), dp(4), dp(16), dp(4));
+        storageHolder = new FrameLayout(this);
+        h.addView(storageHolder);
 
-        LinearLayout top = new LinearLayout(this);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        TextView back = text("←", 24, INK, false);
-        back.setPadding(0, 0, dp(14), 0);
-        back.setOnClickListener(v -> finish());
-        top.addView(back);
-        top.addView(text("Downloads", 28, INK, true), new LinearLayout.LayoutParams(0, -2, 1));
-        countPill = text("", 13, INK, false);
-        countPill.setPadding(dp(14), dp(8), dp(14), dp(8));
-        countPill.setBackground(shape(0xFFF2F2F2, 18, LINE));
-        top.addView(countPill);
-        h.addView(top);
-
-        // storage card
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(16), dp(16), dp(16), dp(14));
-        card.setBackground(shape(Color.WHITE, 16, LINE));
-        LinearLayout r1 = new LinearLayout(this);
-        r1.setGravity(Gravity.CENTER_VERTICAL);
-        TextView ic = text("↓", 22, RED, true);
-        ic.setGravity(Gravity.CENTER);
-        ic.setBackground(shape(0xFFFDE8E8, 28, 0));
-        r1.addView(ic, new LinearLayout.LayoutParams(dp(50), dp(50)));
-        LinearLayout mid = new LinearLayout(this);
-        mid.setOrientation(LinearLayout.VERTICAL);
-        mid.setPadding(dp(14), 0, 0, 0);
-        mid.addView(text("Storage used", 13, INK, false));
-        usedText = text("", 20, INK, true);
-        mid.addView(usedText);
-        r1.addView(mid, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView manage = text("Manage", 14, RED, true);
-        manage.setOnClickListener(v -> manage());
-        r1.addView(manage);
-        card.addView(r1);
-        usedTrack = new FrameLayout(this);
-        usedTrack.setBackground(shape(0xFFE0E0E0, 4, 0));
-        usedBar = new View(this);
-        usedBar.setBackground(shape(RED, 4, 0));
-        usedTrack.addView(usedBar, new FrameLayout.LayoutParams(dp(4), -1));
-        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-1, dp(6));
-        tl.topMargin = dp(14);
-        card.addView(usedTrack, tl);
-        LinearLayout r2 = new LinearLayout(this);
-        r2.setPadding(0, dp(8), 0, 0);
-        availText = text("", 12, GREY, false);
-        totalText = text("", 12, GREY, false);
-        r2.addView(availText, new LinearLayout.LayoutParams(0, -2, 1));
-        r2.addView(totalText);
-        card.addView(r2);
-        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-1, -2);
-        cl.topMargin = dp(16);
-        h.addView(card, cl);
-
-        // filter chips
         android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
         hs.setHorizontalScrollBarEnabled(false);
         LinearLayout cr = new LinearLayout(this);
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < CHIP_NAMES.length; i++) {
             final int idx = i;
-            LinearLayout chip = new LinearLayout(this);
-            chip.setGravity(Gravity.CENTER_VERTICAL);
-            chip.setPadding(dp(14), dp(9), dp(12), dp(9));
-            TextView nm = text(CHIP_NAMES[i], 14, INK, true);
-            chips[i] = nm;
-            chip.addView(nm);
-            TextView cn = text("0", 11, GREY, true);
-            cn.setGravity(Gravity.CENTER);
-            cn.setPadding(dp(6), dp(1), dp(6), dp(1));
-            chipCount[i] = cn;
-            LinearLayout.LayoutParams cnl = new LinearLayout.LayoutParams(-2, -2);
-            cnl.leftMargin = dp(8);
-            chip.addView(cn, cnl);
-            chip.setTag(i);
-            chip.setOnClickListener(v -> { filter = idx; refreshChips(); rebuild(); });
-            LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(-2, -2);
-            ll.rightMargin = dp(8);
-            cr.addView(chip, ll);
+            TextView c = text(CHIP_NAMES[i], 14, WHITE, false);
+            c.setGravity(Gravity.CENTER);
+            c.setPadding(dp(14), 0, dp(14), 0);
+            c.setOnClickListener(v -> { filter = idx; refreshChips(); rebuild(); });
+            chips[i] = c;
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(36));
+            lp.rightMargin = dp(8);
+            cr.addView(c, lp);
         }
         hs.addView(cr);
         LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(-1, -2);
         hl.topMargin = dp(16);
         h.addView(hs, hl);
-
-        // sort + view
-        LinearLayout tools = new LinearLayout(this);
-        tools.setGravity(Gravity.CENTER_VERTICAL);
-        sortBtn = text("", 13, GREY, true);
-        sortBtn.setPadding(0, dp(10), dp(10), dp(10));
-        sortBtn.setOnClickListener(v -> {
-            PopupMenu pm = new PopupMenu(this, sortBtn);
-            for (int i = 0; i < SORTS.length; i++) pm.getMenu().add(0, i, i, (i == sort ? "✓  " : "     ") + SORTS[i]);
-            pm.setOnMenuItemClickListener(mi -> {
-                sort = mi.getItemId();
-                Prefs.putStr(this, "yt_dl_sort", String.valueOf(sort));
-                rebuild();
-                return true;
-            });
-            pm.show();
-        });
-        tools.addView(sortBtn, new LinearLayout.LayoutParams(0, -2, 1));
-        modeBtn = text("", 13, GREY, true);
-        modeBtn.setPadding(dp(10), dp(10), 0, dp(10));
-        modeBtn.setOnClickListener(v -> {
-            gridMode = !gridMode;
-            Prefs.putStr(this, "yt_dl_mode", gridMode ? "grid" : "list");
-            rebuild();
-        });
-        tools.addView(modeBtn);
-        h.addView(tools);
         refreshChips();
         return h;
     }
 
     private void refreshChips() {
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < chips.length; i++) {
             boolean on = i == filter;
-            View chip = (View) chips[i].getParent();
-            chip.setBackground(on ? shape(RED, 20, RED) : shape(Color.WHITE, 20, LINE));
-            chips[i].setTextColor(on ? Color.WHITE : INK);
-            if (i == 0) {
-                chipCount[i].setVisibility(View.GONE);
-            } else {
-                chipCount[i].setTextColor(on ? Color.WHITE : GREY);
-                chipCount[i].setBackground(shape(on ? 0x33FFFFFF : 0xFFF0F0F0, 10, 0));
-            }
+            chips[i].setBackground(shape(on ? WHITE : CARD, 10));
+            chips[i].setTextColor(on ? 0xFF0F0F0F : WHITE);
         }
+    }
+
+    /** Device storage with the part used by these downloads in red, like the YouTube app. */
+    static View storageCard(final Activity a, boolean legend, long ours, final Runnable manage) {
+        float d = a.getResources().getDisplayMetrics().density;
+        long total = 0, free = 0;
+        try {
+            StatFs fs = new StatFs(Environment.getExternalStorageDirectory().getPath());
+            total = fs.getTotalBytes();
+            free = fs.getAvailableBytes();
+        } catch (Exception ignored) { }
+        long usedAll = Math.max(ours, total - free);
+        long other = Math.max(0, usedAll - ours);
+        LinearLayout card = new LinearLayout(a);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(Math.round(16 * d), Math.round(14 * d), Math.round(16 * d), Math.round(14 * d));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xFF1F1F1F);
+        bg.setCornerRadius(14 * d);
+        card.setBackground(bg);
+        LinearLayout top = new LinearLayout(a);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        TextView t = new TextView(a);
+        t.setText(legend ? "Available storage" : "Storage");
+        t.setTextColor(WHITE);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        top.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+        if (manage != null) {
+            TextView m = new TextView(a);
+            m.setText("Manage storage");
+            m.setTextColor(WHITE);
+            m.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            m.setOnClickListener(v -> manage.run());
+            top.addView(m);
+        }
+        card.addView(top);
+        if (legend) {
+            TextView s = new TextView(a);
+            s.setText(MainActivity.sizeText(free) + " free  •  " + MainActivity.sizeText(ours) + " used");
+            s.setTextColor(GREYT);
+            s.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            s.setPadding(0, Math.round(4 * d), 0, 0);
+            card.addView(s);
+        }
+        LinearLayout track = new LinearLayout(a);
+        GradientDrawable tb = new GradientDrawable();
+        tb.setColor(0xFF4A4A4A);
+        tb.setCornerRadius(4 * d);
+        track.setBackground(tb);
+        float sum = Math.max(1, total > 0 ? total : usedAll + free);
+        float wo = ours > 0 ? Math.max(sum * 0.015f, ours) : 0;
+        float wx = other;
+        float wf = Math.max(0, sum - wo - wx);
+        track.setWeightSum(wo + wx + wf);
+        View vo = new View(a);
+        GradientDrawable ob = new GradientDrawable();
+        ob.setColor(RED);
+        ob.setCornerRadii(new float[]{4 * d, 4 * d, 0, 0, 0, 0, 4 * d, 4 * d});
+        vo.setBackground(ob);
+        track.addView(vo, new LinearLayout.LayoutParams(0, -1, wo));
+        View vx = new View(a);
+        vx.setBackgroundColor(0xFF777777);
+        track.addView(vx, new LinearLayout.LayoutParams(0, -1, wx));
+        track.addView(new View(a), new LinearLayout.LayoutParams(0, -1, wf));
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-1, Math.round(8 * d));
+        tl.topMargin = Math.round(12 * d);
+        card.addView(track, tl);
+        TextView line = new TextView(a);
+        line.setTextColor(GREYT);
+        line.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        line.setPadding(0, Math.round(8 * d), 0, 0);
+        if (legend) {
+            SpannableStringBuilder sb = new SpannableStringBuilder();
+            String[] nm = {"Downloads (" + MainActivity.sizeText(ours) + ")", "Other apps (" + MainActivity.sizeText(other) + ")", "Free (" + MainActivity.sizeText(free) + ")"};
+            int[] cl = {RED, 0xFF777777, 0xFF4A4A4A};
+            for (int i = 0; i < 3; i++) {
+                int at = sb.length();
+                sb.append("● ");
+                sb.setSpan(new ForegroundColorSpan(cl[i]), at, at + 1, 0);
+                sb.append(nm[i]).append(i < 2 ? "   " : "");
+            }
+            line.setText(sb);
+        } else {
+            line.setText(MainActivity.sizeText(usedAll) + (total > 0 ? " of " + MainActivity.sizeText(total) : "") + " used  •  " + MainActivity.sizeText(free) + " free");
+        }
+        card.addView(line);
+        return card;
     }
 
     @Override protected void onResume() { super.onResume(); ui.removeCallbacks(tick); ui.post(tick); }
     @Override protected void onPause() { ui.removeCallbacks(tick); super.onPause(); }
     @Override protected void onDestroy() { ui.removeCallbacks(tick); pool.shutdownNow(); super.onDestroy(); }
+
+    @Override
+    public void onBackPressed() {
+        if (selecting) endSelect();
+        else if (searching) closeSearch();
+        else super.onBackPressed();
+    }
 
     private final Runnable tick = new Runnable() {
         @Override public void run() {
@@ -278,10 +500,13 @@ public class YtDownloadsActivity extends Activity {
         boolean busy = false;
         long now = System.currentTimeMillis();
         List<Item> fresh = new ArrayList<>();
+        StringBuilder sig = new StringBuilder();
         for (Item it : m.values()) {
             if (!it.priv) continue;
             if (it.state == Item.DONE && (it.uri == null || it.uri.isEmpty())) continue;
             fresh.add(it);
+            sig.append(it.id).append(':').append(it.state).append(':').append(it.name).append(':').append(it.total).append(';');
+            scan(it);
             if (it.active()) {
                 busy = true;
                 long d = it.done();
@@ -295,13 +520,35 @@ public class YtDownloadsActivity extends Activity {
                 }
             }
         }
-        boolean changed = busy || fresh.size() != all.size() || !all.containsAll(fresh);
-        if (changed) {
+        String s = sig.toString();
+        if (busy || !s.equals(lastSig)) {
+            lastSig = s;
             all.clear();
             all.addAll(fresh);
             rebuild();
         }
         return busy;
+    }
+
+    /** Reads the length of finished videos once, so shorts and sorting by length work. */
+    private void scan(Item it) {
+        if (it.state != Item.DONE || it.uri == null || it.uri.isEmpty() || DURS.containsKey(it.uri) || !scanning.add(it.uri)) return;
+        final String key = it.uri;
+        try {
+            pool.execute(() -> {
+                long len = 0;
+                try {
+                    MediaMetadataRetriever r = new MediaMetadataRetriever();
+                    Uri u = Uri.parse(key);
+                    if ("content".equals(u.getScheme())) r.setDataSource(this, u); else r.setDataSource(u.getPath() != null ? u.getPath() : key);
+                    String ds = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
+                    if (ds != null) len = Long.parseLong(ds);
+                    r.release();
+                } catch (Throwable ignored) { }
+                DURS.put(key, len);
+                runOnUiThread(() -> { if (!isDestroyed()) rebuild(); });
+            });
+        } catch (Exception ignored) { }
     }
 
     private List<Unit> units() {
@@ -322,59 +569,64 @@ public class YtDownloadsActivity extends Activity {
         return out;
     }
 
+    /** 1 video, 2 short, 3 playlist, 4 audio. */
+    private int cat(Unit u) {
+        if (u.group()) return 3;
+        Item it = u.first();
+        if (it.mime != null && it.mime.startsWith("audio")) return 4;
+        Long d = DURS.get(it.uri);
+        if (d != null && d > 0 && d <= 61000) return 2;
+        return 1;
+    }
+
+    private boolean inFilter(Unit u) {
+        if (filter == 0 || filter == 5) return true;
+        return cat(u) == filter;
+    }
+
     private void rebuild() {
-        List<Unit> us = units();
-        List<Unit> run = new ArrayList<>(), queued = new ArrayList<>(), done = new ArrayList<>();
-        int videos = 0;
-        long used = 0;
-        for (Item it : all) if (it.state == Item.DONE) { videos++; used += Math.max(0, it.total); }
-        for (Unit u : us) {
-            if (u.running()) run.add(u);
-            else if (u.onlyQueued()) queued.add(u);
-            else if (u.allDone()) done.add(u);
-            else run.add(u);
+        List<Unit> run = new ArrayList<>(), done = new ArrayList<>();
+        for (Unit u : units()) {
+            if (!inFilter(u)) continue;
+            if (!query.isEmpty() && !(u.name().toLowerCase(Locale.getDefault()).contains(query) || u.chan().toLowerCase(Locale.getDefault()).contains(query))) continue;
+            if (u.allDone()) done.add(u);
+            else if (filter != 5) run.add(u);
         }
-        final Comparator<Unit> base;
+        Comparator<Unit> base;
         switch (sort) {
             case 1: base = (a, b) -> Long.compare(a.newest(), b.newest()); break;
             case 2: base = (a, b) -> a.name().compareToIgnoreCase(b.name()); break;
-            case 3: base = (a, b) -> Long.compare(b.size(), a.size()); break;
+            case 3: base = (a, b) -> b.name().compareToIgnoreCase(a.name()); break;
+            case 4: base = (a, b) -> Long.compare(b.size(), a.size()); break;
+            case 5: base = (a, b) -> Long.compare(a.size(), b.size()); break;
+            case 6: base = (a, b) -> Long.compare(b.length(), a.length()); break;
             default: base = (a, b) -> Long.compare(b.newest(), a.newest());
         }
         Collections.sort(run, base);
-        Collections.sort(queued, base);
         Collections.sort(done, base);
+        visible.clear();
+        visible.addAll(run);
+        visible.addAll(done);
+        doneNow.clear();
+        doneNow.addAll(done);
+
+        long ours = 0;
+        for (Item it : all) if (it.state == Item.DONE) ours += Math.max(0, it.total);
+        storageHolder.removeAllViews();
+        storageHolder.addView(storageCard(this, false, ours, this::manage));
 
         rows.clear();
-        if (filter == 0 || filter == 1) addSection("DOWNLOADING NOW", run, true);
-        if (filter == 0 || filter == 3) addSection("QUEUED", queued, false);
-        if (filter == 0 || filter == 2) addSection("COMPLETED", done, false);
-        if (rows.isEmpty()) rows.add(new Object[]{R_EMPTY});
-
-        int[] counts = {0, run.size(), done.size(), queued.size()};
-        for (int i = 1; i < 4; i++) chipCount[i].setText(String.valueOf(counts[i]));
-        countPill.setText("↓  " + videos + (videos == 1 ? " video" : " videos"));
-        sortBtn.setText("Sort: " + SORTS[sort] + "  ▾");
-        modeBtn.setText(gridMode ? "☰  List view" : "▦  Grid view");
-        usedText.setText(MainActivity.sizeText(used));
-        long total = 0, free = 0;
-        try {
-            StatFs fs = new StatFs(Environment.getExternalStorageDirectory().getPath());
-            total = fs.getTotalBytes();
-            free = fs.getAvailableBytes();
-        } catch (Exception ignored) { }
-        usedText.setText(MainActivity.sizeText(used) + (total > 0 ? "  of " + MainActivity.sizeText(total) : ""));
-        availText.setText(free > 0 ? MainActivity.sizeText(free) + " available" : "");
-        totalText.setText(videos + (videos == 1 ? " video" : " videos") + "  •  " + MainActivity.sizeText(used));
-        final int w = total > 0 ? Math.max(dp(6), (int) ((double) used / total * Math.max(1, usedTrack.getWidth() > 0 ? usedTrack.getWidth() : getResources().getDisplayMetrics().widthPixels - dp(66)))) : dp(6);
-        usedBar.getLayoutParams().width = w;
-        usedBar.requestLayout();
+        if (!run.isEmpty()) {
+            rows.add(new Object[]{R_SECTION, "Downloading  •  " + run.size(), true});
+            addUnits(run);
+        }
+        rows.add(new Object[]{R_HEAD, done.size()});
+        if (done.isEmpty() && run.isEmpty()) rows.add(new Object[]{R_EMPTY});
+        addUnits(done);
         adapter.notifyDataSetChanged();
     }
 
-    private void addSection(String title, List<Unit> list, boolean live) {
-        if (list.isEmpty()) return;
-        rows.add(new Object[]{R_SECTION, title, live});
+    private void addUnits(List<Unit> list) {
         if (gridMode) {
             for (int i = 0; i < list.size(); i += 2) rows.add(new Object[]{R_PAIR, list.get(i), i + 1 < list.size() ? list.get(i + 1) : null});
         } else {
@@ -382,19 +634,259 @@ public class YtDownloadsActivity extends Activity {
         }
     }
 
+    // ------------------------------------------------------------------ search, select, menus
+
+    private void openSearch() {
+        searching = true;
+        showBar(1);
+        searchBox.requestFocus();
+        InputMethodManager im = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (im != null) im.showSoftInput(searchBox, 0);
+    }
+
+    private void closeSearch() {
+        searching = false;
+        searchBox.setText("");
+        query = "";
+        showBar(selecting ? 2 : 0);
+        InputMethodManager im = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (im != null) im.hideSoftInputFromWindow(searchBox.getWindowToken(), 0);
+        rebuild();
+    }
+
+    private void startSelect(Unit u) {
+        selecting = true;
+        if (u != null) sel.add(u.key());
+        updateSelect();
+    }
+
+    private void endSelect() {
+        selecting = false;
+        sel.clear();
+        showBar(searching ? 1 : 0);
+        adapter.notifyDataSetChanged();
+    }
+
+    private void toggle(Unit u) {
+        if (!sel.remove(u.key())) sel.add(u.key());
+        updateSelect();
+    }
+
+    private void selectAll() {
+        for (Unit u : visible) sel.add(u.key());
+        updateSelect();
+    }
+
+    private void updateSelect() {
+        selTitle.setText(sel.size() + " selected");
+        showBar(2);
+        adapter.notifyDataSetChanged();
+    }
+
+    private void deleteSelected() {
+        final List<Unit> chosen = new ArrayList<>();
+        for (Unit u : visible) if (sel.contains(u.key())) chosen.add(u);
+        if (chosen.isEmpty()) return;
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Delete " + chosen.size() + (chosen.size() == 1 ? " download?" : " downloads?"))
+                .setMessage("The files are removed from this app.")
+                .setPositiveButton("Delete", (d, w) -> {
+                    for (Unit u : chosen) for (Item it : new ArrayList<>(u.eps)) remove(this, it);
+                    endSelect();
+                    lastSig = "";
+                    reload();
+                }).setNegativeButton("Cancel", null).show();
+    }
+
+    private void topMenu(View anchor) {
+        PopupMenu pm = new PopupMenu(this, anchor);
+        pm.getMenu().add(0, 0, 0, "Select videos");
+        pm.getMenu().add(0, 1, 1, "Sort by");
+        pm.getMenu().add(0, 2, 2, gridMode ? "List view" : "Grid view");
+        pm.getMenu().add(0, 3, 3, "Downloads settings");
+        pm.setOnMenuItemClickListener(mi -> {
+            switch (mi.getItemId()) {
+                case 0: startSelect(null); break;
+                case 1: sortMenu(anchor); break;
+                case 2: flipView(); break;
+                default: startActivity(new Intent(this, YtDownloadSettingsActivity.class));
+            }
+            return true;
+        });
+        pm.show();
+    }
+
+    private void sortMenu(View anchor) {
+        PopupMenu pm = new PopupMenu(this, anchor);
+        for (int i = 0; i < SORTS.length; i++) pm.getMenu().add(0, i, i, (i == sort ? "✓  " : "     ") + SORTS[i]);
+        pm.setOnMenuItemClickListener(mi -> {
+            sort = mi.getItemId();
+            Prefs.putStr(this, "yt_dl_sort", String.valueOf(sort));
+            rebuild();
+            return true;
+        });
+        pm.show();
+    }
+
+    private void flipView() {
+        gridMode = !gridMode;
+        Prefs.putStr(this, "yt_dl_mode", gridMode ? "grid" : "list");
+        rebuild();
+    }
+
     private void manage() {
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Manage downloads")
-                .setItems(new String[]{"Delete all finished videos", "Clear failed downloads"}, (d, w) -> {
-                    if (w == 0) {
-                        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Delete all finished videos?")
-                                .setMessage("The files are removed from your phone.")
-                                .setPositiveButton("Delete", (d2, w2) -> { for (Item it : new ArrayList<>(all)) if (it.state == Item.DONE) removeItem(it); reload(); rebuild(); })
-                                .setNegativeButton("Cancel", null).show();
-                    } else {
-                        for (Item it : new ArrayList<>(all)) if (it.state == Item.ERROR) removeItem(it);
-                        rebuild();
-                    }
-                }).show();
+        sheet("Manage storage", new String[]{"Delete all finished downloads", "Clear failed downloads"}, w -> {
+            if (w == 0) {
+                new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Delete all finished downloads?")
+                        .setMessage("The files are removed from this app.")
+                        .setPositiveButton("Delete", (d2, w2) -> { for (Item it : new ArrayList<>(all)) if (it.state == Item.DONE) remove(this, it); lastSig = ""; reload(); })
+                        .setNegativeButton("Cancel", null).show();
+            } else {
+                for (Item it : new ArrayList<>(all)) if (it.state == Item.ERROR) remove(this, it);
+                lastSig = "";
+                reload();
+            }
+        });
+    }
+
+    /** Dark sheet from the bottom with one row per choice. */
+    private void sheet(String title, String[] labels, final Pick pick) {
+        final Dialog dlg = new Dialog(this, android.R.style.Theme_DeviceDefault_Dialog);
+        dlg.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xFF212121);
+        bg.setCornerRadii(new float[]{dp(18), dp(18), dp(18), dp(18), 0, 0, 0, 0});
+        box.setBackground(bg);
+        box.setPadding(0, dp(14), 0, dp(14));
+        TextView t = text(title, 14, GREYT, false);
+        t.setPadding(dp(20), 0, dp(20), dp(8));
+        t.setMaxLines(2);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        box.addView(t);
+        for (int i = 0; i < labels.length; i++) {
+            final int idx = i;
+            TextView r = text(labels[i], 16, WHITE, false);
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            r.setPadding(dp(20), 0, dp(20), 0);
+            r.setOnClickListener(v -> { dlg.dismiss(); pick.on(idx); });
+            box.addView(r, new LinearLayout.LayoutParams(-1, dp(52)));
+        }
+        dlg.setContentView(box);
+        Window w = dlg.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            w.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT);
+            w.setGravity(Gravity.BOTTOM);
+        }
+        dlg.show();
+    }
+
+    private void menu(final Unit u) {
+        final boolean done = u.allDone();
+        final String[] opts;
+        if (u.group()) opts = done ? new String[]{"Open", "Play all episodes", "Details", "Select", "Delete playlist"} : new String[]{"Open", "Details", "Select", "Delete playlist"};
+        else if (done) opts = new String[]{"Play", "Details", "Rename", "Select", "Delete from downloads"};
+        else opts = new String[]{u.first().active() ? "Pause" : "Resume", "Details", "Select", "Cancel download"};
+        sheet(u.name(), opts, w -> {
+            String o = opts[w];
+            if (o.equals("Open") || o.equals("Play")) open(u);
+            else if (o.equals("Play all episodes")) playUnits(Collections.singletonList(u), false);
+            else if (o.equals("Pause") || o.equals("Resume")) pauseOrResume(u.first());
+            else if (o.equals("Details")) details(u);
+            else if (o.equals("Rename")) rename(u.first());
+            else if (o.equals("Select")) startSelect(u);
+            else confirmDelete(u, o.equals("Cancel download"));
+        });
+    }
+
+    private void confirmDelete(final Unit u, boolean cancel) {
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(cancel ? "Cancel download?" : u.group() ? "Delete playlist?" : "Delete download?").setMessage(u.name())
+                .setPositiveButton(cancel ? "Cancel download" : "Delete", (d, w) -> { for (Item it : new ArrayList<>(u.eps)) remove(this, it); lastSig = ""; reload(); })
+                .setNegativeButton("Keep", null).show();
+    }
+
+    private void rename(final Item it) {
+        final EditText e = new EditText(this);
+        e.setText(title(it));
+        e.setSelectAllOnFocus(true);
+        e.setTextColor(WHITE);
+        FrameLayout f = new FrameLayout(this);
+        f.setPadding(dp(20), dp(8), dp(20), 0);
+        f.addView(e, new FrameLayout.LayoutParams(-1, -2));
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Rename").setView(f)
+                .setPositiveButton("Save", (d, w) -> {
+                    String n = e.getText().toString().trim().replaceAll("[\\\\/:*?\"<>|]", "");
+                    if (n.isEmpty()) return;
+                    String old = it.name == null ? "" : it.name;
+                    int dot = old.lastIndexOf('.');
+                    String ext = dot > 0 && old.length() - dot <= 5 ? old.substring(dot) : "";
+                    Store.load(this, DownloadService.ITEMS);
+                    for (Item x : DownloadService.ITEMS) if (x.id == it.id) x.name = n + ext;
+                    it.name = n + ext;
+                    Store.save(this, DownloadService.ITEMS);
+                    lastSig = "";
+                    reload();
+                }).setNegativeButton("Cancel", null).show();
+    }
+
+    private void kv(LinearLayout box, String k, String v) {
+        if (v == null || v.isEmpty()) return;
+        TextView a = text(k, 12, GREYT, false);
+        a.setPadding(0, dp(10), 0, 0);
+        box.addView(a);
+        TextView b = text(v, 15, WHITE, false);
+        b.setTextIsSelectable(true);
+        box.addView(b);
+    }
+
+    private void details(Unit u) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(22), dp(6), dp(22), dp(6));
+        SimpleDateFormat df = new SimpleDateFormat("d MMM yyyy, HH:mm", Locale.getDefault());
+        kv(box, "Title", u.name());
+        kv(box, "Channel", u.chan());
+        if (u.group()) {
+            int d = 0;
+            for (Item i : u.eps) if (i.state == Item.DONE) d++;
+            kv(box, "Episodes", u.eps.size() + " in the playlist  •  " + d + " downloaded");
+            kv(box, "Size", MainActivity.sizeText(u.size()));
+            if (u.length() > 0) kv(box, "Total length", clock(u.length()));
+        } else {
+            Item it = u.first();
+            String st;
+            switch (it.state) {
+                case Item.DONE: st = "Downloaded"; break;
+                case Item.PAUSED: st = "Paused"; break;
+                case Item.ERROR: st = "Failed" + (it.error == null || it.error.isEmpty() ? "" : "  •  " + it.error); break;
+                case Item.QUEUED: st = "Waiting to start"; break;
+                default: st = "Downloading  •  " + (it.total > 0 ? (int) (it.done() * 100 / it.total) + "%" : "…");
+            }
+            kv(box, "Status", st);
+            if (it.total > 0) kv(box, "Size", MainActivity.sizeText(it.total));
+            Long dur = DURS.get(it.uri);
+            if (dur != null && dur > 0) kv(box, "Length", clock(dur));
+            kv(box, "Format", it.mime);
+            if (it.state == Item.DONE && it.uri != null && !it.uri.isEmpty()) {
+                try {
+                    MediaMetadataRetriever r = new MediaMetadataRetriever();
+                    Uri uri = Uri.parse(it.uri);
+                    if ("content".equals(uri.getScheme())) r.setDataSource(this, uri); else r.setDataSource(uri.getPath() != null ? uri.getPath() : it.uri);
+                    String w = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH), h = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT);
+                    String br = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE);
+                    r.release();
+                    if (w != null && h != null) kv(box, "Resolution", w + " × " + h);
+                    if (br != null) kv(box, "Bitrate", Math.round(Long.parseLong(br) / 1000f) + " kbps");
+                } catch (Throwable ignored) { }
+            }
+        }
+        long when = u.newest();
+        if (when > 0) kv(box, u.allDone() ? "Saved on" : "Started on", df.format(new Date(when)));
+        kv(box, "Location", "Private to this app. It is not in your gallery or Downloads.");
+        ScrollView sv = new ScrollView(this);
+        sv.addView(box);
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Details").setView(sv).setPositiveButton("Close", null).show();
     }
 
     // ------------------------------------------------------------------ actions
@@ -410,8 +902,27 @@ public class YtDownloadsActivity extends Activity {
         return dot > 0 && n.length() - dot <= 5 ? n.substring(0, dot) : n;
     }
 
+
+    static String title(Item it) {
+        String n = it.name == null || it.name.isEmpty() ? it.url : it.name;
+        int dot = n.lastIndexOf('.');
+        return dot > 0 && n.length() - dot <= 5 ? n.substring(0, dot) : n;
+    }
+
     private void play(Item it) {
         startActivity(new Intent(this, PreviewActivity.class).putExtra("uri", it.uri).putExtra("title", it.name).putExtra("mime", it.mime));
+    }
+
+    /** Plays every finished episode of the given rows as one queue. */
+    private void playUnits(List<Unit> list, boolean shuffle) {
+        List<Item> items = new ArrayList<>();
+        for (Unit u : list) for (Item it : u.eps) if (it.state == Item.DONE && it.uri != null && !it.uri.isEmpty()) items.add(it);
+        if (items.isEmpty()) return;
+        if (shuffle) Collections.shuffle(items);
+        ArrayList<String> uris = new ArrayList<>(), names = new ArrayList<>(), mimes = new ArrayList<>();
+        for (Item it : items) { uris.add(it.uri); names.add(it.name); mimes.add(it.mime); }
+        startActivity(new Intent(this, PreviewActivity.class).putExtra("uri", uris.get(0)).putExtra("title", names.get(0)).putExtra("mime", mimes.get(0))
+                .putStringArrayListExtra("pl_uris", uris).putStringArrayListExtra("pl_names", names).putStringArrayListExtra("pl_mimes", mimes).putExtra("pl_index", 0));
     }
 
     private void open(Unit u) {
@@ -432,42 +943,17 @@ public class YtDownloadsActivity extends Activity {
 
     private void pauseOrResume(Item it) { pauseOrResume(this, it); }
 
-    private void removeItem(Item it) {
+    /** Stops the download if it is running, deletes the file and forgets the entry. */
+    static void remove(Context c, Item it) {
         if (it.active()) { it.cancel = true; it.stop = true; }
-        Segmented.drop(this, it.uri);
-        DownloadService.ITEMS.remove(it);
-        Store.save(this, DownloadService.ITEMS.isEmpty() ? Store.all(this) : DownloadService.ITEMS);
-        all.remove(it);
-    }
-
-    private void menu(final Unit u) {
-        if (u.group()) {
-            new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle(u.list)
-                    .setItems(new String[]{"Open", "Remove all episodes"}, (d, w) -> {
-                        if (w == 0) open(u);
-                        else new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Remove all episodes?").setMessage(u.list)
-                                .setPositiveButton("Remove", (d2, w2) -> { for (Item it : new ArrayList<>(u.eps)) removeItem(it); rebuild(); })
-                                .setNegativeButton("Cancel", null).show();
-                    }).show();
-            return;
+        Store.load(c, DownloadService.ITEMS);
+        for (Item x : DownloadService.ITEMS) {
+            if (x.id != it.id) continue;
+            if (x.active()) { x.cancel = true; x.stop = true; }
+            DownloadService.ITEMS.remove(x);
         }
-        final Item it = u.first();
-        final boolean done = it.state == Item.DONE;
-        final String[] opts = done ? new String[]{"Play", "Share", "Remove file"} : new String[]{it.active() ? "Pause" : "Resume", "Cancel download"};
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle(it.name)
-                .setItems(opts, (d, w) -> {
-                    if (!done) {
-                        if (w == 0) pauseOrResume(it); else { removeItem(it); rebuild(); }
-                    } else if (w == 0) play(it);
-                    else if (w == 1) {
-                        try {
-                            startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType(it.mime).putExtra(Intent.EXTRA_STREAM, Uri.parse(it.uri)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share"));
-                        } catch (Exception ignored) { }
-                    } else {
-                        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setTitle("Remove file?").setMessage(it.name)
-                                .setPositiveButton("Remove", (d2, w2) -> { removeItem(it); rebuild(); }).setNegativeButton("Cancel", null).show();
-                    }
-                }).show();
+        Segmented.drop(c, it.uri);
+        Store.save(c, DownloadService.ITEMS);
     }
 
     // ------------------------------------------------------------------ thumbnails
@@ -543,6 +1029,7 @@ public class YtDownloadsActivity extends Activity {
         } catch (Exception ignored) { }
     }
 
+
     // ------------------------------------------------------------------ rows
 
     private String statusLine(Item it) {
@@ -565,97 +1052,101 @@ public class YtDownloadsActivity extends Activity {
         }
     }
 
+
+    private SpannableStringBuilder subLine(Unit u, boolean doneAll) {
+        SpannableStringBuilder s = new SpannableStringBuilder();
+        List<String> parts = new ArrayList<>();
+        if (!u.chan().isEmpty()) parts.add(u.chan());
+        if (u.group()) parts.add(u.eps.size() + (u.eps.size() == 1 ? " video" : " videos"));
+        parts.add(MainActivity.sizeText(u.size()));
+        for (String p : parts) { if (s.length() > 0) s.append("  •  "); s.append(p); }
+        s.append("  •  Downloaded ");
+        int at = s.length();
+        s.append(" ");
+        Tick t = new Tick();
+        t.setBounds(0, 0, dp(14), dp(14));
+        s.setSpan(new ImageSpan(t, ImageSpan.ALIGN_BASELINE), at, at + 1, 0);
+        if (!u.group()) {
+            Long d = DURS.get(u.first().uri);
+            if (d != null && d > 0) s.append("  •  ").append(clock(d));
+        }
+        return s;
+    }
+
     private View unitView(final Unit u, boolean grid) {
         final boolean group = u.group();
         final Item it = u.first();
-        boolean doneAll = u.allDone();
+        final boolean doneAll = u.allDone();
+        final boolean picked = sel.contains(u.key());
         LinearLayout cell = new LinearLayout(this);
         cell.setOrientation(grid ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
-        cell.setPadding(grid ? 0 : dp(16), dp(grid ? 0 : 10), grid ? 0 : dp(12), dp(grid ? 0 : 10));
+        if (!grid) cell.setPadding(dp(16), dp(8), dp(4), dp(8));
+        if (picked) cell.setBackgroundColor(0x2200AAFF);
 
         FrameLayout box = new FrameLayout(this);
         final ImageView img = new ImageView(this);
         img.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        img.setBackground(shape(0xFFE3E3E3, 10, 0));
+        img.setBackground(shape(0xFF2A2A2A, 10));
         img.setClipToOutline(true);
         box.addView(img, new FrameLayout.LayoutParams(-1, -1));
-        final TextView dur = text("", 11, Color.WHITE, true);
+        final TextView dur = text("", 11, WHITE, true);
         dur.setPadding(dp(5), dp(1), dp(5), dp(1));
-        dur.setBackground(shape(0xCC000000, 4, 0));
+        dur.setBackground(shape(0xCC000000, 4));
         FrameLayout.LayoutParams dl = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
         dl.setMargins(0, 0, dp(6), dp(6));
         box.addView(dur, dl);
         Item thumbItem = null;
         for (Item e : u.eps) if (e.state == Item.DONE || (e.thumb != null && !e.thumb.isEmpty())) { thumbItem = e; break; }
         if (thumbItem != null) {
-            if (!group && thumbItem.state == Item.DONE) {
-                TextView pl = text("▶", 15, Color.WHITE, false);
-                pl.setGravity(Gravity.CENTER);
-                GradientDrawable pg = new GradientDrawable();
-                pg.setShape(GradientDrawable.OVAL);
-                pg.setColor(0x88000000);
-                pl.setBackground(pg);
-                pl.setPadding(dp(3), 0, 0, 0);
-                box.addView(pl, new FrameLayout.LayoutParams(dp(38), dp(38), Gravity.CENTER));
-            }
             loadThumb(this, pool, thumbItem, img, group ? null : dur);
             if (group) dur.setVisibility(View.GONE);
         } else {
-            TextView ar = text(it.state == Item.ERROR ? "!" : it.active() ? "↓" : "❚❚", 24, 0xFF9CA3AF, true);
+            TextView ar = text(it.state == Item.ERROR ? "!" : "↓", 24, 0xFF9CA3AF, true);
             ar.setGravity(Gravity.CENTER);
             box.addView(ar, new FrameLayout.LayoutParams(-1, -1));
             dur.setVisibility(View.GONE);
         }
         if (group) {
-            TextView badge = text("▤  " + u.eps.size(), 11, Color.WHITE, true);
-            badge.setPadding(dp(6), dp(2), dp(6), dp(2));
-            badge.setBackground(shape(0xCC000000, 4, 0));
-            FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
-            bl.setMargins(0, 0, dp(6), dp(6));
-            box.addView(badge, bl);
-        } else if (doneAll) {
-            TextView ck = text("✓", 12, RED, true);
-            ck.setGravity(Gravity.CENTER);
-            ck.setBackground(shape(Color.WHITE, 11, 0));
-            FrameLayout.LayoutParams kl = new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.BOTTOM | Gravity.START);
-            kl.setMargins(dp(6), 0, 0, dp(6));
-            box.addView(ck, kl);
+            TextView badge = text("≡  " + u.eps.size() + (u.eps.size() == 1 ? " video" : " videos"), 12, WHITE, true);
+            badge.setPadding(dp(8), dp(3), dp(8), dp(3));
+            GradientDrawable bb = new GradientDrawable();
+            bb.setColor(0xB3000000);
+            bb.setCornerRadii(new float[]{0, 0, 0, 0, dp(10), dp(10), dp(10), dp(10)});
+            badge.setBackground(bb);
+            box.addView(badge, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        }
+        if (selecting) {
+            FrameLayout ring = new FrameLayout(this);
+            GradientDrawable rg = new GradientDrawable();
+            rg.setShape(GradientDrawable.OVAL);
+            rg.setColor(picked ? BLUE : 0x66000000);
+            rg.setStroke(dp(2), picked ? BLUE : WHITE);
+            ring.setBackground(rg);
+            if (picked) ring.addView(new Icon(this, Icon.CHECK, 0xFF0F0F0F), new FrameLayout.LayoutParams(dp(16), dp(16), Gravity.CENTER));
+            FrameLayout.LayoutParams rl = new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.TOP | Gravity.START);
+            rl.setMargins(dp(6), dp(6), 0, 0);
+            box.addView(ring, rl);
         }
         if (grid) {
-            int w = (getResources().getDisplayMetrics().widthPixels - dp(42)) / 2;
+            int w = (getResources().getDisplayMetrics().widthPixels - dp(44)) / 2;
             cell.addView(box, new LinearLayout.LayoutParams(-1, w * 9 / 16));
         } else {
-            cell.addView(box, new LinearLayout.LayoutParams(dp(150), dp(84)));
+            cell.addView(box, new LinearLayout.LayoutParams(dp(168), dp(94)));
         }
 
         LinearLayout info = new LinearLayout(this);
         info.setOrientation(LinearLayout.VERTICAL);
-        info.setPadding(grid ? dp(2) : dp(12), grid ? dp(6) : 0, dp(2), 0);
-        TextView title = text(group ? u.list : title(it), 14, INK, true);
+        info.setPadding(grid ? dp(2) : dp(12), grid ? dp(8) : 0, dp(2), 0);
+        TextView title = text(group ? u.list : title(it), 14, WHITE, true);
         title.setMaxLines(2);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         info.addView(title);
 
         if (doneAll) {
-            String sub = MainActivity.sizeText(u.size());
-            if (group) sub = u.eps.size() + " episodes  •  " + sub;
-            TextView st = text(sub, 12, GREY, false);
-            st.setPadding(0, dp(3), 0, 0);
+            TextView st = text("", 12, GREYT, false);
+            st.setText(subLine(u, true));
+            st.setPadding(0, dp(4), 0, 0);
             info.addView(st);
-            LinearLayout line = new LinearLayout(this);
-            line.setGravity(Gravity.CENTER_VERTICAL);
-            line.setPadding(0, dp(6), 0, 0);
-            long when = u.newest();
-            TextView dn = text("✓ Downloaded" + (when > 0 ? "  •  " + new SimpleDateFormat("MMM d", Locale.getDefault()).format(new Date(when)) : ""), 12, 0xFF2E7D32, false);
-            line.addView(dn, new LinearLayout.LayoutParams(0, -2, 1));
-            if (!grid) {
-                TextView watch = text(group ? "▶ Open" : "▷ Watch", 13, RED, true);
-                watch.setPadding(dp(14), dp(6), dp(14), dp(6));
-                watch.setBackground(shape(Color.WHITE, 16, RED));
-                watch.setOnClickListener(v -> open(u));
-                line.addView(watch);
-            }
-            info.addView(line);
         } else {
             long done = 0, total = 0;
             int finished = 0;
@@ -663,13 +1154,11 @@ public class YtDownloadsActivity extends Activity {
             if (group) { for (Item e : u.eps) if (e.state == Item.DONE) done = done - e.done() + Math.max(0, e.total); }
             ProgressBar pb = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
             pb.setMax(1000);
-            int pr;
-            if (group) pr = (int) (finished * 1000L / Math.max(1, u.eps.size()));
-            else pr = total > 0 ? (int) (done * 1000 / total) : 0;
+            int pr = group ? (int) (finished * 1000L / Math.max(1, u.eps.size())) : total > 0 ? (int) (done * 1000 / total) : 0;
             pb.setProgress(pr);
             pb.setIndeterminate(!group && it.state == Item.DOWNLOADING && it.total <= 0);
-            pb.setProgressTintList(android.content.res.ColorStateList.valueOf(it.state == Item.ERROR && !group ? 0xFFB91C1C : RED));
-            pb.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFFE0E0E0));
+            pb.setProgressTintList(android.content.res.ColorStateList.valueOf(it.state == Item.ERROR && !group ? BAD : RED));
+            pb.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF3F3F3F));
             LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(-1, dp(4));
             pp.topMargin = dp(8);
             info.addView(pb, pp);
@@ -677,36 +1166,101 @@ public class YtDownloadsActivity extends Activity {
             if (group) {
                 Item cur = null;
                 for (Item e : u.eps) if (e.state == Item.DOWNLOADING) { cur = e; break; }
-                s = finished + " of " + u.eps.size() + " episodes" + (cur != null ? "  •  " + statusLine(cur) : "  •  " + (u.anyState(Item.ERROR) ? "some failed" : "paused"));
+                s = finished + " of " + u.eps.size() + " videos" + (cur != null ? "  •  " + statusLine(cur) : "  •  " + (anyFailed(u) ? "some failed" : "paused"));
             } else s = statusLine(it);
-            TextView st = text(s, 12, !group && it.state == Item.ERROR ? 0xFFB91C1C : RED, false);
+            TextView st = text(s, 12, !group && it.state == Item.ERROR ? BAD : GREYT, false);
             st.setPadding(0, dp(5), 0, 0);
             st.setMaxLines(2);
             info.addView(st);
         }
-        cell.addView(info, grid ? new LinearLayout.LayoutParams(-1, -2) : new LinearLayout.LayoutParams(0, -2, 1));
 
-        if (!grid) {
-            TextView act;
-            if (!doneAll && !group) {
-                act = text(it.active() ? "❚❚" : "▶", 13, INK, true);
-                act.setGravity(Gravity.CENTER);
-                act.setBackground(shape(0xFFEDEDED, 18, 0));
-                act.setOnClickListener(v -> pauseOrResume(it));
-                LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(dp(36), dp(36));
-                al.leftMargin = dp(6);
-                cell.addView(act, al);
-            } else {
-                act = text("⋮", 20, INK, true);
-                act.setGravity(Gravity.CENTER);
-                act.setOnClickListener(v -> menu(u));
-                cell.addView(act, new LinearLayout.LayoutParams(dp(30), dp(36)));
+        if (grid) {
+            LinearLayout line = new LinearLayout(this);
+            line.addView(info, new LinearLayout.LayoutParams(0, -2, 1));
+            if (!selecting) {
+                FrameLayout mb = new FrameLayout(this);
+                mb.addView(new Icon(this, Icon.MORE, WHITE), new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
+                mb.setOnClickListener(v -> menu(u));
+                line.addView(mb, new LinearLayout.LayoutParams(dp(32), dp(40)));
+            }
+            cell.addView(line, new LinearLayout.LayoutParams(-1, -2));
+        } else {
+            cell.addView(info, new LinearLayout.LayoutParams(0, -2, 1));
+            if (!selecting) {
+                FrameLayout mb = new FrameLayout(this);
+                boolean pausable = !doneAll && !group;
+                if (pausable) {
+                    TextView act = text(it.active() ? "❚❚" : "▶", 12, WHITE, true);
+                    act.setGravity(Gravity.CENTER);
+                    act.setBackground(shape(CARD, 18));
+                    act.setOnClickListener(v -> pauseOrResume(it));
+                    LinearLayout two = new LinearLayout(this);
+                    two.setGravity(Gravity.CENTER_VERTICAL);
+                    two.addView(act, new LinearLayout.LayoutParams(dp(34), dp(34)));
+                    FrameLayout mm = new FrameLayout(this);
+                    mm.addView(new Icon(this, Icon.MORE, WHITE), new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
+                    mm.setOnClickListener(v -> menu(u));
+                    two.addView(mm, new LinearLayout.LayoutParams(dp(32), dp(40)));
+                    cell.addView(two, new LinearLayout.LayoutParams(-2, -2));
+                } else {
+                    mb.addView(new Icon(this, Icon.MORE, WHITE), new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
+                    mb.setOnClickListener(v -> menu(u));
+                    cell.addView(mb, new LinearLayout.LayoutParams(dp(36), dp(40)));
+                }
             }
             cell.setGravity(Gravity.CENTER_VERTICAL);
         }
-        cell.setOnClickListener(v -> open(u));
-        cell.setOnLongClickListener(v -> { menu(u); return true; });
+        cell.setOnClickListener(v -> { if (selecting) toggle(u); else open(u); });
+        cell.setOnLongClickListener(v -> { if (selecting) toggle(u); else startSelect(u); return true; });
         return cell;
+    }
+
+    private static boolean anyFailed(Unit u) { for (Item e : u.eps) if (e.state == Item.ERROR) return true; return false; }
+
+    private View headRow(int count) {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setPadding(dp(16), dp(16), dp(16), dp(8));
+        TextView h = text("", 16, WHITE, true);
+        SpannableStringBuilder sb = new SpannableStringBuilder(HEADS[filter]);
+        String noun = filter == 3 ? (count == 1 ? " playlist" : " playlists") : filter == 4 ? " audio" : count == 1 ? " video" : " videos";
+        int at = sb.length();
+        sb.append("  •  ").append(String.valueOf(count)).append(noun);
+        sb.setSpan(new ForegroundColorSpan(GREYT), at, sb.length(), 0);
+        h.setText(sb);
+        l.addView(h);
+        LinearLayout tools = new LinearLayout(this);
+        tools.setGravity(Gravity.CENTER_VERTICAL);
+        if (count > 0) {
+            tools.addView(pill(Icon.PLAY, "Play all", v -> playUnits(doneNow, false)));
+            LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-2, -2);
+            sl.leftMargin = dp(8);
+            tools.addView(pill(Icon.SHUFFLE, "Shuffle", v -> playUnits(doneNow, true)), sl);
+        }
+        tools.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        final View sortB = iconBtn(Icon.SORT, null);
+        sortB.setOnClickListener(v -> sortMenu(sortB));
+        tools.addView(sortB);
+        tools.addView(iconBtn(gridMode ? Icon.LIST : Icon.GRID, v -> flipView()));
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-1, -2);
+        tl.topMargin = dp(8);
+        l.addView(tools, tl);
+        TextView cur = text(SORTS[sort], 12, GREYT, false);
+        l.addView(cur);
+        return l;
+    }
+
+    private View pill(int icon, String label, View.OnClickListener click) {
+        LinearLayout p = new LinearLayout(this);
+        p.setGravity(Gravity.CENTER_VERTICAL);
+        p.setPadding(dp(14), dp(8), dp(16), dp(8));
+        p.setBackground(shape(CARD, 18));
+        p.addView(new Icon(this, icon, WHITE), new LinearLayout.LayoutParams(dp(18), dp(18)));
+        TextView t = text(label, 14, WHITE, true);
+        t.setPadding(dp(8), 0, 0, 0);
+        p.addView(t);
+        p.setOnClickListener(click);
+        return p;
     }
 
     private final class Adapter extends BaseAdapter {
@@ -722,20 +1276,14 @@ public class YtDownloadsActivity extends Activity {
                 LinearLayout l = new LinearLayout(YtDownloadsActivity.this);
                 l.setGravity(Gravity.CENTER_VERTICAL);
                 l.setPadding(dp(16), dp(18), dp(16), dp(6));
-                if ((Boolean) r[2]) {
-                    View dot = new View(YtDownloadsActivity.this);
-                    dot.setBackground(shape(RED, 4, 0));
-                    LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(dp(8), dp(8));
-                    dl.rightMargin = dp(8);
-                    l.addView(dot, dl);
-                }
-                l.addView(text((String) r[1], 12, GREY, false));
+                l.addView(text((String) r[1], 16, WHITE, true));
                 return l;
             }
+            if (type == R_HEAD) return headRow((Integer) r[1]);
             if (type == R_EMPTY) {
-                TextView t = text(filter == 0 ? "No downloads yet.\nOpen a video in YouTube and tap the download button." : "Nothing here.", 14, GREY, false);
+                TextView t = text(query.isEmpty() ? "No downloads yet.\nOpen a video in YouTube and tap the download button." : "Nothing matches your search.", 14, GREYT, false);
                 t.setGravity(Gravity.CENTER);
-                t.setPadding(dp(30), dp(60), dp(30), dp(60));
+                t.setPadding(dp(30), dp(50), dp(30), dp(50));
                 return t;
             }
             if (type == R_PAIR) {
@@ -743,7 +1291,7 @@ public class YtDownloadsActivity extends Activity {
                 l.setPadding(dp(16), dp(8), dp(16), dp(8));
                 l.addView(unitView((Unit) r[1], true), new LinearLayout.LayoutParams(0, -2, 1));
                 LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(0, -2, 1);
-                rl.leftMargin = dp(10);
+                rl.leftMargin = dp(12);
                 if (r[2] != null) l.addView(unitView((Unit) r[2], true), rl); else l.addView(new View(YtDownloadsActivity.this), rl);
                 return l;
             }

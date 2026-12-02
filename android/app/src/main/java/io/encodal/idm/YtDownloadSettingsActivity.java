@@ -1,0 +1,140 @@
+package io.encodal.idm;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.os.Bundle;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Switch;
+import android.widget.TextView;
+
+import java.util.ArrayList;
+
+/** Downloads settings of the YouTube shortcut: quality, Wi-Fi only, storage and deleting everything. */
+public class YtDownloadSettingsActivity extends Activity {
+    private static final String[] QN = {"Ask each time", "Full HD (1080p)", "HD (720p)", "SD (480p)", "Low (360p)"};
+    private static final String[] QV = {"0", "1080", "720", "480", "360"};
+    private LinearLayout page;
+    private TextView qualitySub;
+
+    private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+
+    private TextView text(String s, int sp, int color, boolean bold) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        t.setTextColor(color);
+        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+        return t;
+    }
+
+    private String qualityName() {
+        String v = Prefs.getStr(this, "yt_quality", "0");
+        for (int i = 0; i < QV.length; i++) if (QV[i].equals(v)) return i == 0 ? "Ask each time (720p preselected)" : "Preselect " + QN[i];
+        return QN[0];
+    }
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        getWindow().setStatusBarColor(YtDownloadsActivity.BG);
+        getWindow().setNavigationBarColor(YtDownloadsActivity.BG);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(YtDownloadsActivity.BG);
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        FrameLayout back = new FrameLayout(this);
+        back.addView(new YtDownloadsActivity.Icon(this, YtDownloadsActivity.Icon.BACK, Color.WHITE), new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
+        back.setOnClickListener(v -> finish());
+        bar.addView(back, new LinearLayout.LayoutParams(dp(52), dp(56)));
+        bar.addView(text("Downloads settings", 22, Color.WHITE, false));
+        root.addView(bar);
+        ScrollView sv = new ScrollView(this);
+        page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        sv.addView(page);
+        root.addView(sv, new LinearLayout.LayoutParams(-1, -1));
+        setContentView(root);
+        build();
+    }
+
+    @Override protected void onResume() { super.onResume(); build(); }
+
+    private void section(String s) {
+        TextView t = text(s, 13, YtDownloadsActivity.GREYT, true);
+        t.setPadding(dp(16), dp(20), dp(16), dp(6));
+        page.addView(t);
+    }
+
+    private LinearLayout row(String title, String sub, int titleColor) {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.VERTICAL);
+        r.setPadding(dp(16), dp(12), dp(16), dp(12));
+        r.addView(text(title, 17, titleColor, false));
+        if (sub != null) {
+            TextView s = text(sub, 13, YtDownloadsActivity.GREYT, false);
+            s.setPadding(0, dp(2), 0, 0);
+            r.addView(s);
+        }
+        page.addView(r);
+        return r;
+    }
+
+    private void build() {
+        page.removeAllViews();
+        section("Download preferences");
+        LinearLayout q = row("Download quality", qualityName(), Color.WHITE);
+        q.setOnClickListener(v -> {
+            String cur = Prefs.getStr(this, "yt_quality", "0");
+            int at = 0;
+            for (int i = 0; i < QV.length; i++) if (QV[i].equals(cur)) at = i;
+            new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Download quality")
+                    .setSingleChoiceItems(QN, at, (d, w) -> { Prefs.putStr(this, "yt_quality", QV[w]); d.dismiss(); build(); })
+                    .setNegativeButton("Cancel", null).show();
+        });
+
+        LinearLayout wifi = new LinearLayout(this);
+        wifi.setGravity(Gravity.CENTER_VERTICAL);
+        wifi.setPadding(dp(16), dp(12), dp(16), dp(12));
+        LinearLayout tx = new LinearLayout(this);
+        tx.setOrientation(LinearLayout.VERTICAL);
+        tx.addView(text("Download over Wi-Fi only", 17, Color.WHITE, false));
+        TextView ws = text("Only download when connected to Wi-Fi", 13, YtDownloadsActivity.GREYT, false);
+        ws.setPadding(0, dp(2), 0, 0);
+        tx.addView(ws);
+        wifi.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
+        final Switch sw = new Switch(this);
+        sw.setChecked(Prefs.getBool(this, "wifi", false));
+        sw.setOnCheckedChangeListener((v, on) -> Prefs.putBool(this, "wifi", on));
+        wifi.addView(sw);
+        wifi.setOnClickListener(v -> sw.toggle());
+        page.addView(wifi);
+
+        section("Storage & deletion");
+        long ours = 0;
+        for (Item it : Store.all(this)) if (it.priv && it.state == Item.DONE) ours += Math.max(0, it.total);
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-1, -2);
+        cl.setMargins(dp(16), dp(4), dp(16), dp(8));
+        page.addView(YtDownloadsActivity.storageCard(this, true, ours, null), cl);
+        LinearLayout del = row("Delete all downloads", "Remove all downloaded videos and playlists from this app", 0xFFFF6B6B);
+        del.setOnClickListener(v -> new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Delete all downloads?")
+                .setMessage("Every video and playlist saved by the YouTube shortcut is removed from this app.")
+                .setPositiveButton("Delete", (d, w) -> {
+                    for (Item it : new ArrayList<>(Store.all(this))) if (it.priv) YtDownloadsActivity.remove(this, it);
+                    build();
+                }).setNegativeButton("Cancel", null).show());
+
+        section("About downloads");
+        LinearLayout help = row("Download help", "Answers to downloading questions", Color.WHITE);
+        help.setOnClickListener(v -> new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Download help")
+                .setMessage("• Open a video in YouTube and tap the download button.\n• On a playlist, pick one quality and every video is queued.\n• Tap a video to play it, hold to select several.\n• These downloads stay inside this app and do not appear in your gallery.\n• Wi-Fi only pauses new downloads on mobile data.")
+                .setPositiveButton("Close", null).show());
+    }
+}
