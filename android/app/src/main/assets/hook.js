@@ -3,7 +3,7 @@
   window.__idmHook = 1;
   function send(u, t, h) {
     try {
-      if (t && t.length < 3000000 && t.indexOf('http') >= 0) IDMBridge.onJson(String(u), t, h || '');
+      if (t && t.length < 3000000 && (t.indexOf('http') >= 0 || t.indexOf('#EXTM3U') === 0 || /\.m3u8/i.test(String(u)))) IDMBridge.onJson(String(u), t, h || '');
     } catch (e) {}
   }
   function hdrs(h) {
@@ -28,7 +28,7 @@
       return of.apply(this, arguments).then(function (r) {
         try {
           var c = (r.headers && r.headers.get('content-type')) || '';
-          if (/json|text|mpegurl/i.test(c)) r.clone().text().then(function (t) { send(u, t, h); });
+          if (/json|text|mpegurl/i.test(c) || /\.m3u8/i.test(String(u))) r.clone().text().then(function (t) { send(u, t, h); });
         } catch (e) {}
         return r;
       });
@@ -42,7 +42,7 @@
     x.addEventListener('load', function () {
       try {
         var c = x.getResponseHeader('content-type') || '';
-        if (/json|text|mpegurl/i.test(c) && (x.responseType === '' || x.responseType === 'text')) send(x.__u, x.responseText, x.__h);
+        if ((/json|text|mpegurl/i.test(c) || /\.m3u8/i.test(String(x.__u))) && (x.responseType === '' || x.responseType === 'text')) send(x.__u, x.responseText, x.__h);
       } catch (e) {}
     });
     return xs.apply(this, arguments);

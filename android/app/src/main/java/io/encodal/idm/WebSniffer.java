@@ -75,6 +75,7 @@ final class WebSniffer {
 
         final Set<String> net = Collections.synchronizedSet(new LinkedHashSet<String>());
         final List<String[]> api = Collections.synchronizedList(new java.util.ArrayList<String[]>()); // JSON the page loaded from its own API: {url, text, headers}
+        final Set<String> hlsNet = Collections.synchronizedSet(new LinkedHashSet<String>());
         final Set<String> imgs = Collections.synchronizedSet(new LinkedHashSet<String>());
         final String[] cookieUrl = {url};
         final String[] result = new String[1];
@@ -136,6 +137,7 @@ final class WebSniffer {
                     public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                         String u = r.getUrl().toString();
                         if (media(u)) net.add(whole(u));
+                        else if (u.toLowerCase(Locale.US).split("[?#]")[0].endsWith(".m3u8")) hlsNet.add(u);
                         return null;
                     }
 
@@ -155,9 +157,10 @@ final class WebSniffer {
                 final long t0 = SystemClock.elapsedRealtime();
                 final boolean mb = url.contains("moviebox") || url.contains("aoneroom");
                 final boolean ttk = url.contains("tiktok.com");
+                final boolean ary = url.contains("aryplus");
                 final Runnable[] tick = new Runnable[1];
                 tick[0] = () -> {
-                    if (mb) wv.evaluateJavascript(PLAY_JS, null); // these pages only load the real file after "play" is pressed
+                    if (mb || ary) wv.evaluateJavascript(PLAY_JS, null); // these pages only load the real file after "play" is pressed
                     if (ttk && SystemClock.elapsedRealtime() - t0 > 3000) wv.evaluateJavascript(IMG_JS, iv -> {
                         try {
                             JSONArray a = new JSONArray(String.valueOf(new JSONTokener(iv).nextValue()));
@@ -167,7 +170,7 @@ final class WebSniffer {
                     wv.evaluateJavascript(script, value -> {
                     long el = SystemClock.elapsedRealtime() - t0;
                     boolean hasTT = value != null && value.contains("\\\"tt\\\":\\\"{");
-                    boolean found = !net.isEmpty() || !api.isEmpty() || (value != null && value.contains("\\\"u\\\":[\\\"http"));
+                    boolean found = !net.isEmpty() || !hlsNet.isEmpty() || !api.isEmpty() || (value != null && value.contains("\\\"u\\\":[\\\"http"));
                     boolean enough = mb ? (el > 9000 && (!api.isEmpty() || !net.isEmpty()) && el > 14000) : ttk ? (hasTT || (el > 8000 && imgs.size() >= 2)) : found;
                     if (enough || el > (mb ? 24000 : 12000)) {
                         result[0] = value;
@@ -227,7 +230,7 @@ final class WebSniffer {
         in.fmts.clear();
         Set<String> have = new LinkedHashSet<>();
         // files the page's own API handed out (MovieBox & co.: a list of qualities with sizes)
-        int hlsLeft = 3;
+        int hlsLeft = url.contains("/shorts/") ? 1 : 3;
         for (String[] e : new java.util.ArrayList<>(api)) {
             try {
                 String abs = e[0].startsWith("http") ? e[0] : java.net.URI.create(page[0]).resolve(e[0]).toString();
@@ -250,6 +253,13 @@ final class WebSniffer {
                     in.fmts.add(f);
                 }
             } catch (Exception ignored) { }
+        }
+        // streams the page loaded itself (.m3u8): a shorts page keeps loading the next clips, so only the first one is the video asked for
+        int netHls = url.contains("/shorts/") ? 1 : 3;
+        for (String hu : new java.util.ArrayList<>(hlsNet)) {
+            if (netHls <= 0) break;
+            if (!have.add(hu)) continue;
+            try { in.fmts.addAll(Hls.expand(hu, hdr)); netHls--; } catch (Exception ignored) { }
         }
         for (String u : urls) {
             if (!have.add(u)) continue;

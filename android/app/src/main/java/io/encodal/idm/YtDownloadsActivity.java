@@ -88,7 +88,7 @@ public class YtDownloadsActivity extends Activity {
     private TextView selTitle;
     private EditText searchBox;
     private final TextView[] chips = new TextView[6];
-    private boolean gridMode, selecting, searching;
+    private boolean gridMode, selecting, searching, everything;
     private int filter, sort;
     private String query = "", lastSig = "";
     private static final String[] SORTS = {"Newest first", "Oldest first", "Name (A to Z)", "Name (Z to A)", "Largest first", "Smallest first", "Longest first"};
@@ -283,6 +283,7 @@ public class YtDownloadsActivity extends Activity {
         try { sort = Math.max(0, Math.min(SORTS.length - 1, Integer.parseInt(Prefs.getStr(this, "yt_dl_sort", "0")))); } catch (Exception e) { sort = 0; }
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
+        everything = getIntent().getBooleanExtra("all", false);
         Store.load(this, DownloadService.ITEMS);
 
         LinearLayout root = new LinearLayout(this);
@@ -502,7 +503,7 @@ public class YtDownloadsActivity extends Activity {
         List<Item> fresh = new ArrayList<>();
         StringBuilder sig = new StringBuilder();
         for (Item it : m.values()) {
-            if (!it.priv) continue;
+            if (!it.priv && !everything) continue;
             if (it.state == Item.DONE && (it.uri == null || it.uri.isEmpty())) continue;
             fresh.add(it);
             sig.append(it.id).append(':').append(it.state).append(':').append(it.name).append(':').append(it.total).append(';');
@@ -574,6 +575,7 @@ public class YtDownloadsActivity extends Activity {
         if (u.group()) return 3;
         Item it = u.first();
         if (it.mime != null && it.mime.startsWith("audio")) return 4;
+        if (it.mime != null && !it.mime.startsWith("video")) return 5;
         Long d = DURS.get(it.uri);
         if (d != null && d > 0 && d <= 61000) return 2;
         return 1;
@@ -786,11 +788,18 @@ public class YtDownloadsActivity extends Activity {
         final boolean done = u.allDone();
         final String[] opts;
         if (u.group()) opts = done ? new String[]{"Open", "Play all episodes", "Details", "Select", "Delete playlist"} : new String[]{"Open", "Details", "Select", "Delete playlist"};
+        else if (done && !u.first().priv) opts = new String[]{"Open", "Share", "Details", "Rename", "Select", "Delete from downloads"};
         else if (done) opts = new String[]{"Play", "Details", "Rename", "Select", "Delete from downloads"};
         else opts = new String[]{u.first().active() ? "Pause" : "Resume", "Details", "Select", "Cancel download"};
         sheet(u.name(), opts, w -> {
             String o = opts[w];
             if (o.equals("Open") || o.equals("Play")) open(u);
+            else if (o.equals("Share")) {
+                try {
+                    Item s = u.first();
+                    startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType(s.mime).putExtra(Intent.EXTRA_STREAM, Uri.parse(s.uri)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share"));
+                } catch (Exception ignored) { }
+            }
             else if (o.equals("Play all episodes")) playUnits(Collections.singletonList(u), false);
             else if (o.equals("Pause") || o.equals("Resume")) pauseOrResume(u.first());
             else if (o.equals("Details")) details(u);
@@ -883,7 +892,7 @@ public class YtDownloadsActivity extends Activity {
         }
         long when = u.newest();
         if (when > 0) kv(box, u.allDone() ? "Saved on" : "Started on", df.format(new Date(when)));
-        kv(box, "Location", "Private to this app. It is not in your gallery or Downloads.");
+        kv(box, "Location", !u.group() && !u.first().priv ? "Downloads/" + Prefs.folder(this) : "Private to this app. It is not in your gallery or Downloads.");
         ScrollView sv = new ScrollView(this);
         sv.addView(box);
         new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Details").setView(sv).setPositiveButton("Close", null).show();
@@ -904,6 +913,12 @@ public class YtDownloadsActivity extends Activity {
 
 
     private void play(Item it) {
+        if (it.mime != null && !it.mime.startsWith("video") && !it.mime.startsWith("audio")) {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(it.uri), it.mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK));
+            } catch (Exception e) { android.widget.Toast.makeText(this, "No app can open this file", android.widget.Toast.LENGTH_SHORT).show(); }
+            return;
+        }
         startActivity(new Intent(this, PreviewActivity.class).putExtra("uri", it.uri).putExtra("title", it.name).putExtra("mime", it.mime));
     }
 
@@ -1275,7 +1290,7 @@ public class YtDownloadsActivity extends Activity {
             }
             if (type == R_HEAD) return headRow((Integer) r[1]);
             if (type == R_EMPTY) {
-                TextView t = text(query.isEmpty() ? "No downloads yet.\nOpen a video in YouTube and tap the download button." : "Nothing matches your search.", 14, GREYT, false);
+                TextView t = text( query.isEmpty() ? (everything ? "No downloads yet." : "No downloads yet.\nOpen a video in YouTube and tap the download button.") : "Nothing matches your search.", 14, GREYT, false);
                 t.setGravity(Gravity.CENTER);
                 t.setPadding(dp(30), dp(50), dp(30), dp(50));
                 return t;

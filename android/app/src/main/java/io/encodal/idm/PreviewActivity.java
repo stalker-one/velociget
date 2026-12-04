@@ -208,7 +208,8 @@ public class PreviewActivity extends Activity {
         Ico info = new Ico(this, Ico.INFO);
         info.setOnClickListener(v -> new android.app.AlertDialog.Builder(this).setTitle(title == null ? "Details" : title)
                 .setMessage("Source: " + uri + (video != null && video.getVideoW() > 0 ? "\nPicture: " + video.getVideoW() + " x " + video.getVideoH() : "")
-                        + (video != null && video.getDuration() > 0 ? "\nLength: " + clock(video.getDuration()) : ""))
+                        + (video != null && video.getDuration() > 0 ? "\nLength: " + clock(video.getDuration()) : "")
+                        + (video != null && !video.mediaInfo().isEmpty() ? "\n\n" + video.mediaInfo() : ""))
                 .setPositiveButton("OK", null).show());
         hwBtn = info;
         pipTop = info;

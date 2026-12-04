@@ -34,6 +34,20 @@ final class Remux {
                 }
             }
             if (added == 0) return false;
+            // the stream's clock rarely starts at 0 (TS streams start at 1.4 s or more): start the file at 0 so every player begins at once
+            long base = 0;
+            MediaExtractor pre = new MediaExtractor();
+            try {
+                pre.setDataSource(in.getAbsolutePath());
+                for (int i = 0; i < pre.getTrackCount(); i++) if (map[i] >= 0) pre.selectTrack(i);
+                base = Long.MAX_VALUE;
+                for (int k = 0; k < 120 && pre.getSampleTime() >= 0; k++) { base = Math.min(base, pre.getSampleTime()); if (!pre.advance()) break; }
+                if (base == Long.MAX_VALUE) base = 0;
+            } catch (Throwable e) {
+                base = 0;
+            } finally {
+                pre.release();
+            }
             mx.start();
             ByteBuffer buf = ByteBuffer.allocate(8 * 1024 * 1024);
             MediaCodec.BufferInfo bi = new MediaCodec.BufferInfo();
@@ -45,7 +59,7 @@ final class Remux {
                 if (ti >= 0 && ti < tc && map[ti] >= 0) {
                     bi.offset = 0;
                     bi.size = n;
-                    bi.presentationTimeUs = ex.getSampleTime();
+                    bi.presentationTimeUs = Math.max(0, ex.getSampleTime() - base);
                     bi.flags = (ex.getSampleFlags() & MediaExtractor.SAMPLE_FLAG_SYNC) != 0 ? MediaCodec.BUFFER_FLAG_KEY_FRAME : 0;
                     mx.writeSampleData(map[ti], buf, bi);
                 }

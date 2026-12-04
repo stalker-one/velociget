@@ -244,7 +244,17 @@ final class Extractor {
         return in;
     }
 
+    /** Share links that only redirect (ARY Plus) are turned into the real page address. */
+    static String normalize(String url) {
+        try {
+            java.util.regex.Matcher m = Pattern.compile("^https?://social\\.aryplus\\.tv/sharer/([a-z]+)/([A-Za-z0-9]+)").matcher(url);
+            if (m.find()) return "https://aryplus.tv/" + m.group(1) + "/" + m.group(2);
+        } catch (Exception ignored) { }
+        return url;
+    }
+
     static Info resolve(String url) throws Exception {
+        url = normalize(url);
         Info in = new Info();
         in.url = url;
         String host = new URL(url).getHost().toLowerCase(Locale.US);

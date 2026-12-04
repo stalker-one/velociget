@@ -43,6 +43,42 @@ public class PlayerView extends SurfaceView {
     private boolean readyFired;
     private Uri subtitleUri;
 
+    // freeze watchdog: playing but the clock does not move (seen on 4K / long-GOP files) -> nudge, then restart the engine once
+    private final android.os.Handler wd = new android.os.Handler(android.os.Looper.getMainLooper());
+    private Uri lastUri;
+    private Map<String, String> lastH;
+    private int lastPos = -1, stuckMs, nudges, restartsLeft = 1;
+    private boolean internalRestart;
+    private String vDec = "", aDec = "";
+    private final Runnable watch = new Runnable() {
+        @Override public void run() {
+            try {
+                if (ex != null) {
+                    int st = ex.getPlaybackState();
+                    int pos = (int) ex.getCurrentPosition();
+                    boolean local = lastUri != null && !"http".equals(lastUri.getScheme()) && !"https".equals(lastUri.getScheme());
+                    boolean want = ex.getPlayWhenReady() && (st == Player.STATE_READY || (local && st == Player.STATE_BUFFERING));
+                    if (want && pos == lastPos) stuckMs += 600; else stuckMs = 0;
+                    lastPos = pos;
+                    if (stuckMs >= (st == Player.STATE_READY ? 1800 : 4000)) {
+                        stuckMs = 0;
+                        nudges++;
+                        if (nudges <= 2) {
+                            ex.seekTo(pos);
+                        } else if (restartsLeft > 0 && lastUri != null) {
+                            restartsLeft--;
+                            nudges = 0;
+                            internalRestart = true;
+                            try { playMedia(lastUri, lastH, pos, readyCb, errorCb); } finally { internalRestart = false; }
+                            return;
+                        }
+                    }
+                }
+            } catch (Throwable ignored) { }
+            wd.postDelayed(this, 600);
+        }
+    };
+
     /** 0 fit, 1 fill (crop), 2 stretch, 3 16:9, 4 4:3 */
     public void setMode(int m) { mode = m; requestLayout(); }
     public int getMode() { return mode; }
@@ -62,6 +98,8 @@ public class PlayerView extends SurfaceView {
     public boolean playMedia(Uri u, Map<String, String> h, int startMs, Runnable ready, Runnable error) {
         try {
             release();
+            lastUri = u; lastH = h; lastPos = -1; stuckMs = 0; nudges = 0;
+            if (!internalRestart) restartsLeft = 1;
             readyCb = ready; errorCb = error; readyFired = false; subtitleUri = null;
             Context c = getContext().getApplicationContext();
 
@@ -80,13 +118,19 @@ public class PlayerView extends SurfaceView {
             // software decoders (FFmpeg) are used whenever the phone has no hardware decoder for a track
             DefaultRenderersFactory rf = new io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory(c)
                     .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
-                    .setEnableDecoderFallback(true);
+                    .setEnableDecoderFallback(true)
+                    .forceEnableMediaCodecAsynchronousQueueing();
 
             DefaultLoadControl lc = new DefaultLoadControl.Builder()
                     .setBufferDurationsMs(20000, 90000, 800, 2000).setBackBuffer(30000, true).setPrioritizeTimeOverSizeThresholds(true).build();
 
             ex = new ExoPlayer.Builder(c).setRenderersFactory(rf).setMediaSourceFactory(msf).setLoadControl(lc)
                     .setHandleAudioBecomingNoisy(true).build();
+            vDec = ""; aDec = "";
+            ex.addAnalyticsListener(new androidx.media3.exoplayer.analytics.AnalyticsListener() {
+                @Override public void onVideoDecoderInitialized(androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime t, String name, long initAt, long initDur) { vDec = name; }
+                @Override public void onAudioDecoderInitialized(androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime t, String name, long initAt, long initDur) { aDec = name; }
+            });
             ex.setVideoSurfaceView(this);
             ex.setSeekParameters(androidx.media3.exoplayer.SeekParameters.CLOSEST_SYNC);
             ex.setVideoScalingMode(androidx.media3.common.C.VIDEO_SCALING_MODE_SCALE_TO_FIT);
@@ -120,6 +164,8 @@ public class PlayerView extends SurfaceView {
             if (startMs > 0) ex.seekTo(startMs);
             ex.prepare();
             ex.setPlayWhenReady(true);
+            wd.removeCallbacks(watch);
+            wd.postDelayed(watch, 1500);
             return true;
         } catch (Throwable e) {
             return false;
@@ -217,6 +263,33 @@ public class PlayerView extends SurfaceView {
     /** Subtitles drawn by the player itself (kept simple: the engine renders them on the surface overlay). */
     public ExoPlayer engine() { return ex; }
 
+    /** Codec, size, decoder and dropped frames of what is playing, like the details panel of a desktop player. */
+    public String mediaInfo() {
+        StringBuilder s = new StringBuilder();
+        try {
+            if (ex == null) return "";
+            Format v = ex.getVideoFormat(), a = ex.getAudioFormat();
+            if (v != null) {
+                s.append("VIDEO\n");
+                s.append("Codec: ").append(v.sampleMimeType == null ? "?" : v.sampleMimeType.replace("video/", "")).append(v.codecs != null ? " (" + v.codecs + ")" : "").append('\n');
+                s.append("Resolution: ").append(v.width).append(" x ").append(v.height).append('\n');
+                if (v.frameRate > 0) s.append("Frame rate: ").append(String.format(java.util.Locale.US, "%.2f", v.frameRate)).append('\n');
+                if (v.bitrate > 0) s.append("Bitrate: ").append(v.bitrate / 1000).append(" kb/s\n");
+                if (!vDec.isEmpty()) s.append("Decoder: ").append(vDec).append(vDec.startsWith("c2.android") || vDec.startsWith("OMX.google") || vDec.toLowerCase(java.util.Locale.US).contains("ffmpeg") ? " (software)" : " (hardware)").append('\n');
+                androidx.media3.exoplayer.DecoderCounters dc = ex.getVideoDecoderCounters();
+                if (dc != null) { dc.ensureUpdated(); s.append("Dropped frames: ").append(dc.droppedBufferCount).append('\n'); }
+            }
+            if (a != null) {
+                s.append("\nAUDIO\n");
+                s.append("Codec: ").append(a.sampleMimeType == null ? "?" : a.sampleMimeType.replace("audio/", "")).append('\n');
+                if (a.channelCount > 0) s.append("Channels: ").append(a.channelCount).append('\n');
+                if (a.sampleRate > 0) s.append("Sample rate: ").append(a.sampleRate).append(" Hz\n");
+                if (!aDec.isEmpty()) s.append("Decoder: ").append(aDec).append('\n');
+            }
+        } catch (Throwable ignored) { }
+        return s.toString();
+    }
+
     public void start() { try { if (ex != null) ex.play(); } catch (Throwable ignored) { } }
     public void pause() { try { if (ex != null) ex.pause(); } catch (Throwable ignored) { } }
     public boolean isPlaying() { try { return ex != null && ex.isPlaying(); } catch (Throwable e) { return false; } }
@@ -226,6 +299,7 @@ public class PlayerView extends SurfaceView {
     public void stopPlayback() { release(); }
 
     private void release() {
+        wd.removeCallbacks(watch);
         try {
             if (ex != null) { ex.clearVideoSurface(); ex.release(); }
         } catch (Throwable ignored) { }

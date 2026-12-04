@@ -1,3 +1,13 @@
+## v0.12.3
+- ARY Plus links work: streams (.m3u8) loaded by the page are now captured, including playlists with relative links; share links (social.aryplus.tv/sharer/...) open the real page
+- Player: a freeze watchdog. If playback shows "playing" but the clock does not move (seen on 4K and HLS files), the player nudges itself, then restarts the engine once at the same spot
+- Player: asynchronous hardware decoding for heavy (4K) video
+- Player info (i) now shows codec, resolution, frame rate, decoder (hardware or software) and dropped frames
+- HLS downloads are saved with their time starting at 0, so players start immediately
+- Portrait streams are named by their short side (1440p instead of 2560p)
+- Main app: new "Full list" page for all downloads with the same features as the YouTube shortcut: chips, sort, list and grid, search, select, details, rename, share
+- Shortcut-list fixes carried over
+
 ## v0.12.2
 - YouTube shortcut Downloads page now looks like the YouTube app: dark page, storage card, chips (All, Videos, Shorts, Playlists, Audio, Downloaded), Play all and Shuffle
 - Sort by newest, oldest, name A to Z or Z to A, largest, smallest or longest; switch between list and grid

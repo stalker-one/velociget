@@ -331,6 +331,10 @@ public class MainActivity extends Activity {
         sr.setGravity(Gravity.CENTER_VERTICAL);
         summary = text("Downloads", 14, TXT, true);
         sr.addView(summary, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView full = text("Full list", 13, PRIMARY, true);
+        full.setPadding(dp(8), dp(6), dp(8), dp(6));
+        full.setOnClickListener(v -> startActivity(new Intent(this, YtDownloadsActivity.class).putExtra("all", true)));
+        sr.addView(full);
         clear = text("Clear finished", 13, PRIMARY, true);
         clear.setPadding(dp(8), dp(6), dp(8), dp(6));
         clear.setOnClickListener(v -> clearFinished());

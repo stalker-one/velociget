@@ -192,7 +192,7 @@ final class Hls {
         f.mime = "video/mp4";
         f.video = true;
         f.audio = true;
-        f.label = (h > 0 ? h + "p" : (name == null || name.isEmpty() ? "Stream" : name)) + " · HLS";
+        f.label = (h > 0 ? (w > 0 ? Math.min(w, h) : h) + "p" : (name == null || name.isEmpty() ? "Stream" : name)) + " · HLS";
         long est = bw > 0 && total > 0 ? (long) (bw / 8.0 * total) : -1;
         f.size = est;
         f.name = String.valueOf(Math.max(h, 0));

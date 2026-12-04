@@ -34,7 +34,8 @@ final class Resolver {
         return url.toLowerCase(Locale.US).matches("^https?://([^/]*\\.)?(youtube\\.com|youtu\\.be).*");
     }
 
-    private static Extractor.Info work(final Activity act, final String url) throws Exception {
+    private static Extractor.Info work(final Activity act, final String rawUrl) throws Exception {
+        final String url = Extractor.normalize(rawUrl);
         // 1. a plain file link answers in a fraction of a second
         if (!knownSite(url)) {
             try {
