@@ -54,7 +54,9 @@ public class BrowserActivity extends Activity {
     private LinearLayout openList;
     private String apiUrl = "", apiHdr = "", hookJs = "";
     private final Set<String> tiktokDone = Collections.synchronizedSet(new HashSet<String>());
-    private volatile boolean busy;
+    private volatile boolean busy, stopEps;
+    private volatile String epPrefix = "";
+    private final java.util.concurrent.atomic.AtomicInteger grabs = new java.util.concurrent.atomic.AtomicInteger();
     private TextView epBtn;
     private boolean showClips;
 
@@ -234,7 +236,8 @@ public class BrowserActivity extends Activity {
         apiUrl = abs;
         apiHdr = hdrs == null ? "" : hdrs;
         final String ttl = title();
-        for (Playinfo.Cand c : cs) addCand(c, "", ttl, hdrs);
+        grabs.incrementAndGet();
+        for (Playinfo.Cand c : cs) addCand(c, epPrefix, ttl, hdrs);
     }
 
     private void addCand(final Playinfo.Cand c, final String prefix, final String ttl, final String hdrs) {
@@ -258,7 +261,8 @@ public class BrowserActivity extends Activity {
     }
 
     private void hls(final String u, final String hdrs) {
-        hlsRows(u, hdrFor(u, hdrs), "", title());
+        grabs.incrementAndGet();
+        hlsRows(u, hdrFor(u, hdrs), epPrefix, title());
     }
 
     private void hlsRows(final String u, final String hd, final String prefix, final String ttl) {
@@ -331,13 +335,81 @@ public class BrowserActivity extends Activity {
         }, 2500);
     }
 
+
+    private static final String EP_LIST_JS = "(function(){var o=[],s={};document.querySelectorAll('*').forEach(function(e){if(e.children.length>3)return;var t=(e.innerText||'').trim();var m=/^episode\\s*(\\d+)/i.exec(t);if(m&&!s[m[1]]){s[m[1]]=1;o.push(+m[1])}});return JSON.stringify(o)})()";
+
+    private static String epClickJs(int n) {
+        return "(function(){var f=null;document.querySelectorAll('*').forEach(function(e){if(f||e.children.length>3)return;var t=(e.innerText||'').trim();var m=/^episode\\s*(\\d+)/i.exec(t);if(m&&+m[1]==" + n + ")f=e});"
+                + "if(!f)return 'no';f.scrollIntoView({block:'center'});var c=f;for(var i=0;i<6&&c;i++){if(c.tagName=='A'||c.onclick||c.getAttribute('role')=='button'||c.tagName=='BUTTON')break;c=c.parentElement}"
+                + "(c||f).click();setTimeout(function(){document.querySelectorAll('video').forEach(function(v){v.muted=true;var p=v.play();if(p&&p.catch)p.catch(function(){})})},800);return 'ok'})()";
+    }
+
+    /** Runs a script in the page and waits for its answer. */
+    private String evalSync(final String js) {
+        final String[] r = {null};
+        final java.util.concurrent.CountDownLatch l = new java.util.concurrent.CountDownLatch(1);
+        runOnUiThread(() -> {
+            if (wv == null) { l.countDown(); return; }
+            wv.evaluateJavascript(js, v -> { r[0] = v; l.countDown(); });
+        });
+        try { l.await(6, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException ignored) { }
+        return r[0];
+    }
+
+    /** Sites without a numbered API (ARY Plus): press every "Episode N" card of the page in turn and grab what each one loads. */
+    private void clickEpisodes() {
+        try {
+            for (int i = 0; i < 3 && !stopEps; i++) {
+                evalSync("(function(){window.scrollTo(0,document.body.scrollHeight);return 1})()");
+                try { Thread.sleep(700); } catch (InterruptedException ignored) { }
+            }
+            String raw = evalSync(EP_LIST_JS);
+            final List<Integer> eps = new ArrayList<>();
+            try {
+                JSONArray a = new JSONArray(String.valueOf(new JSONTokener(raw).nextValue()));
+                for (int i = 0; i < a.length(); i++) eps.add(a.getInt(i));
+            } catch (Exception ignored) { }
+            Collections.sort(eps);
+            if (eps.isEmpty()) {
+                runOnUiThread(() -> Toast.makeText(this, "No episode list found on this page. Open each episode and press play.", Toast.LENGTH_LONG).show());
+                return;
+            }
+            final int total = eps.size();
+            int done = 0;
+            for (int n : eps) {
+                if (stopEps || wv == null) break;
+                final int d = done;
+                runOnUiThread(() -> { if (epBtn != null) epBtn.setText("Stop  ·  " + d + "/" + total); });
+                int before = grabs.get();
+                epPrefix = "E" + n + " · ";
+                evalSync(epClickJs(n));
+                long end = System.currentTimeMillis() + 9000;
+                while (System.currentTimeMillis() < end && grabs.get() == before && !stopEps) {
+                    try { Thread.sleep(250); } catch (InterruptedException ignored) { }
+                }
+                try { Thread.sleep(grabs.get() > before ? 900 : 100); } catch (InterruptedException ignored) { }
+                done++;
+            }
+            final int fd = done;
+            runOnUiThread(() -> Toast.makeText(this, "Looked at " + fd + " of " + total + " episodes", Toast.LENGTH_LONG).show());
+        } finally {
+            epPrefix = "";
+            runOnUiThread(() -> { if (epBtn != null) epBtn.setText("All episodes"); });
+        }
+    }
+
     /** Replays the captured API call for episode 1, 2, 3 … (and seasons) and lists every file. */
     private void allEpisodes() {
-        if (busy) return;
-        if (apiUrl.isEmpty()) {
-            Toast.makeText(this, "Open an episode and press play first, so the app can learn the site's API.", Toast.LENGTH_LONG).show();
+        if (busy) {
+            stopEps = true;
+            Toast.makeText(this, "Stopping…", Toast.LENGTH_SHORT).show();
             return;
         }
+        if (apiUrl.isEmpty() && grabs.get() == 0) {
+            Toast.makeText(this, "Open an episode and press play first, so the app can learn how the site loads its videos.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        stopEps = false;
         busy = true;
         Toast.makeText(this, "Looking for every episode…", Toast.LENGTH_SHORT).show();
         final String base = apiUrl, hdr = hdrFor(base, apiHdr), ttl = title();
@@ -347,7 +419,7 @@ public class BrowserActivity extends Activity {
                 for (String k : new String[]{"ep", "episode", "episodeId", "epNum"}) if (base.matches(".*[?&]" + k + "=\\d+.*")) { epKey = k; break; }
                 for (String k : new String[]{"se", "season", "seasonId"}) if (base.matches(".*[?&]" + k + "=\\d+.*")) { seKey = k; break; }
                 if (epKey == null) {
-                    runOnUiThread(() -> Toast.makeText(this, "This site's API has no episode number to step through. Open each episode and press play.", Toast.LENGTH_LONG).show());
+                    clickEpisodes();
                     return;
                 }
                 int seMax = seKey == null ? 1 : 12;
@@ -439,7 +511,7 @@ public class BrowserActivity extends Activity {
         List<Extractor.Fmt> copy;
         synchronized (caps) { copy = new ArrayList<>(caps); }
         Collections.sort(copy, (x, y) -> Long.compare(y.size, x.size));
-        epBtn.setVisibility(apiUrl.isEmpty() || page.contains("tiktok.com") ? View.GONE : View.VISIBLE);
+        epBtn.setVisibility((apiUrl.isEmpty() && grabs.get() == 0) || page.contains("tiktok.com") ? View.GONE : View.VISIBLE);
         // the real files first; the many small preview clips / trailers a page loads are tucked away
         List<Extractor.Fmt> mains = new ArrayList<>(), clips = new ArrayList<>();
         java.util.Set<String> dup = new java.util.HashSet<>();

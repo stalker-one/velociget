@@ -137,7 +137,7 @@ public class YouTubeActivity extends Activity {
         top.addView(ibtn(Ico.PIP, 0xFFFFFFFF, v -> enterPip()));
         PyEngine.warm(this);
         shortcutMode = getIntent().getBooleanExtra("shortcut", false);
-        if (shortcutMode) top.addView(ibtn(Ico.LIST, 0xFFFBBF24, v -> showDownloaded()));
+        top.addView(ibtn(Ico.LIST, 0xFFFBBF24, v -> showDownloaded()));
         top.addView(ibtn(Ico.REFRESH, 0xFFFFFFFF, v -> wv.loadUrl("https://m.youtube.com/")));
         root.addView(top, new LinearLayout.LayoutParams(-1, -2));
 
@@ -354,7 +354,7 @@ public class YouTubeActivity extends Activity {
 
     /** Shortcut mode: the videos downloaded so far, playable right here without opening the main app. */
     private void showDownloaded() {
-        startActivity(new Intent(this, YtDownloadsActivity.class));
+        startActivity(new Intent(this, YtDownloadsActivity.class).putExtra("all", !shortcutMode));
     }    private boolean pipOn;
     private int fullW, fullH;
     private float pvx, pvy, pvw, pvh;

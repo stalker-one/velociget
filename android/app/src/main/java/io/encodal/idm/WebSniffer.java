@@ -160,7 +160,8 @@ final class WebSniffer {
                 final boolean ary = url.contains("aryplus");
                 final Runnable[] tick = new Runnable[1];
                 tick[0] = () -> {
-                    if (mb || ary) wv.evaluateJavascript(PLAY_JS, null); // these pages only load the real file after "play" is pressed
+                    if (mb || ary) wv.evaluateJavascript(PLAY_JS, null);
+                    if (ary) wv.evaluateJavascript("(function(){try{var b=document.querySelector('[aria-label*=play i],[class*=play i]:not(video)');if(b)b.click();document.querySelectorAll('video').forEach(function(v){v.muted=true;var p=v.play();if(p&&p.catch)p.catch(function(){})})}catch(e){}})()", null); // these pages only load the real file after "play" is pressed
                     if (ttk && SystemClock.elapsedRealtime() - t0 > 3000) wv.evaluateJavascript(IMG_JS, iv -> {
                         try {
                             JSONArray a = new JSONArray(String.valueOf(new JSONTokener(iv).nextValue()));

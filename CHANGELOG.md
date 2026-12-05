@@ -1,3 +1,13 @@
+## v0.12.4
+- HLS to MP4 rewritten: the saved file's clock now starts at 0, never jumps (ad breaks and joined segments restart the clock in some streams) and every key frame is marked, so the player can start and seek anywhere. This is the likely cause of videos that stopped after a seek with no sound
+- Each converted video gets a "File check" line (samples, key frames, a seek test), shown under Details in the Full list
+- The player ignores the MP4 edit list, which can stall some files at the start
+- Quality list for HLS streams appears faster: only one playlist is read for all qualities
+- "All episodes" now also works on sites without a numbered API (ARY Plus): it presses each Episode card in turn and grabs the stream; tap again to stop. Captured rows are named E1, E2 …
+- The ARY Plus page reader also presses the page's play button
+- Downloads list button added to the YouTube top bar of the main app
+- Player: (i) details already show the decoder; unchanged
+
 ## v0.12.3
 - ARY Plus links work: streams (.m3u8) loaded by the page are now captured, including playlists with relative links; share links (social.aryplus.tv/sharer/...) open the real page
 - Player: a freeze watchdog. If playback shows "playing" but the clock does not move (seen on 4K and HLS files), the player nudges itself, then restarts the engine once at the same spot

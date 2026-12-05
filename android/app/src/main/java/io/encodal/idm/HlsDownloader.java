@@ -176,7 +176,9 @@ final class HlsDownloader {
                             }
                         }
                     }
-                    boolean ok = Remux.toMp4(joined, mp4);
+                    String[] dg = new String[1];
+                    boolean ok = Remux.toMp4(joined, mp4, dg);
+                    it.diag = dg[0] == null ? "" : dg[0];
                     File outFile = ok ? mp4 : joined;
                     Uri uri = Uri.parse(it.uri);
                     if (!ok) {

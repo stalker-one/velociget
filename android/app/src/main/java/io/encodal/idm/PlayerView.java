@@ -113,7 +113,8 @@ public class PlayerView extends SurfaceView {
                 http.setDefaultRequestProperties(copy);
             }
             DataSource.Factory df = new DefaultDataSource.Factory(c, http);
-            DefaultMediaSourceFactory msf = new DefaultMediaSourceFactory(df);
+            DefaultMediaSourceFactory msf = new DefaultMediaSourceFactory(df, new androidx.media3.extractor.DefaultExtractorsFactory()
+                    .setMp4ExtractorFlags(androidx.media3.extractor.mp4.Mp4Extractor.FLAG_WORKAROUND_IGNORE_EDIT_LISTS));
 
             // software decoders (FFmpeg) are used whenever the phone has no hardware decoder for a track
             DefaultRenderersFactory rf = new io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory(c)

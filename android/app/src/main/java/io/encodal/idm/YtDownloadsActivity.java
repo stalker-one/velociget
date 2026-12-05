@@ -877,6 +877,7 @@ public class YtDownloadsActivity extends Activity {
             Long dur = DURS.get(it.uri);
             if (dur != null && dur > 0) kv(box, "Length", clock(dur));
             kv(box, "Format", it.mime);
+            kv(box, "File check", it.diag);
             if (it.state == Item.DONE && it.uri != null && !it.uri.isEmpty()) {
                 try {
                     MediaMetadataRetriever r = new MediaMetadataRetriever();

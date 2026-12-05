@@ -168,18 +168,11 @@ final class Hls {
         }
         Collections.sort(p.variants, (a, b) -> Long.compare(b.bw, a.bw));
         List<Variant> vs = p.variants.size() > 10 ? p.variants.subList(0, 10) : p.variants;
-        ExecutorService ex = Executors.newFixedThreadPool(4);
-        List<Future<Double>> fut = new ArrayList<>();
-        for (final Variant v : vs) {
-            fut.add(ex.submit(() -> parse(v.url, text(v.url, headers)).total));
-        }
-        for (int i = 0; i < vs.size(); i++) {
-            double total = 0;
-            try { total = fut.get(i).get(12, TimeUnit.SECONDS); } catch (Exception ignored) { }
-            Variant v = vs.get(i);
-            out.add(rowFor(v.url, headers, v.bw, v.w, v.h, total, v.name));
-        }
-        ex.shutdownNow();
+        // every quality of a stream has the same length: read only the smallest playlist once, so the list appears at once
+        double total = 0;
+        Variant small = vs.get(vs.size() - 1);
+        try { total = parse(small.url, text(small.url, headers)).total; } catch (Exception ignored) { }
+        for (Variant v : vs) out.add(rowFor(v.url, headers, v.bw, v.w, v.h, total, v.name));
         return out;
     }
 
