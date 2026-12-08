@@ -1,3 +1,7 @@
+## v0.12.5
+- Player: AAC sound (MP4A-LATM / HE-AAC, as in HLS downloads) is decoded by FFmpeg instead of the phone's c2.android.aac.decoder, which could hang and leave a video with no sound that never advanced
+- Player: when the freeze watchdog has to restart playback, video is decoded in software (FFmpeg) for that run; Next, Previous and a new video start again with hardware decoding and a fresh watchdog
+
 ## v0.12.4
 - HLS to MP4 rewritten: the saved file's clock now starts at 0, never jumps (ad breaks and joined segments restart the clock in some streams) and every key frame is marked, so the player can start and seek anywhere. This is the likely cause of videos that stopped after a seek with no sound
 - Each converted video gets a "File check" line (samples, key frames, a seek test), shown under Details in the Full list

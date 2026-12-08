@@ -49,6 +49,7 @@ public class PlayerView extends SurfaceView {
     private Map<String, String> lastH;
     private int lastPos = -1, stuckMs, nudges, restartsLeft = 1;
     private boolean internalRestart;
+    private volatile boolean swVideo; // set by the watchdog: decode video in software (FFmpeg) after a hardware stall
     private String vDec = "", aDec = "";
     private final Runnable watch = new Runnable() {
         @Override public void run() {
@@ -69,6 +70,7 @@ public class PlayerView extends SurfaceView {
                             restartsLeft--;
                             nudges = 0;
                             internalRestart = true;
+                            swVideo = true;
                             try { playMedia(lastUri, lastH, pos, readyCb, errorCb); } finally { internalRestart = false; }
                             return;
                         }
@@ -99,7 +101,7 @@ public class PlayerView extends SurfaceView {
         try {
             release();
             lastUri = u; lastH = h; lastPos = -1; stuckMs = 0; nudges = 0;
-            if (!internalRestart) restartsLeft = 1;
+            if (!internalRestart) { restartsLeft = 1; swVideo = false; }
             readyCb = ready; errorCb = error; readyFired = false; subtitleUri = null;
             Context c = getContext().getApplicationContext();
 
@@ -120,7 +122,14 @@ public class PlayerView extends SurfaceView {
             DefaultRenderersFactory rf = new io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory(c)
                     .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
                     .setEnableDecoderFallback(true)
-                    .forceEnableMediaCodecAsynchronousQueueing();
+                    .forceEnableMediaCodecAsynchronousQueueing()
+                    .setMediaCodecSelector((mime, secure, tunneling) -> {
+                        // the phone's AAC decoder (c2.android.aac.decoder) hangs on MP4A-LATM / HE-AAC from HLS downloads: FFmpeg decodes AAC instead
+                        if ("audio/mp4a-latm".equals(mime)) return java.util.Collections.<androidx.media3.exoplayer.mediacodec.MediaCodecInfo>emptyList();
+                        // after a hardware stall the video is decoded in software too
+                        if (swVideo && mime != null && mime.startsWith("video/")) return java.util.Collections.<androidx.media3.exoplayer.mediacodec.MediaCodecInfo>emptyList();
+                        return androidx.media3.exoplayer.mediacodec.MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneling);
+                    });
 
             DefaultLoadControl lc = new DefaultLoadControl.Builder()
                     .setBufferDurationsMs(20000, 90000, 800, 2000).setBackBuffer(30000, true).setPrioritizeTimeOverSizeThresholds(true).build();
