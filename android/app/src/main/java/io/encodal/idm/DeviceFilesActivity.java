@@ -84,7 +84,7 @@ public class DeviceFilesActivity extends Activity {
     private TextView title, sub;
     private final List<M> media = new ArrayList<>();
     private final Map<String, M> selected = new LinkedHashMap<>();
-    private final ExecutorService pool = Executors.newFixedThreadPool(3);
+    private final ExecutorService pool = Executors.newFixedThreadPool(4);
     private static final android.util.LruCache<String, Bitmap> cache = new android.util.LruCache<>(400);
     private static final Map<Integer, List<M>> CACHED = new java.util.HashMap<>();
     private int gen;
@@ -393,6 +393,7 @@ public class DeviceFilesActivity extends Activity {
     // ---------------------------------------------------------------- render
 
     private void render() {
+        paintGen++;
         content.removeAllViews();
         if (!selMode) title.setText(binMode ? "Recycle bin" : tab == FOLDERS ? "Folders" : openFolder == null || tab == DOWNLOADS ? TABS[tab] : openFolder.equals("*") ? "All " + TABS[tab].toLowerCase(Locale.US) : lastPart(openFolder));
         if (binMode) { binList(); return; }
@@ -450,33 +451,51 @@ public class DeviceFilesActivity extends Activity {
         fill(shown, shown);
     }
 
+    private int paintGen;
+
+    /** Adds views in small batches: the first screen appears at once, the rest follows while the person already scrolls. */
+    private void chunk(final int total, final java.util.function.IntFunction<View> make, final java.util.function.IntFunction<LinearLayout.LayoutParams> lp) { chunk(total, make, lp, null); }
+
+    private void chunk(final int total, final java.util.function.IntFunction<View> make, final java.util.function.IntFunction<LinearLayout.LayoutParams> lp, final Runnable done) {
+        final int mine = paintGen;
+        final int[] at = {0};
+        final Runnable[] step = new Runnable[1];
+        step[0] = () -> {
+            if (mine != paintGen || isDestroyed()) return;
+            int end = Math.min(total, at[0] + (at[0] == 0 ? 18 : 40));
+            for (; at[0] < end; at[0]++) content.addView(make.apply(at[0]), lp.apply(at[0]));
+            if (at[0] < total) content.postDelayed(step[0], 16);
+            else if (done != null) done.run();
+        };
+        step[0].run();
+    }
+
     /** Draws the items as rows or as a 3-column grid. */
-    private void fill(List<M> items, List<M> playlist) {
+    private void fill(final List<M> items, final List<M> playlist) { fill(items, playlist, null); }
+
+    private void fill(final List<M> items, final List<M> playlist, final Runnable done) {
         if (!grid) {
-            int n = 0;
-            for (M m : items) {
-                if (n++ > 700) break;
-                content.addView(fileRow(m, playlist), rowLp());
-            }
+            chunk(Math.min(items.size(), 5000), n -> fileRow(items.get(n), playlist), n -> rowLp(), done);
             return;
         }
-        int cols = 3, gap = dp(6);
-        int cell = (getResources().getDisplayMetrics().widthPixels - dp(24) - gap * (cols - 1)) / cols;
-        LinearLayout r = null;
-        int n = 0;
-        for (M m : items) {
-            if (n >= 600) break;
-            if (n % cols == 0) {
-                r = new LinearLayout(this);
-                LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
-                rp.bottomMargin = gap;
-                content.addView(r, rp);
+        final int cols = 3, gap = dp(6);
+        final int cell = (getResources().getDisplayMetrics().widthPixels - dp(24) - gap * (cols - 1)) / cols;
+        final int total = Math.min(items.size(), 5000);
+        chunk((total + cols - 1) / cols, rw -> {
+            LinearLayout r = new LinearLayout(this);
+            for (int c = 0; c < cols; c++) {
+                int n = rw * cols + c;
+                if (n >= total) break;
+                LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(cell, cell);
+                if (c != cols - 1) cp.rightMargin = gap;
+                r.addView(gridCell(items.get(n), playlist, cell), cp);
             }
-            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(cell, cell);
-            if (n % cols != cols - 1) cp.rightMargin = gap;
-            r.addView(gridCell(m, playlist, cell), cp);
-            n++;
-        }
+            return r;
+        }, rw -> {
+            LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
+            rp.bottomMargin = gap;
+            return rp;
+        }, done);
     }
 
     // ---------------------------------------------------------------- folders tab
@@ -489,11 +508,26 @@ public class DeviceFilesActivity extends Activity {
         if (!hasMedia()) { permissionCard("Allow storage access to browse folders.", "Allow access", v -> askMedia()); return; }
         LinearLayout tb = new LinearLayout(this);
         tb.setGravity(Gravity.CENTER_VERTICAL);
-        TextView pth = tv(dir == null ? "Storage" : dir.getAbsolutePath(), 12, SUB, true);
-        pth.setSingleLine(true);
-        pth.setEllipsize(android.text.TextUtils.TruncateAt.START);
-        tb.addView(pth, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView hid = tv(hidden ? "Hidden files: ON" : "Hidden files: OFF", 12, hidden ? Color.WHITE : TXT, true);
+        HorizontalScrollView crumbs = new HorizontalScrollView(this);
+        crumbs.setHorizontalScrollBarEnabled(false);
+        LinearLayout cl = new LinearLayout(this);
+        cl.setGravity(Gravity.CENTER_VERTICAL);
+        addCrumb(cl, "Storage", null, dir == null);
+        if (dir != null) {
+            File root = Environment.getExternalStorageDirectory();
+            boolean inRoot = dir.getAbsolutePath().startsWith(root.getAbsolutePath());
+            ArrayList<File> chain = new ArrayList<>();
+            for (File f = dir; f != null; f = f.getParentFile()) {
+                if (inRoot && f.equals(root)) break;
+                chain.add(0, f);
+            }
+            if (inRoot) addCrumb(cl, "Internal storage", root, chain.isEmpty());
+            for (int k = 0; k < chain.size(); k++) addCrumb(cl, chain.get(k).getName().isEmpty() ? "/" : chain.get(k).getName(), chain.get(k), k == chain.size() - 1);
+        }
+        crumbs.addView(cl);
+        tb.addView(crumbs, new LinearLayout.LayoutParams(0, -2, 1));
+        crumbs.post(() -> crumbs.fullScroll(View.FOCUS_RIGHT));
+        TextView hid = tv(hidden ? "Hidden: ON" : "Hidden: OFF", 12, hidden ? Color.WHITE : TXT, true);
         hid.setPadding(dp(12), dp(6), dp(12), dp(6));
         hid.setBackground(rect(hidden ? PRIMARY : CARD, 16, hidden ? PRIMARY : LINE));
         hid.setOnClickListener(v -> { hidden = !hidden; render(); });
@@ -504,6 +538,7 @@ public class DeviceFilesActivity extends Activity {
         sub.setText(hidden ? "Showing hidden files" : "Hidden files are not shown");
 
         if (dir == null) {
+            content.addView(storageCard(Environment.getExternalStorageDirectory()), rowLp());
             File[] roots = new File("/storage").listFiles();
             addDirRow(Environment.getExternalStorageDirectory(), "Internal storage");
             if (roots != null) for (File r : roots) {
@@ -511,41 +546,101 @@ public class DeviceFilesActivity extends Activity {
                 if (n.equals("emulated") || n.equals("self") || !r.isDirectory() || !r.canRead()) continue;
                 addDirRow(r, "SD card / USB · " + n);
             }
+            // quick folders
+            String[][] q = {{"Download", Environment.DIRECTORY_DOWNLOADS}, {"DCIM", Environment.DIRECTORY_DCIM}, {"Movies", Environment.DIRECTORY_MOVIES}, {"Pictures", Environment.DIRECTORY_PICTURES}, {"Music", Environment.DIRECTORY_MUSIC}, {"Documents", Environment.DIRECTORY_DOCUMENTS}};
+            TextView qh = tv("Quick access", 12, SUB, true);
+            qh.setPadding(dp(4), dp(10), 0, dp(4));
+            content.addView(qh);
+            for (String[] e : q) {
+                File f = Environment.getExternalStoragePublicDirectory(e[1]);
+                if (f != null && f.isDirectory()) addDirRow(f, e[0], false);
+            }
             return;
         }
-        File[] fs = dir.listFiles();
-        if (fs == null) { empty("This folder can't be read."); return; }
-        List<M> items = new ArrayList<>();
-        for (File f : fs) {
-            if (!hidden && f.getName().startsWith(".")) continue;
-            if (!query.isEmpty() && !f.getName().toLowerCase(Locale.US).contains(query)) continue;
-            M m = new M();
-            m.name = f.getName();
-            m.file = f;
-            m.path = f.getAbsolutePath();
-            m.size = f.length();
-            m.date = f.lastModified();
-            m.mime = mimeOf(f.getName());
-            m.kind = f.isDirectory() ? K_DIR : kindFor(f.getName(), m.mime);
-            items.add(m);
-        }
-        items = sorted(items);
-        if (items.isEmpty()) { empty("This folder is empty."); return; }
-        List<M> dirs = new ArrayList<>(), files = new ArrayList<>();
-        for (M m : items) (m.kind == K_DIR ? dirs : files).add(m);
-        for (M m : dirs) content.addView(dirRow(m, items), rowLp());
-        fill(files, items);
+        final File d0 = dir;
+        final int mine = paintGen;
+        final TextView ld = tv("Loading…", 12, SUB, false);
+        ld.setPadding(dp(4), dp(8), 0, 0);
+        content.addView(ld);
+        new Thread(() -> {
+            File[] fs = d0.listFiles();
+            final List<M> items = new ArrayList<>();
+            if (fs != null) for (File f : fs) {
+                if (!hidden && f.getName().startsWith(".")) continue;
+                if (!query.isEmpty() && !f.getName().toLowerCase(Locale.US).contains(query)) continue;
+                M m = new M();
+                m.name = f.getName();
+                m.file = f;
+                m.path = f.getAbsolutePath();
+                boolean isDir = f.isDirectory();
+                m.size = isDir ? 0 : f.length();
+                m.date = f.lastModified();
+                m.mime = mimeOf(f.getName());
+                m.kind = isDir ? K_DIR : kindFor(f.getName(), m.mime);
+                items.add(m);
+            }
+            final List<M> sortedItems = sorted(items);
+            final boolean unreadable = fs == null;
+            runOnUiThread(() -> {
+                if (mine != paintGen || isDestroyed()) return;
+                content.removeView(ld);
+                if (unreadable) { empty("This folder can't be read."); return; }
+                if (sortedItems.isEmpty()) { empty("This folder is empty."); return; }
+                final List<M> dirs = new ArrayList<>(), files = new ArrayList<>();
+                for (M m : sortedItems) (m.kind == K_DIR ? dirs : files).add(m);
+                int nd = dirs.size();
+                sub.setText(nd + " folders · " + files.size() + " files");
+                chunk(nd, n -> dirRow(dirs.get(n), sortedItems), n -> rowLp(), () -> fill(files, sortedItems));
+            });
+        }).start();
+    }
+
+    private void addCrumb(LinearLayout cl, String label, final File to, boolean last) {
+        TextView t = tv(label, 12, last ? Color.WHITE : TXT, true);
+        t.setPadding(dp(10), dp(6), dp(10), dp(6));
+        t.setBackground(rect(last ? PRIMARY : CARD, 16, last ? PRIMARY : LINE));
+        t.setOnClickListener(v -> { dir = to; query = ""; render(); });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.rightMargin = dp(6);
+        cl.addView(t, lp);
+    }
+
+    /** Used / free space of the phone as a bar, like a file manager's home page. */
+    private View storageCard(File root) {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setPadding(dp(14), dp(12), dp(14), dp(12));
+        c.setBackground(rect(CARD, 14, LINE));
+        long total = root.getTotalSpace(), free = root.getFreeSpace(), used = Math.max(0, total - free);
+        c.addView(tv("Internal storage", 14, TXT, true));
+        android.widget.ProgressBar pb = new android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        pb.setMax(1000);
+        pb.setProgress(total > 0 ? (int) (used * 1000 / total) : 0);
+        pb.setProgressTintList(android.content.res.ColorStateList.valueOf(used * 10 > total * 9 ? 0xFFEF4444 : PRIMARY));
+        LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(-1, dp(8));
+        pp.topMargin = dp(8);
+        c.addView(pb, pp);
+        TextView t = tv(MainActivity.sizeText(used) + " used · " + MainActivity.sizeText(free) + " free · " + MainActivity.sizeText(total) + " total", 11, SUB, false);
+        t.setPadding(0, dp(6), 0, 0);
+        c.addView(t);
+        return c;
     }
 
     private View dirRow(final M m, final List<M> playlist) {
-        File[] ch = m.file.listFiles();
         LinearLayout r = row();
         r.addView(icoBox(Ico.FOLDER, 0xFFF59E0B), new LinearLayout.LayoutParams(dp(54), dp(54)));
         LinearLayout tx = new LinearLayout(this);
         tx.setOrientation(LinearLayout.VERTICAL);
         tx.setPadding(dp(12), 0, dp(6), 0);
         tx.addView(tv(m.name, 15, TXT, true));
-        tx.addView(tv((ch == null ? 0 : ch.length) + " items", 11, SUB, false));
+        final String when = m.date > 0 ? DateFormat.getDateInstance(DateFormat.MEDIUM).format(new Date(m.date)) : "";
+        final TextView info = tv(when, 11, SUB, false);
+        tx.addView(info);
+        pool.execute(() -> {
+            String[] ch = m.file.list();
+            final String txt = (ch == null ? 0 : ch.length) + " items" + (when.isEmpty() ? "" : " · " + when);
+            runOnUiThread(() -> info.setText(txt));
+        });
         r.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
         r.addView(chev(), new LinearLayout.LayoutParams(dp(18), dp(24)));
         r.setOnClickListener(v -> { if (selMode) toggle(m); else { dir = m.file; query = ""; render(); } });
@@ -553,14 +648,16 @@ public class DeviceFilesActivity extends Activity {
         return r;
     }
 
-    private void addDirRow(final File f, String label) {
+    private void addDirRow(final File f, String label) { addDirRow(f, label, true); }
+
+    private void addDirRow(final File f, String label, boolean space) {
         LinearLayout r = row();
         r.addView(icoBox(Ico.FOLDER, 0xFF3B82F6), new LinearLayout.LayoutParams(dp(54), dp(54)));
         LinearLayout tx = new LinearLayout(this);
         tx.setOrientation(LinearLayout.VERTICAL);
         tx.setPadding(dp(12), 0, dp(6), 0);
         tx.addView(tv(label, 15, TXT, true));
-        tx.addView(tv(MainActivity.sizeText(f.getFreeSpace()) + " free of " + MainActivity.sizeText(f.getTotalSpace()), 11, SUB, false));
+        tx.addView(tv(space ? MainActivity.sizeText(f.getFreeSpace()) + " free of " + MainActivity.sizeText(f.getTotalSpace()) : f.getAbsolutePath(), 11, SUB, false));
         r.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
         r.addView(chev(), new LinearLayout.LayoutParams(dp(18), dp(24)));
         r.setOnClickListener(v -> { dir = f; render(); });
@@ -734,9 +831,11 @@ public class DeviceFilesActivity extends Activity {
         n.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
         tx.addView(n);
         StringBuilder s = new StringBuilder(MainActivity.sizeText(m.size));
+        String ex = m.name.lastIndexOf('.') > 0 ? m.name.substring(m.name.lastIndexOf('.') + 1).toUpperCase(Locale.US) : "";
+        if (!ex.isEmpty() && ex.length() <= 5) s.append(" · ").append(ex);
         if (m.dur > 0) s.append(" · ").append(clock(m.dur / 1000));
         if (binMode && m.expires > 0) s.append(" · ").append(Math.max(0, (m.expires - System.currentTimeMillis()) / 86400000L)).append(" days left");
-        else if (m.date > 0) s.append(" · ").append(DateFormat.getDateInstance(DateFormat.MEDIUM).format(new Date(m.date)));
+        else if (m.date > 0) s.append(" · ").append(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(new Date(m.date)));
         tx.addView(tv(s.toString(), 11, SUB, false));
         r.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
         if (!selMode) {

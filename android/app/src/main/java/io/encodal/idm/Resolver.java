@@ -73,7 +73,9 @@ final class Resolver {
             if (stRes != null && stRes.direct) { py.cancel(true); return stRes; }
             if (stRes != null && !stRes.fmts.isEmpty()) {
                 // the built-in answer is good enough once yt-dlp had a short head start (YouTube: let yt-dlp finish, it lists more qualities)
-                if (pyDone || now - stAt > (yt ? 1200 : 1500)) { py.cancel(true); return stRes; }
+                boolean merged = false;
+                for (Extractor.Fmt f : stRes.fmts) if (!f.audioUrl.isEmpty()) { merged = true; break; }
+                if (pyDone || now - stAt > (yt ? (merged ? 0 : 1200) : 1500)) { py.cancel(true); return stRes; }
             }
             if (pyDone && stDone) break;
             if (now - t0 > 40000) break;

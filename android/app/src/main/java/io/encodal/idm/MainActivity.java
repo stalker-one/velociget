@@ -956,7 +956,15 @@ public class MainActivity extends Activity {
             hd.setPadding(0, dp(14), 0, dp(6));
             body.addView(hd);
             int idx = 0;
+            int grp = -1;
             for (final Extractor.Fmt f : in.fmts) {
+                int g = f.mime.startsWith("image/") ? 2 : f.video ? 0 : 1;
+                if (g != grp && in.fmts.size() > 3) {
+                    grp = g;
+                    TextView gh = text(g == 0 ? "Video · with sound" : g == 1 ? "Sound only" : "Pictures", 12, SUB, true);
+                    gh.setPadding(dp(2), dp(idx == 0 ? 0 : 10), 0, dp(4));
+                    body.addView(gh);
+                }
                 LinearLayout row = new LinearLayout(this);
                 row.setGravity(Gravity.CENTER_VERTICAL);
                 row.setPadding(dp(12), dp(10), dp(10), dp(8));

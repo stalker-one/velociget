@@ -1,3 +1,10 @@
+## v0.14.0
+- New YouTube-style player for downloaded videos: picture on top, title and channel below, speed / loop / autoplay / sound track / info chips, an "Up next" list of your other downloads, red seek bar, tap for controls, double-tap left or right for 10 seconds, full screen by the corner button or by turning the phone, mini window (picture-in-picture) when you leave the app. Opens from the Downloads list in the YouTube app and the Full list in IDM
+- YouTube quality list works like the YouTube app: one row per quality (2160p, 1440p, 1080p60, 720p, 480p, 360p...), the best sound is merged in automatically (no more picking a picture row and a sound row), sizes shown, then the sound-only rows. The first answer is used at once instead of waiting for the slower reader
+- The quality sheet in IDM groups rows under "Video · with sound" and "Sound only"
+- Files tab is much quicker: rows appear in batches (first screen at once), folder item counts are read in the background, folders are listed off the main thread, picture loading uses more threads
+- Files tab redesigned like a file manager: storage card (used / free) on the Folders home, quick access folders (Download, DCIM, Movies, Pictures, Music, Documents), clickable path (breadcrumb) to jump to any parent folder, file type and date + time on every row, folder date and item count
+
 ## v0.13.1
 - Update dialog: when a newer version exists, both apps now show "Update available" (version, size, what's new) as soon as they open, with Update now / Later
 - The YouTube Downloader app now has the YouTube-style icon (red play button on white)

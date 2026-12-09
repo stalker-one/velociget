@@ -129,6 +129,13 @@
             android:supportsPictureInPicture="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode" />
 
+        <activity
+            android:name=".YtPlayerActivity"
+            android:exported="false"
+            android:supportsPictureInPicture="true"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode" />
+
         <service
             android:name=".BgPlayService"
             android:exported="false"

@@ -772,14 +772,56 @@ final class Extractor {
         List<Fmt> muxed = new ArrayList<>(), vids = new ArrayList<>(), auds = new ArrayList<>();
         collect(sd.optJSONArray("formats"), in, hdr, muxed, vids, auds, true);
         collect(sd.optJSONArray("adaptiveFormats"), in, hdr, muxed, vids, auds, false);
-        Collections.sort(muxed, (a, b) -> Long.compare(b.size, a.size));
-        Collections.sort(vids, (a, b) -> Long.compare(b.size, a.size));
+        // like the YouTube app: one row per quality (best sound merged in on the phone), biggest picture first, then the sound-only rows
+        Fmt bestM4a = null, bestWebm = null;
+        for (Fmt a : auds) {
+            if (a.ext.equals("m4a") && (bestM4a == null || a.size > bestM4a.size)) bestM4a = a;
+            if (a.ext.equals("webm") && (bestWebm == null || a.size > bestWebm.size)) bestWebm = a;
+        }
+        java.util.Map<String, Fmt> byLabel = new java.util.LinkedHashMap<>();
+        for (Fmt f : muxed) byLabel.put(f.label, f);          // picture + sound in one file: nothing to merge, fastest
+        for (Fmt f : vids) {
+            Fmt old = byLabel.get(f.label);
+            if (old != null && old.audio && old.audioUrl.isEmpty()) continue;
+            if (old != null && codecRank(old) <= codecRank(f)) continue;   // H.264 first: plays everywhere
+            Fmt au = f.ext.equals("mp4") ? (bestM4a != null ? bestM4a : bestWebm) : (bestWebm != null ? bestWebm : bestM4a);
+            if (au != null) {
+                f.audioUrl = au.url;
+                f.audioHeaders = au.headers;
+                f.audio = true;
+                if (f.size > 0 && au.size > 0) f.size += au.size;
+                String codec = f.detail.contains("H.264") ? "H.264" : f.detail.contains("VP9") ? "VP9" : f.detail.contains("AV1") ? "AV1" : "";
+                f.detail = f.ext.toUpperCase(Locale.US) + " · " + codec + " · " + (f.size > 0 ? MainActivity.sizeText(f.size) : "Unknown size") + " · video + sound";
+            }
+            byLabel.put(f.label, f);
+        }
+        List<Fmt> rows = new ArrayList<>(byLabel.values());
+        Collections.sort(rows, (a, b) -> {
+            int c = Integer.compare(qHeight(b.label), qHeight(a.label));
+            return c != 0 ? c : Integer.compare(qFps(b.label), qFps(a.label));
+        });
+        // sound-only: one row per type and bitrate
         Collections.sort(auds, (a, b) -> Long.compare(b.size, a.size));
-        in.fmts.addAll(muxed);
-        in.fmts.addAll(vids);
-        in.fmts.addAll(auds);
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        List<Fmt> audRows = new ArrayList<>();
+        for (Fmt a : auds) if (seen.add(a.label + a.ext)) audRows.add(a);
+        in.fmts.addAll(rows);
+        in.fmts.addAll(audRows);
         if (in.fmts.isEmpty()) in.note = "YouTube did not return downloadable streams for this video.";
-        else if (muxed.isEmpty()) in.note = "YouTube serves its best quality as separate video and audio files. Pick a video row for the picture and an audio row for the sound.";
+    }
+
+    private static int codecRank(Fmt f) {
+        return f.detail.contains("H.264") ? 0 : f.detail.contains("VP9") ? 1 : f.detail.contains("AV1") ? 2 : 3;
+    }
+
+    private static int qHeight(String label) {
+        Matcher m = Pattern.compile("^(\\d+)p").matcher(label);
+        return m.find() ? Integer.parseInt(m.group(1)) : 0;
+    }
+
+    private static int qFps(String label) {
+        Matcher m = Pattern.compile("^\\d+p(\\d+)").matcher(label);
+        return m.find() ? Integer.parseInt(m.group(1)) : 30;
     }
 
     private static void collect(JSONArray a, Info in, String hdr, List<Fmt> muxed, List<Fmt> vids, List<Fmt> auds, boolean isMuxed) {
