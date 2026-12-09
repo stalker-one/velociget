@@ -186,7 +186,7 @@ public class UpdateActivity extends Activity {
     private void onAction() {
         if (apkUrl.isEmpty()) { check(); return; }
         if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
-            detail.setText("Allow \"Install unknown apps\" for IDM By Encodal, then come back and tap Update.");
+            detail.setText("Allow \"Install unknown apps\" for " + getString(R.string.app_name) + ", then come back and tap Update.");
             startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
             return;
         }
@@ -208,12 +208,12 @@ public class UpdateActivity extends Activity {
             long size = 0;
             // direct release links first: no API quota, so it works on shared mobile networks too
             try {
-                JSONObject v = new JSONObject(read(BASE + "android-version.json"));
+                JSONObject v = new JSONObject(read(BASE + getString(R.string.update_json)));
                 remoteCode = v.optLong("versionCode");
                 remoteName = v.optString("versionName");
                 size = v.optLong("size");
                 notes = v.optString("notes");
-                url = BASE + "IDM-By-Encodal.apk";
+                url = BASE + getString(R.string.update_apk);
             } catch (Exception first) {
                 try {
                     JSONArray rels = new JSONArray(read(API));
@@ -227,8 +227,8 @@ public class UpdateActivity extends Activity {
                         for (int k = 0; k < as.length(); k++) {
                             JSONObject a = as.getJSONObject(k);
                             String n = a.optString("name");
-                            if (n.endsWith(".apk")) { apk = a.optString("browser_download_url"); sz = a.optLong("size"); }
-                            if (n.equals("android-version.json")) ver = a.optString("browser_download_url");
+                            if (n.equals(getString(R.string.update_apk))) { apk = a.optString("browser_download_url"); sz = a.optLong("size"); }
+                            if (n.equals(getString(R.string.update_json))) ver = a.optString("browser_download_url");
                         }
                         if (apk.isEmpty()) continue;
                         url = apk;

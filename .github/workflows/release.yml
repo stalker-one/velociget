@@ -38,8 +38,8 @@ jobs:
         run: |
           VC=$(( $(date +%s) / 60 ))
           echo "VC=$VC" >> $GITHUB_ENV
-          gradle -p android assembleRelease -Pvc=$VC --no-daemon
-      - run: cp android/app/build/outputs/apk/release/app-release.apk IDM-By-Encodal.apk
+          gradle -p android assembleIdmRelease assembleYoutubeRelease -Pvc=$VC --no-daemon
+      - run: cp android/app/build/outputs/apk/idm/release/app-idm-release.apk IDM-By-Encodal.apk && cp android/app/build/outputs/apk/youtube/release/app-youtube-release.apk IDM-YouTube.apk
       - name: Write android-version.json (with release notes)
         run: |
           python3 - <<'PY'
@@ -50,19 +50,25 @@ jobs:
           json.dump({"versionCode": int(os.environ['VC']), "versionName": name,
                      "size": os.path.getsize('IDM-By-Encodal.apk'), "notes": first},
                     open('android-version.json', 'w', encoding='utf-8'), ensure_ascii=False)
+          json.dump({"versionCode": int(os.environ['VC']), "versionName": name,
+                     "size": os.path.getsize('IDM-YouTube.apk'), "notes": first},
+                    open('youtube-version.json', 'w', encoding='utf-8'), ensure_ascii=False)
           PY
           cat android-version.json
       - name: Check the APK is valid
         run: |
           unzip -tq IDM-By-Encodal.apk
+          unzip -tq IDM-YouTube.apk
           AS=$(ls $ANDROID_HOME/build-tools/*/apksigner | sort | tail -1)
           "$AS" verify --verbose --print-certs IDM-By-Encodal.apk | head -12
           unzip -l IDM-By-Encodal.apk | grep -E "lib/.*libpython" | awk '{print $4}' | head -6
-          ls -l IDM-By-Encodal.apk && sha256sum IDM-By-Encodal.apk
+          ls -l IDM-YouTube.apk && ls -l IDM-By-Encodal.apk && sha256sum IDM-By-Encodal.apk
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.TAG }}
           body_path: CHANGELOG.md
           files: |
             IDM-By-Encodal.apk
+            IDM-YouTube.apk
             android-version.json
+            youtube-version.json

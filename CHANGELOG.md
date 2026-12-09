@@ -1,3 +1,8 @@
+## v0.13.0
+- New stand-alone app "YouTube Downloader" with its own package name io.encodal.youtube: it opens straight into the YouTube page with the private downloads list, and installs next to IDM By Encodal
+- It has its own update feed (youtube-version.json) and its own APK (IDM-YouTube.apk), built in the same release as the main app and signed with the same key
+- The main app keeps its YouTube page and shortcut, nothing was removed
+
 ## v0.12.5
 - Player: AAC sound (MP4A-LATM / HE-AAC, as in HLS downloads) is decoded by FFmpeg instead of the phone's c2.android.aac.decoder, which could hang and leave a video with no sound that never advanced
 - Player: when the freeze watchdog has to restart playback, video is decoded in software (FFmpeg) for that run; Next, Previous and a new video start again with hardware decoding and a fresh watchdog

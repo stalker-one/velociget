@@ -10,15 +10,21 @@ android {
     compileSdk 35
 
     defaultConfig {
-        applicationId 'io.encodal.idm'
         minSdk 29
         targetSdk 34
         // minutes since 1970: always higher than any older build, so Android never sees a "downgrade"
         versionCode vcode
-        versionName '0.12.5'
+        versionName '0.13.0'
         ndk {
             abiFilters 'armeabi-v7a', 'arm64-v8a'
         }
+    }
+
+    // Two apps from one code base: "idm" (io.encodal.idm) and the stand-alone YouTube app (io.encodal.youtube)
+    flavorDimensions 'app'
+    productFlavors {
+        idm { dimension 'app'; applicationId 'io.encodal.idm' }
+        youtube { dimension 'app'; applicationId 'io.encodal.youtube' }
     }
 
     // One fixed key for every build, so a new APK installs over the old one (no "package conflict").

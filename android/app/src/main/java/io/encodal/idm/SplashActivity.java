@@ -24,6 +24,7 @@ public class SplashActivity extends Activity implements SurfaceHolder.Callback {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        if (getResources().getBoolean(R.bool.is_youtube)) { done = false; next(); return; }   // stand-alone YouTube app: straight in
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getWindow().setStatusBarColor(Color.BLACK);
         getWindow().setNavigationBarColor(Color.BLACK);
@@ -89,7 +90,9 @@ public class SplashActivity extends Activity implements SurfaceHolder.Callback {
         done = true;
         h.removeCallbacksAndMessages(null);
         try { if (mp != null) { mp.release(); mp = null; } } catch (Throwable ignored) { }
-        Intent i = new Intent(this, MainActivity.class);
+        Intent i = getResources().getBoolean(R.bool.is_youtube)
+                ? new Intent(this, YouTubeActivity.class).setAction(Intent.ACTION_MAIN).putExtra("shortcut", true)
+                : new Intent(this, MainActivity.class);
         startActivity(i);
         overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
         finish();
