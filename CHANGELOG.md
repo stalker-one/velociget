@@ -1,3 +1,8 @@
+## v0.13.1
+- Update dialog: when a newer version exists, both apps now show "Update available" (version, size, what's new) as soon as they open, with Update now / Later
+- The YouTube Downloader app now has the YouTube-style icon (red play button on white)
+- The YouTube home-screen shortcut feature was removed from IDM By Encodal (the long-press on the YouTube tab and the Settings section); use the separate YouTube Downloader app instead
+
 ## v0.13.0
 - New stand-alone app "YouTube Downloader" with its own package name io.encodal.youtube: it opens straight into the YouTube page with the private downloads list, and installs next to IDM By Encodal
 - It has its own update feed (youtube-version.json) and its own APK (IDM-YouTube.apk), built in the same release as the main app and signed with the same key

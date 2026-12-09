@@ -109,6 +109,7 @@ public class YouTubeActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        if (getClass() == YouTubeActivity.class) UpdateCheck.run(this);
         getWindow().setStatusBarColor(0xFF0F0F0F);
         getWindow().setNavigationBarColor(0xFF0F0F0F);
         LinearLayout root = new LinearLayout(this);

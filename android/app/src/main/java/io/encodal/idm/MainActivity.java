@@ -95,6 +95,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        if (getClass() == MainActivity.class) UpdateCheck.run(this);
         themeSeen = Prefs.theme(this);
         dark = !sheetOnly && (themeSeen == 2 || (themeSeen == 0 && (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES));
         conns = Prefs.conns(this);
