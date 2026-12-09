@@ -87,6 +87,8 @@ public class PlayerView extends SurfaceView {
 
     public PlayerView(Context c) { super(c); }
 
+    private volatile String lastError = "";
+    public String lastError() { return lastError; }
     public int getVideoW() { return vw; }
     public int getVideoH() { return vh; }
     public int getAudioSessionId() { try { return ex != null ? ex.getAudioSessionId() : 0; } catch (Throwable e) { return 0; } }
@@ -160,7 +162,22 @@ public class PlayerView extends SurfaceView {
                     for (androidx.media3.common.text.Cue c : cg.cues) if (c.text != null) { if (sb.length() > 0) sb.append('\n'); sb.append(c.text); }
                     cueCb.accept(sb);
                 }
-                @Override public void onPlayerError(PlaybackException e) { if (errorCb != null) errorCb.run(); }
+                @Override public void onPlayerError(PlaybackException e) {
+                    lastError = e.getErrorCodeName() + (e.getCause() != null ? " · " + e.getCause().getClass().getSimpleName() + ": " + e.getCause().getMessage() : "");
+                    // a hardware decoder that refuses a file (4K / 1440p H.264 / HEVC, or still busy after the previous video): try once more with FFmpeg
+                    if (!swVideo && restartsLeft > 0 && lastUri != null) {
+                        restartsLeft--;
+                        final Uri u2 = lastUri; final Map<String, String> h2 = lastH; final Runnable r2 = readyCb, e2 = errorCb;
+                        final int at = Math.max(0, lastPos);
+                        wd.postDelayed(() -> {
+                            internalRestart = true;
+                            swVideo = true;
+                            try { playMedia(u2, h2, at, r2, e2); } finally { internalRestart = false; }
+                        }, 250);
+                        return;
+                    }
+                    if (errorCb != null) errorCb.run();
+                }
             });
 
             MediaItem item = MediaItem.fromUri(u);

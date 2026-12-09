@@ -42,11 +42,11 @@ final class UpdateCheck {
                 long mb = v.optLong("size") / 1048576L;
                 a.runOnUiThread(() -> {
                     if (a.isFinishing() || a.isDestroyed()) return;
-                    String msg = "Version " + name + (mb > 0 ? " (" + mb + " MB)" : "") + " is ready.\n\n" + (notes.length() > 600 ? notes.substring(0, 600) + "…" : notes);
+                    String msg = "Version " + name + (mb > 0 ? " (" + mb + " MB)" : "") + " is ready. Update now downloads it and asks Android to install; your downloads and settings stay.\n\n" + (notes.length() > 600 ? notes.substring(0, 600) + "…" : notes);
                     new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
                             .setTitle("Update available")
                             .setMessage(msg)
-                            .setPositiveButton("Update now", (d, w) -> a.startActivity(new Intent(a, UpdateActivity.class)))
+                            .setPositiveButton("Update now", (d, w) -> a.startActivity(new Intent(a, UpdateActivity.class).putExtra("auto", true)))
                             .setNegativeButton("Later", null).show();
                 });
             } catch (Throwable ignored) { }

@@ -62,6 +62,7 @@ public class YtPlayerActivity extends Activity {
     private Glyph playBtn, fullBtn;
     private ProgressBar spinner;
     private View scrim;
+    private int playToken;
     private boolean seeking, shown = true, full, loop, auto = true, userPaused, ended, inPip;
     private float speed = 1f;
     private final Handler h = new Handler(Looper.getMainLooper());
@@ -215,6 +216,7 @@ public class YtPlayerActivity extends Activity {
         scroll.setVisibility(on ? View.GONE : View.VISIBLE);
         LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) stage.getLayoutParams();
         lp.height = on ? 0 : stageHeight();
+        if (!on) h.post(this::fitStage);
         lp.weight = on ? 1 : 0;
         stage.setLayoutParams(lp);
         fullBtn.kind(on ? Glyph.EXIT : Glyph.FULL);
@@ -376,12 +378,16 @@ public class YtPlayerActivity extends Activity {
         if (shown) kick();
     }
 
-    private void say(String s) {
+    private void say(String s) { say(s, 700); }
+
+    private void say(String s, int ms) {
         toastV.setText(s);
         toastV.setVisibility(View.VISIBLE);
-        toastV.removeCallbacks(null);
-        h.postDelayed(() -> toastV.setVisibility(View.GONE), 700);
+        final int mine = ++toastGen;
+        h.postDelayed(() -> { if (mine == toastGen) toastV.setVisibility(View.GONE); }, ms);
     }
+
+    private int toastGen;
 
     private void showControls(boolean on) {
         shown = on;
@@ -543,18 +549,49 @@ public class YtPlayerActivity extends Activity {
             showControls(true);
         });
         final String src = uris.get(at);
-        boolean ok = video.playMedia(Uri.parse(src), null, 0, () -> {
-            spinner.setVisibility(View.GONE);
-            if (speed != 1f) video.setRate(speed);
-            long d = video.getDuration();
-            if (d > 0) YtDownloadsActivity.DURS.put(src, d);
-            kick();
-        }, () -> {
-            spinner.setVisibility(View.GONE);
-            say("This video can't be played");
-        });
-        if (!ok) { spinner.setVisibility(View.GONE); say("Cannot start the player"); }
+        // a new picture surface for every video: reusing the old one made big (1440p / 4K) files fail right after another video
+        stage.removeView(video);
+        video.stopPlayback();
+        video = new PlayerView(this);
+        stage.addView(video, 0, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
+        final PlayerView pv = video;
+        final int token = ++playToken;
+        h.postDelayed(() -> {
+            if (token != playToken || isDestroyed()) return;
+            pv.setOnEnded(() -> {
+                if (loop) { pv.seekTo(0); pv.start(); return; }
+                if (auto && idx < uris.size() - 1) { play(idx + 1); return; }
+                ended = true;
+                showControls(true);
+            });
+            boolean ok = pv.playMedia(Uri.parse(src), null, 0, () -> {
+                if (token != playToken) return;
+                spinner.setVisibility(View.GONE);
+                if (speed != 1f) pv.setRate(speed);
+                long d = pv.getDuration();
+                if (d > 0) YtDownloadsActivity.DURS.put(src, d);
+                fitStage();
+                kick();
+            }, () -> {
+                if (token != playToken) return;
+                spinner.setVisibility(View.GONE);
+                String why = pv.lastError();
+                say("This video can't be played" + (why.isEmpty() ? "" : "\n" + why), 7000);
+            });
+            if (!ok) { spinner.setVisibility(View.GONE); say("Cannot start the player"); }
+        }, 120);
         showControls(true);
+    }
+
+    /** Wide video: 16:9. Vertical video: a taller picture, like the YouTube app, so it is not a thin strip. */
+    private void fitStage() {
+        if (full || video == null) return;
+        int vw = video.getVideoW(), vh = video.getVideoH();
+        if (vw <= 0 || vh <= 0) return;
+        int w = getResources().getDisplayMetrics().widthPixels, sh = getResources().getDisplayMetrics().heightPixels;
+        int hh = vw >= vh ? Math.round(w * 9f / 16f) : Math.min(Math.round(w * 1.25f), Math.round(sh * 0.62f));
+        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) stage.getLayoutParams();
+        if (lp.height != hh) { lp.height = hh; stage.setLayoutParams(lp); }
     }
 
     private void step(int d) {

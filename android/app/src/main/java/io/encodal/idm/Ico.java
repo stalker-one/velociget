@@ -10,7 +10,7 @@ import android.widget.TextView;
 /** Clean line icons for the player (drawn, not emoji, so they look the same on every phone). */
 class Ico extends TextView {
     static final int PLAY = 1, PAUSE = 2, BACK10 = 3, FWD10 = 4, VOL = 5, MUTE = 6, LOCK = 7, UNLOCK = 8, FULL = 9, CC = 10, LIST = 11, PREV = 12, NEXT = 13, PIP = 14, TRACKS = 15,
-            DOWNLOAD = 16, FOLDER = 17, GLOBE = 18, YT = 19, COG = 20, BACK = 21, MORE = 22, CHECK = 23, REFRESH = 24, CLOSE = 25, SEARCH = 26, SHARE = 27, TRASH = 28, INFO = 29, SPEED = 30, MOVIE = 31, PICTURE = 32, UPDATE = 40, SORT = 34, GRID = 35, SLIDE = 36, RESTORE = 37, SELECT = 38, HEADSET = 39, CLOUD = 40, MOON = 41, SHUFFLE = 42, LOOP = 43, TIMER = 44, ABREP = 45, EQ = 46, FX = 47, CAMERA = 48, ASPECT = 49, ROTATE = 50;
+            DOWNLOAD = 16, FOLDER = 17, GLOBE = 18, YT = 19, COG = 20, BACK = 21, MORE = 22, CHECK = 23, REFRESH = 24, CLOSE = 25, SEARCH = 26, SHARE = 27, TRASH = 28, INFO = 29, SPEED = 30, MOVIE = 31, PICTURE = 32, UPDATE = 40, SORT = 34, GRID = 35, SLIDE = 36, RESTORE = 37, SELECT = 38, HEADSET = 39, CLOUD = 40, MOON = 41, SHUFFLE = 42, LOOP = 43, TIMER = 44, ABREP = 45, EQ = 46, FX = 47, CAMERA = 48, ASPECT = 49, ROTATE = 50, HOME = 51, BIN = 52, DOC = 53, APK = 54, NOTE = 55;
     private int kind;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
@@ -234,12 +234,62 @@ class Ico extends TextView {
                 c.drawLine(cx - s * .6f, cy, cx + s * .6f, cy - s * .6f, p);
                 c.drawLine(cx - s * .6f, cy, cx + s * .6f, cy + s * .6f, p);
                 break;
-            case TRASH:
-                c.drawLine(cx - s * .85f, cy - s * .5f, cx + s * .85f, cy - s * .5f, p);
-                c.drawLine(cx - s * .3f, cy - s * .8f, cx + s * .3f, cy - s * .8f, p);
+            case TRASH: case BIN: {
+                // bin with a lid and a handle, tapered body and two slats; the recycle bin also shows an up arrow
+                c.drawLine(cx - s * .9f, cy - s * .55f, cx + s * .9f, cy - s * .55f, p);
                 path.reset();
-                path.moveTo(cx - s * .6f, cy - s * .5f); path.lineTo(cx - s * .5f, cy + s * .85f); path.lineTo(cx + s * .5f, cy + s * .85f); path.lineTo(cx + s * .6f, cy - s * .5f);
+                path.moveTo(cx - s * .3f, cy - s * .55f); path.lineTo(cx - s * .3f, cy - s * .85f); path.lineTo(cx + s * .3f, cy - s * .85f); path.lineTo(cx + s * .3f, cy - s * .55f);
                 c.drawPath(path, p);
+                path.reset();
+                path.moveTo(cx - s * .65f, cy - s * .55f); path.lineTo(cx - s * .55f, cy + s * .8f);
+                path.quadTo(cx - s * .53f, cy + s * .95f, cx - s * .38f, cy + s * .95f);
+                path.lineTo(cx + s * .38f, cy + s * .95f);
+                path.quadTo(cx + s * .53f, cy + s * .95f, cx + s * .55f, cy + s * .8f);
+                path.lineTo(cx + s * .65f, cy - s * .55f);
+                c.drawPath(path, p);
+                if (kind == TRASH) {
+                    c.drawLine(cx - s * .2f, cy - s * .2f, cx - s * .2f, cy + s * .6f, p);
+                    c.drawLine(cx + s * .2f, cy - s * .2f, cx + s * .2f, cy + s * .6f, p);
+                } else {
+                    c.drawLine(cx, cy + s * .6f, cx, cy - s * .15f, p);
+                    path.reset();
+                    path.moveTo(cx - s * .25f, cy + s * .08f); path.lineTo(cx, cy - s * .18f); path.lineTo(cx + s * .25f, cy + s * .08f);
+                    c.drawPath(path, p);
+                }
+                break;
+            }
+            case HOME:
+                path.reset();
+                path.moveTo(cx - s * .95f, cy + s * .05f); path.lineTo(cx, cy - s * .8f); path.lineTo(cx + s * .95f, cy + s * .05f);
+                c.drawPath(path, p);
+                path.reset();
+                path.moveTo(cx - s * .65f, cy - s * .15f); path.lineTo(cx - s * .65f, cy + s * .8f); path.lineTo(cx + s * .65f, cy + s * .8f); path.lineTo(cx + s * .65f, cy - s * .15f);
+                c.drawPath(path, p);
+                break;
+            case DOC:
+                path.reset();
+                path.moveTo(cx - s * .6f, cy - s * .9f); path.lineTo(cx + s * .2f, cy - s * .9f); path.lineTo(cx + s * .65f, cy - s * .45f);
+                path.lineTo(cx + s * .65f, cy + s * .9f); path.lineTo(cx - s * .6f, cy + s * .9f); path.close();
+                c.drawPath(path, p);
+                c.drawLine(cx - s * .3f, cy + s * .05f, cx + s * .35f, cy + s * .05f, p);
+                c.drawLine(cx - s * .3f, cy + s * .45f, cx + s * .35f, cy + s * .45f, p);
+                break;
+            case APK:
+                c.drawArc(new RectF(cx - s * .7f, cy - s * .55f, cx + s * .7f, cy + s * .85f), 180, 180, false, p);
+                c.drawLine(cx - s * .7f, cy + s * .15f, cx + s * .7f, cy + s * .15f, p);
+                c.drawLine(cx - s * .45f, cy - s * .5f, cx - s * .65f, cy - s * .85f, p);
+                c.drawLine(cx + s * .45f, cy - s * .5f, cx + s * .65f, cy - s * .85f, p);
+                p.setStyle(Paint.Style.FILL);
+                c.drawCircle(cx - s * .28f, cy - s * .15f, s * .08f, p);
+                c.drawCircle(cx + s * .28f, cy - s * .15f, s * .08f, p);
+                break;
+            case NOTE:
+                c.drawLine(cx + s * .35f, cy - s * .8f, cx + s * .35f, cy + s * .45f, p);
+                c.drawLine(cx + s * .35f, cy - s * .8f, cx - s * .5f, cy - s * .55f, p);
+                c.drawLine(cx - s * .5f, cy - s * .55f, cx - s * .5f, cy + s * .6f, p);
+                p.setStyle(Paint.Style.FILL);
+                c.drawCircle(cx - s * .7f, cy + s * .6f, s * .3f, p);
+                c.drawCircle(cx + s * .15f, cy + s * .5f, s * .3f, p);
                 break;
             case INFO:
                 c.drawCircle(cx, cy, s * .9f, p);

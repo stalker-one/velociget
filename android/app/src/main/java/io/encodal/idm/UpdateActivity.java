@@ -172,6 +172,7 @@ public class UpdateActivity extends Activity {
         super.onDestroy();
     }
 
+    private boolean autoDone;
     private LinearLayout whatsCard;
     private TextView whatsTitle, whatsNew;
 
@@ -274,6 +275,7 @@ public class UpdateActivity extends Activity {
                     detail.setText("New version " + (fn.isEmpty() ? "" : "v" + fn + " ") + "(" + MainActivity.sizeText(fs) + ")");
                     apkUrl = fu; apkSize = fs;
                     action.setText("Update now");
+                    if (getIntent().getBooleanExtra("auto", false) && !autoDone) { autoDone = true; onAction(); }
                 } else {
                     status.setText("You're up to date");
                     detail.setText("This is the newest version.");

@@ -57,9 +57,12 @@ import java.util.concurrent.Executors;
  * List or grid view, sorting, multi-select, share, recycle bin.
  */
 public class DeviceFilesActivity extends Activity {
-    private static final int DOWNLOADS = 0, VIDEO = 1, IMAGE = 2, AUDIO = 3, FOLDERS = 4;
+    private static final int DOWNLOADS = 0, VIDEO = 1, IMAGE = 2, AUDIO = 3, FOLDERS = 4, HOME = 5, DOCS = 6, APKS = 7;
     private static final int K_VIDEO = 1, K_IMAGE = 2, K_AUDIO = 3, K_OTHER = 5, K_DIR = 6;
-    private static final String[] TABS = {"Downloads", "Videos", "Images", "Audio", "Folders"};
+    private static final String[] TABS = {"Downloads", "Videos", "Images", "Audio", "Folders", "Home", "Documents", "APKs"};
+    private static final int[] ORDER = {HOME, DOWNLOADS, VIDEO, IMAGE, AUDIO, DOCS, APKS, FOLDERS};
+    private static boolean flat(int t) { return t == DOWNLOADS || t == DOCS || t == APKS; }
+    private EditText searchBox;
     private static final String[] SORTS = {"Date", "Name", "Size"};
 
     private static final class M {
@@ -75,7 +78,7 @@ public class DeviceFilesActivity extends Activity {
     }
 
     private int BG, CARD, TXT, SUB, LINE, FIELD, PRIMARY = 0xFF2563EB;
-    private int tab = DOWNLOADS, sortKey = 0;
+    private int tab = HOME, sortKey = 0;
     private boolean asc, grid, hidden, binMode, selMode;
     private String openFolder; // media tabs: null = folder overview, "*" = all
     private File dir;          // folders tab: null = storage list
@@ -144,6 +147,7 @@ public class DeviceFilesActivity extends Activity {
         search.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         search.setPadding(dp(14), dp(8), dp(14), dp(8));
         search.setBackground(rect(CARD, 12, LINE));
+        searchBox = search;
         search.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int b2, int c) { }
             public void onTextChanged(CharSequence s, int a, int b2, int c) { }
@@ -240,16 +244,20 @@ public class DeviceFilesActivity extends Activity {
             headRight.addView(hbtn(Ico.CLOSE, v -> { binMode = false; openFolder = null; drawHead(); reload(); }));
             return;
         }
-        headRight.addView(hbtn(Ico.SORT, v -> sortMenu()));
-        headRight.addView(hbtn(grid ? Ico.LIST : Ico.GRID, v -> { grid = !grid; Prefs.putBool(this, "dgrid", grid); drawHead(); render(); }));
-        headRight.addView(hbtn(Ico.SELECT, v -> { selMode = true; drawHead(); render(); }));
-        headRight.addView(hbtn(Ico.RESTORE, v -> { binMode = true; selected.clear(); drawHead(); reload(); }).color(0xFFFFFFFF));
+        if (searchBox != null) searchBox.setVisibility(tab == HOME ? View.GONE : View.VISIBLE);
+        if (tab != HOME) {
+            headRight.addView(hbtn(Ico.SORT, v -> sortMenu()));
+            headRight.addView(hbtn(grid ? Ico.LIST : Ico.GRID, v -> { grid = !grid; Prefs.putBool(this, "dgrid", grid); drawHead(); render(); }));
+            headRight.addView(hbtn(Ico.SELECT, v -> { selMode = true; drawHead(); render(); }));
+        }
+        headRight.addView(hbtn(Ico.BIN, v -> { binMode = true; selected.clear(); drawHead(); reload(); }).color(0xFFFFFFFF));
     }
 
     private void drawChips() {
         chips.removeAllViews();
-        for (int i = 0; i < TABS.length; i++) {
-            final int idx = i;
+        for (int oi = 0; oi < ORDER.length; oi++) {
+            final int idx = ORDER[oi];
+            final int i = idx;
             TextView c = tv(TABS[i], 13, i == tab ? Color.WHITE : TXT, true);
             c.setGravity(Gravity.CENTER);
             c.setPadding(dp(16), dp(7), dp(16), dp(7));
@@ -277,23 +285,18 @@ public class DeviceFilesActivity extends Activity {
         if (content == null) return;
         final int g = ++gen;
         if (binMode) { loadBin(g); return; }
+        if (tab == HOME) { render(); dashLoad(g); return; }
         if (tab == FOLDERS) { render(); return; }
         if (!hasMedia()) { render(); return; }
         final int t = tab;
         // show the last known list at once, then refresh quietly in the background
         List<M> known = CACHED.get(t);
         if (known != null) { media.clear(); media.addAll(known); render(); }
-        final String dlPath = Environment.DIRECTORY_DOWNLOADS + "/" + Prefs.folder(this) + "/";
         new Thread(() -> {
             List<M> list = new ArrayList<>();
-            Uri base;
-            String sel = null;
-            String[] args = null;
-            if (t == DOWNLOADS) {
-                base = MediaStore.Downloads.EXTERNAL_CONTENT_URI;
-                sel = "relative_path LIKE ? AND is_pending=0";
-                args = new String[]{dlPath + "%"};
-            } else base = t == VIDEO ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI : t == IMAGE ? MediaStore.Images.Media.EXTERNAL_CONTENT_URI : MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
+            final Uri base = baseUri(t);
+            final String sel = selFor(t);
+            final String[] args = argsFor(t);
             boolean hasDur = t == VIDEO || t == AUDIO;
             String[] cols = hasDur
                     ? new String[]{"_id", "_display_name", "mime_type", "_size", "date_modified", "relative_path", "_data", "duration"}
@@ -322,6 +325,231 @@ public class DeviceFilesActivity extends Activity {
                 media.clear(); media.addAll(list); render();
             });
         }).start();
+    }
+
+
+    private Uri baseUri(int t) {
+        if (t == DOWNLOADS) return MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+        if (t == DOCS || t == APKS) return MediaStore.Files.getContentUri("external");
+        return t == VIDEO ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI : t == IMAGE ? MediaStore.Images.Media.EXTERNAL_CONTENT_URI : MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
+    }
+
+    private String selFor(int t) {
+        if (t == DOWNLOADS) return "relative_path LIKE ? AND is_pending=0";
+        if (t == APKS) return "is_pending=0 AND (mime_type=? OR _display_name LIKE ?)";
+        if (t == DOCS) return "is_pending=0 AND media_type=0 AND mime_type IS NOT NULL AND (mime_type LIKE 'application/%' OR mime_type LIKE 'text/%') AND mime_type<>'application/vnd.android.package-archive' AND mime_type<>'application/octet-stream' AND _display_name NOT LIKE '%.apk'";
+        return null;
+    }
+
+    private String[] argsFor(int t) {
+        if (t == DOWNLOADS) return new String[]{Environment.DIRECTORY_DOWNLOADS + "/" + Prefs.folder(this) + "/%"};
+        if (t == APKS) return new String[]{"application/vnd.android.package-archive", "%.apk"};
+        return null;
+    }
+
+    // ---------------------------------------------------------------- dashboard (home)
+
+    private static final long[] D_CNT = new long[8], D_SZ = new long[8];
+    private static List<M> D_RECENT = new ArrayList<>();
+    private static boolean dReady;
+
+    private void dashLoad(final int g) {
+        new Thread(() -> {
+            if (!hasMedia()) return;
+            long[] cnt = new long[8], sz = new long[8];
+            int[] ts = {DOWNLOADS, VIDEO, IMAGE, AUDIO, DOCS, APKS};
+            for (int t : ts) {
+                try (Cursor c = getContentResolver().query(baseUri(t), new String[]{"_size"}, selFor(t), argsFor(t), null)) {
+                    while (c != null && c.moveToNext()) { cnt[t]++; sz[t] += c.getLong(0); }
+                } catch (Exception ignored) { }
+            }
+            List<M> recent = new ArrayList<>();
+            try {
+                Bundle q = new Bundle();
+                q.putString(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION, "media_type IN (1,2,3) AND is_pending=0");
+                q.putStringArray(android.content.ContentResolver.QUERY_ARG_SORT_COLUMNS, new String[]{"date_modified"});
+                q.putInt(android.content.ContentResolver.QUERY_ARG_SORT_DIRECTION, android.content.ContentResolver.QUERY_SORT_DIRECTION_DESCENDING);
+                q.putInt(android.content.ContentResolver.QUERY_ARG_LIMIT, 14);
+                Uri files = MediaStore.Files.getContentUri("external");
+                try (Cursor c = getContentResolver().query(files, new String[]{"_id", "_display_name", "mime_type", "_size", "date_modified", "relative_path", "_data", "media_type"}, q, null)) {
+                    while (c != null && c.moveToNext()) {
+                        M m = new M();
+                        m.name = c.getString(1) == null ? "" : c.getString(1);
+                        m.mime = c.getString(2) == null ? "" : c.getString(2);
+                        m.size = c.getLong(3);
+                        m.date = c.getLong(4) * 1000L;
+                        String rp = c.getString(5);
+                        m.folder = rp == null || rp.isEmpty() ? "Other" : rp.replaceAll("/+$", "");
+                        m.path = c.getString(6) == null ? "" : c.getString(6);
+                        int mt = c.getInt(7);
+                        m.kind = mt == 3 ? K_VIDEO : mt == 1 ? K_IMAGE : K_AUDIO;
+                        Uri tb = mt == 3 ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI : mt == 1 ? MediaStore.Images.Media.EXTERNAL_CONTENT_URI : MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
+                        m.uri = ContentUris.withAppendedId(tb, c.getLong(0));
+                        recent.add(m);
+                    }
+                }
+            } catch (Exception ignored) { }
+            runOnUiThread(() -> {
+                System.arraycopy(cnt, 0, D_CNT, 0, 8);
+                System.arraycopy(sz, 0, D_SZ, 0, 8);
+                D_RECENT = recent;
+                dReady = true;
+                if (g == gen && tab == HOME && !binMode && !isDestroyed()) render();
+            });
+        }).start();
+    }
+
+    private TextView section(String t) {
+        TextView h = tv(t, 13, SUB, true);
+        h.setPadding(dp(4), dp(14), 0, dp(6));
+        return h;
+    }
+
+    private void dashboard() {
+        sub.setText("Your phone's files at a glance");
+        if (!hasMedia()) { permissionCard("Allow access to your videos, pictures and audio so the dashboard can show them.", "Allow access", v -> askMedia()); return; }
+        content.addView(dashStorage(), rowLp());
+
+        content.addView(section("Categories"));
+        int[][] cat = {{DOWNLOADS, Ico.DOWNLOAD, 0xFF2563EB}, {VIDEO, Ico.MOVIE, 0xFFEF4444}, {IMAGE, Ico.PICTURE, 0xFF10B981}, {AUDIO, Ico.NOTE, 0xFFF59E0B},
+                {DOCS, Ico.DOC, 0xFF8B5CF6}, {APKS, Ico.APK, 0xFF22C55E}, {FOLDERS, Ico.FOLDER, 0xFF0EA5E9}, {-1, Ico.BIN, 0xFF64748B}};
+        LinearLayout rowL = null;
+        for (int i = 0; i < cat.length; i++) {
+            if (i % 2 == 0) {
+                rowL = new LinearLayout(this);
+                LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
+                rp.bottomMargin = dp(8);
+                content.addView(rowL, rp);
+            }
+            final int t = cat[i][0];
+            String name = t < 0 ? "Recycle bin" : TABS[t];
+            String info = t < 0 ? "Kept for 30 days" : t == FOLDERS ? "Browse all folders" : !dReady ? "…" : D_CNT[t] + " items · " + MainActivity.sizeText(D_SZ[t]);
+            LinearLayout tile = new LinearLayout(this);
+            tile.setGravity(Gravity.CENTER_VERTICAL);
+            tile.setPadding(dp(10), dp(10), dp(8), dp(10));
+            tile.setBackground(rect(CARD, 14, LINE));
+            Ico ic = new Ico(this, cat[i][1]);
+            ic.setBackground(rect(cat[i][2], 12, 0));
+            tile.addView(ic, new LinearLayout.LayoutParams(dp(42), dp(42)));
+            LinearLayout tx = new LinearLayout(this);
+            tx.setOrientation(LinearLayout.VERTICAL);
+            tx.setPadding(dp(10), 0, 0, 0);
+            TextView n = tv(name, 14, TXT, true);
+            n.setSingleLine(true);
+            tx.addView(n);
+            TextView in = tv(info, 11, SUB, false);
+            in.setSingleLine(true);
+            tx.addView(in);
+            tile.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
+            tile.setOnClickListener(v -> {
+                if (t < 0) { binMode = true; selected.clear(); drawHead(); reload(); return; }
+                tab = t; openFolder = null; query = ""; if (t == FOLDERS) dir = null; endSelect(); drawChips(); drawHead(); reload();
+            });
+            LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, -2, 1);
+            if (i % 2 == 0) tp.rightMargin = dp(8);
+            rowL.addView(tile, tp);
+        }
+
+        if (!D_RECENT.isEmpty()) {
+            content.addView(section("Recent files"));
+            HorizontalScrollView hs = new HorizontalScrollView(this);
+            hs.setHorizontalScrollBarEnabled(false);
+            LinearLayout strip = new LinearLayout(this);
+            final List<M> rec = D_RECENT;
+            int side = dp(104);
+            for (M m : rec) {
+                FrameLayout f = new FrameLayout(this);
+                f.addView(thumb(m, side), new FrameLayout.LayoutParams(-1, -1));
+                TextView nm = tv(m.name, 10, Color.WHITE, true);
+                nm.setSingleLine(true);
+                nm.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+                nm.setPadding(dp(6), dp(16), dp(6), dp(5));
+                nm.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, new int[]{0xCC000000, 0x00000000}));
+                f.addView(nm, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+                f.setOnClickListener(v -> tap(m, rec));
+                LinearLayout.LayoutParams fp = new LinearLayout.LayoutParams(side, side);
+                fp.rightMargin = dp(8);
+                strip.addView(f, fp);
+            }
+            hs.addView(strip);
+            content.addView(hs);
+        }
+
+        content.addView(section("Quick access"));
+        String[][] q = {{"Download", Environment.DIRECTORY_DOWNLOADS}, {"DCIM", Environment.DIRECTORY_DCIM}, {"Movies", Environment.DIRECTORY_MOVIES}, {"Pictures", Environment.DIRECTORY_PICTURES}, {"Music", Environment.DIRECTORY_MUSIC}, {"Documents", Environment.DIRECTORY_DOCUMENTS}};
+        HorizontalScrollView qs = new HorizontalScrollView(this);
+        qs.setHorizontalScrollBarEnabled(false);
+        LinearLayout ql = new LinearLayout(this);
+        for (String[] e : q) {
+            final File f = Environment.getExternalStoragePublicDirectory(e[1]);
+            if (f == null || !f.isDirectory()) continue;
+            TextView c = tv("  " + e[0] + "  ", 13, TXT, true);
+            c.setGravity(Gravity.CENTER);
+            c.setPadding(dp(14), dp(9), dp(14), dp(9));
+            c.setBackground(rect(CARD, 20, LINE));
+            c.setOnClickListener(v -> { tab = FOLDERS; dir = f; query = ""; drawChips(); drawHead(); reload(); });
+            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-2, -2);
+            cp.rightMargin = dp(6);
+            ql.addView(c, cp);
+        }
+        qs.addView(ql);
+        content.addView(qs);
+    }
+
+    /** Big storage card: used / free and a bar split by kind of file. */
+    private View dashStorage() {
+        File root = Environment.getExternalStorageDirectory();
+        long total = root.getTotalSpace(), free = root.getFreeSpace(), used = Math.max(0, total - free);
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setPadding(dp(16), dp(14), dp(16), dp(14));
+        c.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xFF1D4ED8, 0xFF3B82F6}));
+        ((GradientDrawable) c.getBackground()).setCornerRadius(dp(18));
+        TextView t1 = tv("Internal storage", 13, 0xCCFFFFFF, true);
+        c.addView(t1);
+        TextView t2 = tv(MainActivity.sizeText(used) + " used", 24, Color.WHITE, true);
+        c.addView(t2);
+        TextView t3 = tv("of " + MainActivity.sizeText(total) + " · " + MainActivity.sizeText(free) + " free", 12, 0xCCFFFFFF, false);
+        c.addView(t3);
+        LinearLayout bar = new LinearLayout(this);
+        bar.setBackground(rect(0x33FFFFFF, 6, 0));
+        bar.setClipToOutline(true);
+        long[] parts = {D_SZ[VIDEO], D_SZ[IMAGE], D_SZ[AUDIO], D_SZ[DOCS] + D_SZ[APKS]};
+        int[] cols = {0xFFFCA5A5, 0xFF6EE7B7, 0xFFFCD34D, 0xFFC4B5FD};
+        String[] names = {"Videos", "Pictures", "Audio", "Files"};
+        long known = 0;
+        for (long p : parts) known += p;
+        long other = Math.max(0, used - known);
+        long scale = Math.max(1, total);
+        for (int i = 0; i < parts.length; i++) {
+            if (parts[i] <= 0) continue;
+            View v = new View(this);
+            v.setBackgroundColor(cols[i]);
+            bar.addView(v, new LinearLayout.LayoutParams(0, -1, parts[i] * 1000f / scale));
+        }
+        if (other > 0) {
+            View v = new View(this);
+            v.setBackgroundColor(0xFFFFFFFF);
+            bar.addView(v, new LinearLayout.LayoutParams(0, -1, other * 1000f / scale));
+        }
+        View rest = new View(this);
+        bar.addView(rest, new LinearLayout.LayoutParams(0, -1, Math.max(0f, free * 1000f / scale)));
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, dp(10));
+        bp.topMargin = dp(12);
+        c.addView(bar, bp);
+        LinearLayout lg = new LinearLayout(this);
+        lg.setPadding(0, dp(8), 0, 0);
+        for (int i = 0; i < parts.length; i++) {
+            if (!dReady) break;
+            TextView d = tv("● " + names[i] + " " + MainActivity.sizeText(parts[i]), 10, cols[i], true);
+            d.setPadding(0, 0, dp(10), 0);
+            lg.addView(d);
+        }
+        HorizontalScrollView lgs = new HorizontalScrollView(this);
+        lgs.setHorizontalScrollBarEnabled(false);
+        lgs.addView(lg);
+        c.addView(lgs);
+        return c;
     }
 
     private static boolean sameList(List<M> a, List<M> b) {
@@ -395,12 +623,13 @@ public class DeviceFilesActivity extends Activity {
     private void render() {
         paintGen++;
         content.removeAllViews();
-        if (!selMode) title.setText(binMode ? "Recycle bin" : tab == FOLDERS ? "Folders" : openFolder == null || tab == DOWNLOADS ? TABS[tab] : openFolder.equals("*") ? "All " + TABS[tab].toLowerCase(Locale.US) : lastPart(openFolder));
+        if (!selMode) title.setText(binMode ? "Recycle bin" : tab == FOLDERS ? "Folders" : tab == HOME ? "Files" : openFolder == null || flat(tab) ? TABS[tab] : openFolder.equals("*") ? "All " + TABS[tab].toLowerCase(Locale.US) : lastPart(openFolder));
         if (binMode) { binList(); return; }
+        if (tab == HOME) { dashboard(); return; }
         if (tab == FOLDERS) { folders(); return; }
         if (!hasMedia()) { permissionCard("Allow access to your videos, pictures and audio so they can be listed here.", "Allow access", v -> askMedia()); return; }
-        if (media.isEmpty()) { empty(tab == DOWNLOADS ? "Nothing downloaded yet.\nFinished downloads appear here." : "Nothing found here yet."); return; }
-        if (tab != DOWNLOADS && openFolder == null && query.isEmpty()) overview(); else list();
+        if (media.isEmpty()) { empty(tab == DOWNLOADS ? "Nothing downloaded yet.\nFinished downloads appear here." : tab == DOCS || tab == APKS ? "Nothing found here yet.\nDocuments and APK files need \"All files access\"." : "Nothing found here yet."); return; }
+        if (!flat(tab) && openFolder == null && query.isEmpty()) overview(); else list();
     }
 
     private void overview() {
@@ -409,10 +638,20 @@ public class DeviceFilesActivity extends Activity {
         long total = 0;
         for (M m : media) total += m.size;
         sub.setText(media.size() + " items · " + g.size() + " folders · " + MainActivity.sizeText(total));
-        addFolderRow("All " + TABS[tab].toLowerCase(Locale.US), media.size() + " items", media.get(0), "*");
-        for (Map.Entry<String, List<M>> e : g.entrySet()) {
-            addFolderRow(lastPart(e.getKey()), e.getValue().size() + " items · " + e.getKey(), e.getValue().get(0), e.getKey());
+        if (!grid) {
+            addFolderRow("All " + TABS[tab].toLowerCase(Locale.US), media.size() + " items", media.get(0), "*");
+            for (Map.Entry<String, List<M>> e : g.entrySet()) {
+                addFolderRow(lastPart(e.getKey()), e.getValue().size() + " items · " + e.getKey(), e.getValue().get(0), e.getKey());
+            }
+            return;
         }
+        // grid: two big tiles per line, the first picture of the folder as the cover
+        List<View> tiles = new ArrayList<>();
+        tiles.add(folderTile(thumb(media.get(0), dp(150)), "All " + TABS[tab].toLowerCase(Locale.US), media.size() + " items", v -> { openFolder = "*"; render(); }, null));
+        for (final Map.Entry<String, List<M>> e : g.entrySet()) {
+            tiles.add(folderTile(thumb(e.getValue().get(0), dp(150)), lastPart(e.getKey()), e.getValue().size() + " items", v -> { openFolder = e.getKey(); render(); }, null));
+        }
+        addTileRows(tiles);
     }
 
     private void addFolderRow(String name, String subText, final M first, final String key) {
@@ -435,7 +674,7 @@ public class DeviceFilesActivity extends Activity {
     private List<M> shownList() {
         List<M> shown = new ArrayList<>();
         for (M m : media) {
-            if (openFolder != null && !openFolder.equals("*") && tab != DOWNLOADS && !openFolder.equals(m.folder)) continue;
+            if (openFolder != null && !openFolder.equals("*") && !flat(tab) && !openFolder.equals(m.folder)) continue;
             if (!query.isEmpty() && !m.name.toLowerCase(Locale.US).contains(query)) continue;
             shown.add(m);
         }
@@ -590,7 +829,7 @@ public class DeviceFilesActivity extends Activity {
                 for (M m : sortedItems) (m.kind == K_DIR ? dirs : files).add(m);
                 int nd = dirs.size();
                 sub.setText(nd + " folders · " + files.size() + " files");
-                chunk(nd, n -> dirRow(dirs.get(n), sortedItems), n -> rowLp(), () -> fill(files, sortedItems));
+                fillDirs(dirs, sortedItems, () -> fill(files, sortedItems));
             });
         }).start();
     }
@@ -624,6 +863,71 @@ public class DeviceFilesActivity extends Activity {
         t.setPadding(0, dp(6), 0, 0);
         c.addView(t);
         return c;
+    }
+
+    /** A square-ish card for the grid view of folders: big picture on top, name and details below. */
+    private View folderTile(View visual, String name, String subText, View.OnClickListener click, View.OnLongClickListener lc) {
+        LinearLayout t = new LinearLayout(this);
+        t.setOrientation(LinearLayout.VERTICAL);
+        t.setPadding(dp(6), dp(6), dp(6), dp(8));
+        t.setBackground(rect(CARD, 14, LINE));
+        t.addView(visual, new LinearLayout.LayoutParams(-1, dp(92)));
+        TextView n = tv(name, 13, TXT, true);
+        n.setSingleLine(true);
+        n.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        n.setPadding(dp(4), dp(6), dp(4), 0);
+        t.addView(n);
+        TextView s2 = tv(subText, 11, SUB, false);
+        s2.setSingleLine(true);
+        s2.setPadding(dp(4), 0, dp(4), 0);
+        t.addView(s2);
+        t.setTag(s2);
+        t.setOnClickListener(click);
+        if (lc != null) t.setOnLongClickListener(lc);
+        return t;
+    }
+
+    private void addTileRows(List<View> tiles) {
+        LinearLayout r = null;
+        for (int i = 0; i < tiles.size(); i++) {
+            if (i % 2 == 0) {
+                r = new LinearLayout(this);
+                LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
+                rp.bottomMargin = dp(8);
+                content.addView(r, rp);
+            }
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+            if (i % 2 == 0) lp.rightMargin = dp(8);
+            r.addView(tiles.get(i), lp);
+        }
+        if (tiles.size() % 2 == 1) r.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+    }
+
+    private View dirTile(final M m) {
+        final String when = m.date > 0 ? DateFormat.getDateInstance(DateFormat.MEDIUM).format(new Date(m.date)) : "";
+        final View t = folderTile(icoBox(Ico.FOLDER, 0xFFF59E0B), m.name, when, v -> { if (selMode) toggle(m); else { dir = m.file; query = ""; render(); } }, v -> { startSelect(m); return true; });
+        pool.execute(() -> {
+            String[] ch = m.file.list();
+            final String txt = (ch == null ? 0 : ch.length) + " items" + (when.isEmpty() ? "" : " · " + when);
+            runOnUiThread(() -> ((TextView) t.getTag()).setText(txt));
+        });
+        return t;
+    }
+
+    /** Folders as rows or as a 2-column grid, then the files below. */
+    private void fillDirs(final List<M> dirs, final List<M> all, final Runnable done) {
+        if (!grid) { chunk(dirs.size(), n -> dirRow(dirs.get(n), all), n -> rowLp(), done); return; }
+        final int total = (dirs.size() + 1) / 2;
+        chunk(total, rw -> {
+            LinearLayout r = new LinearLayout(this);
+            for (int c = 0; c < 2; c++) {
+                int n = rw * 2 + c;
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+                if (c == 0) lp.rightMargin = dp(8);
+                r.addView(n < dirs.size() ? dirTile(dirs.get(n)) : new View(this), lp);
+            }
+            return r;
+        }, rw -> { LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2); rp.bottomMargin = dp(8); return rp; }, done);
     }
 
     private View dirRow(final M m, final List<M> playlist) {
@@ -1313,9 +1617,12 @@ public class DeviceFilesActivity extends Activity {
                 render();
                 return;
             }
-        } else if (openFolder != null && tab != DOWNLOADS) {
+        } else if (openFolder != null && !flat(tab)) {
             openFolder = null;
             render();
+            return;
+        } else if (tab != HOME) {
+            tab = HOME; openFolder = null; query = ""; drawChips(); drawHead(); reload();
             return;
         }
         sTab = -1; sOpen = null; sDir = null;

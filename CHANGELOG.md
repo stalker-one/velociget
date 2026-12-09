@@ -1,3 +1,12 @@
+## v0.15.0
+- Fixed: in the YouTube-style player the next video (for example a 1440x2560 file) said "This video can't be played" while the same file played when opened directly. Every video now gets a fresh picture surface, and if the phone's hardware decoder refuses a file the player retries once with the built-in FFmpeg decoder. If it still fails, the reason is shown on screen
+- Vertical videos get a taller player area (like the YouTube app) instead of a thin strip
+- Update dialog: "Update now" starts downloading at once inside the app (no extra tap), then Android asks to install
+- Files: new Home dashboard - storage card with a bar split into videos / pictures / audio / files, category tiles (Downloads, Videos, Images, Audio, Documents, APKs, Folders, Recycle bin) with counts and sizes, recent files strip, quick-access folders
+- Files: new Documents and APKs lists; Folders and media folders can be shown as a grid (two big tiles per line) or a list, with the same list / grid button as the files
+- Files: new recycle bin icon and a cleaner delete icon
+- Back from any list returns to Home
+
 ## v0.14.0
 - New YouTube-style player for downloaded videos: picture on top, title and channel below, speed / loop / autoplay / sound track / info chips, an "Up next" list of your other downloads, red seek bar, tap for controls, double-tap left or right for 10 seconds, full screen by the corner button or by turning the phone, mini window (picture-in-picture) when you leave the app. Opens from the Downloads list in the YouTube app and the Full list in IDM
 - YouTube quality list works like the YouTube app: one row per quality (2160p, 1440p, 1080p60, 720p, 480p, 360p...), the best sound is merged in automatically (no more picking a picture row and a sound row), sizes shown, then the sound-only rows. The first answer is used at once instead of waiting for the slower reader
