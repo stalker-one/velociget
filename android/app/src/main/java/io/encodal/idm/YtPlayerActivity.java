@@ -312,18 +312,21 @@ public class YtPlayerActivity extends Activity {
         stage.addView(toastV, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL | Gravity.TOP));
         ((FrameLayout.LayoutParams) toastV.getLayoutParams()).topMargin = dp(56);
 
-        // top: minimise (back) and picture-in-picture
+        // top: minimise on the left, the feature icons on the right (sized from the screen width so they fit every phone)
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
         Glyph down = new Glyph(this, Glyph.DOWN);
         down.setOnClickListener(v -> onBackPressed());
-        top.addView(down, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        top.addView(down, new LinearLayout.LayoutParams(dp(44), dp(44)));
         top.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
-        Glyph pip = new Glyph(this, Glyph.PIP);
-        pip.setOnClickListener(v -> { userPaused = false; onUserLeaveHint(); });
-        top.addView(pip, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        top.addView(ibtn(Ico.CC, v -> trackMenu(false)));
+        top.addView(ibtn(Ico.TRACKS, v -> trackMenu(true)));
+        top.addView(ibtn(Ico.ASPECT, v -> aspectChip.performClick()));
+        top.addView(ibtn(Ico.HEADSET, v -> goBackgroundAudio()));
+        top.addView(ibtn(Ico.PIP, v -> { userPaused = false; onUserLeaveHint(); }));
+        top.addView(ibtn(Ico.MORE, v -> moreMenu()));
         FrameLayout.LayoutParams tp = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP);
-        tp.setMargins(dp(4), dp(4), dp(8), 0);
+        tp.setMargins(dp(2), dp(2), dp(2), 0);
         stage.addView(top, tp);
         top.setTag("ctl");
 
@@ -358,9 +361,13 @@ public class YtPlayerActivity extends Activity {
         tr.addView(sl);
         tr.addView(durT);
         tr.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        tr.addView(ibtn(Ico.LOCK, v -> { locked = true; showControls(false); say("Locked", 1200); }));
+        muteBtn = ibtn(Ico.VOL, v -> setMuted(!muted));
+        tr.addView(muteBtn);
+        tr.addView(ibtn(Ico.SPEED, v -> speedMenu()));
         fullBtn = new Glyph(this, Glyph.FULL);
         fullBtn.setOnClickListener(v -> setFull(!full, true));
-        tr.addView(fullBtn, new LinearLayout.LayoutParams(dp(36), dp(36)));
+        tr.addView(fullBtn, new LinearLayout.LayoutParams(isz(), isz()));
         bot.addView(tr, new LinearLayout.LayoutParams(-1, -2));
         seek = new SeekBar(this);
         seek.setProgressTintList(android.content.res.ColorStateList.valueOf(RED));
@@ -467,6 +474,34 @@ public class YtPlayerActivity extends Activity {
 
     private final Runnable hideUnlock = () -> { if (unlockPill != null) unlockPill.setVisibility(View.GONE); };
 
+    private Ico muteBtn;
+
+    /** Icon size from the screen width: 36-44 dp, so six icons always fit next to the minimise arrow. */
+    private int isz() {
+        float wdp = getResources().getDisplayMetrics().widthPixels / getResources().getDisplayMetrics().density;
+        return dp(Math.round(Math.max(34, Math.min(44, wdp / 8.5f))));
+    }
+
+    private Ico ibtn(int kind, View.OnClickListener l) {
+        Ico i = new Ico(this, kind);
+        i.setOnClickListener(l);
+        i.setLayoutParams(new LinearLayout.LayoutParams(isz(), isz()));
+        return i;
+    }
+
+    /** Everything that does not have its own icon on the picture. */
+    private void moreMenu() {
+        final String[] n = {"Playback speed", loop ? "Loop: on" : "Loop: off", auto ? "Autoplay: on" : "Autoplay: off", "Background audio", sleepAt > 0 ? "Sleep timer: on" : "Sleep timer", "Video details"};
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("More").setItems(n, (d, w) -> {
+            if (w == 0) speedMenu();
+            else if (w == 1) loopChip.performClick();
+            else if (w == 2) autoChip.performClick();
+            else if (w == 3) goBackgroundAudio();
+            else if (w == 4) sleepMenu();
+            else info();
+        }).show();
+    }
+
     private void jump(int ms) {
         int d = video.getDuration();
         int to = Math.max(0, Math.min(d > 0 ? d : Integer.MAX_VALUE, video.getCurrentPosition() + ms));
@@ -556,8 +591,6 @@ public class YtPlayerActivity extends Activity {
             lp.rightMargin = dp(8);
             chips.addView(t, lp);
         }
-        hs.addView(chips);
-        body.addView(hs);
 
         View line = new View(this);
         line.setBackgroundColor(0xFF272727);
@@ -773,6 +806,7 @@ public class YtPlayerActivity extends Activity {
         muted = m;
         if (video != null) video.setVolumePct(muted ? 0 : 100);
         muteChip.setText(muted ? "Unmute" : "Mute");
+        if (muteBtn != null) muteBtn.setKind(muted ? Ico.MUTE : Ico.VOL);
         muteChip.setBackground(round(muted ? 0xFF3EA6FF : CARD, 18));
         muteChip.setTextColor(muted ? Color.BLACK : WHITE);
         if (bgOn) pushState();

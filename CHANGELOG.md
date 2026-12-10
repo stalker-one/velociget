@@ -1,3 +1,7 @@
+## v0.17.0
+- YouTube-style player: all features are now icons on the video itself (top: subtitles, sound track, aspect ratio, background audio, mini window, more; bottom: lock, mute, speed, full screen), sized from the screen width so they fit every phone. The chip row under the video is gone. "More" holds loop, autoplay, sleep timer, speed and video details
+- Update dialog now downloads and installs inside the dialog, without leaving the app: progress bar with speed, 4 parallel download parts for a quicker download, then Android's install confirmation. "Check for updates" in the YouTube Downloads settings uses the same dialog and says "You're up to date" when there is nothing new
+
 ## v0.16.0
 - YouTube-style player now has the full feature set of the main player: swipe up/down on the left for brightness, on the right for volume, swipe sideways to seek, double-tap left/right for 10 seconds, double-tap middle for play/pause; aspect ratio (Fit / Fill / Stretch / 16:9 / 4:3), rotate, subtitles (built-in tracks or add a file), sound track / language, mute, screen lock, sleep timer, speed, loop, autoplay, picture-in-picture
 - Background playback: the sound keeps playing when you leave the app or turn the screen off, with a notification (pause / next / mute / loop / mini window / close). The notification disappears as soon as you are back in the app. Can be switched off in Downloads settings

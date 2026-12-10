@@ -140,7 +140,7 @@ public class YtDownloadSettingsActivity extends Activity {
         String ver = "";
         try { ver = "Version " + getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignored) { }
         LinearLayout up = row("Check for updates", ver, Color.WHITE);
-        up.setOnClickListener(v -> startActivity(new android.content.Intent(this, UpdateActivity.class)));
+        up.setOnClickListener(v -> UpdateCheck.run(this, true, true));
 
         section("Storage & deletion");
         long ours = 0;
