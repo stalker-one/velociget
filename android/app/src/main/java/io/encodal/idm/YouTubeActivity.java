@@ -138,8 +138,8 @@ public class YouTubeActivity extends Activity {
         top.addView(ibtn(Ico.PIP, 0xFFFFFFFF, v -> enterPip()));
         PyEngine.warm(this);
         shortcutMode = getIntent().getBooleanExtra("shortcut", false);
-        top.addView(ibtn(Ico.LIST, 0xFFFBBF24, v -> showDownloaded()));
-        top.addView(ibtn(Ico.REFRESH, 0xFFFFFFFF, v -> wv.loadUrl("https://m.youtube.com/")));
+        top.addView(ibtn(Ico.DLIST, 0xFFFBBF24, v -> showDownloaded()));
+        top.addView(ibtn(Ico.HOME, 0xFFFFFFFF, v -> wv.loadUrl("https://m.youtube.com/")));
         root.addView(top, new LinearLayout.LayoutParams(-1, -2));
 
         bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);

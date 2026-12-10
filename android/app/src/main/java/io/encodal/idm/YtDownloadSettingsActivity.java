@@ -63,6 +63,7 @@ public class YtDownloadSettingsActivity extends Activity {
         root.addView(sv, new LinearLayout.LayoutParams(-1, -1));
         setContentView(root);
         build();
+        UpdateCheck.run(this, true);
     }
 
     @Override protected void onResume() { super.onResume(); build(); }
@@ -116,6 +117,30 @@ public class YtDownloadSettingsActivity extends Activity {
         wifi.addView(sw);
         wifi.setOnClickListener(v -> sw.toggle());
         page.addView(wifi);
+
+        section("Playback");
+        LinearLayout bgRow = new LinearLayout(this);
+        bgRow.setGravity(Gravity.CENTER_VERTICAL);
+        bgRow.setPadding(dp(16), dp(12), dp(16), dp(12));
+        LinearLayout bt = new LinearLayout(this);
+        bt.setOrientation(LinearLayout.VERTICAL);
+        bt.addView(text("Keep playing in the background", 17, Color.WHITE, false));
+        TextView bs = text("Sound continues with the screen off or in another app, with a notification", 13, YtDownloadsActivity.GREYT, false);
+        bs.setPadding(0, dp(2), 0, 0);
+        bt.addView(bs);
+        bgRow.addView(bt, new LinearLayout.LayoutParams(0, -2, 1));
+        final Switch bsw = new Switch(this);
+        bsw.setChecked(Prefs.getBool(this, "yt_bg_play", true));
+        bsw.setOnCheckedChangeListener((v, on) -> Prefs.putBool(this, "yt_bg_play", on));
+        bgRow.addView(bsw);
+        bgRow.setOnClickListener(v -> bsw.toggle());
+        page.addView(bgRow);
+
+        section("App updates");
+        String ver = "";
+        try { ver = "Version " + getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignored) { }
+        LinearLayout up = row("Check for updates", ver, Color.WHITE);
+        up.setOnClickListener(v -> startActivity(new android.content.Intent(this, UpdateActivity.class)));
 
         section("Storage & deletion");
         long ours = 0;

@@ -1,6 +1,9 @@
 package io.encodal.idm;
 
 import android.app.Activity;
+import android.content.BroadcastReceiver;
+import android.content.IntentFilter;
+import android.media.AudioManager;
 import android.app.AlertDialog;
 import android.app.PictureInPictureParams;
 import android.content.Context;
@@ -62,7 +65,12 @@ public class YtPlayerActivity extends Activity {
     private Glyph playBtn, fullBtn;
     private ProgressBar spinner;
     private View scrim;
-    private int playToken;
+    private int playToken, aspect, swipeSeekMs;
+    private boolean locked, muted, bgOn;
+    private long sleepAt;
+    private TextView subView, aspectChip, muteChip, bgChip, sleepChip, unlockPill;
+    private BroadcastReceiver rx;
+    private String curMode = "audio";
     private boolean seeking, shown = true, full, loop, auto = true, userPaused, ended, inPip;
     private float speed = 1f;
     private final Handler h = new Handler(Looper.getMainLooper());
@@ -75,6 +83,13 @@ public class YtPlayerActivity extends Activity {
                 if (d > 0) { seek.setMax(d); seek.setProgress(p); durT.setText(YtDownloadsActivity.clock(d)); }
                 curT.setText(YtDownloadsActivity.clock(p));
                 playBtn.kind(video.isPlaying() ? Glyph.PAUSE : (ended ? Glyph.REPLAY : Glyph.PLAY));
+            }
+            if (sleepAt > 0 && System.currentTimeMillis() >= sleepAt) {
+                sleepAt = 0;
+                if (sleepChip != null) sleepChip.setText("Sleep timer");
+                if (video != null) video.pause();
+                say("Sleep timer: paused", 2500);
+                BgPlayService.refresh(YtPlayerActivity.this, clean(names.get(idx)), false);
             }
             h.postDelayed(this, 500);
         }
@@ -232,12 +247,9 @@ public class YtPlayerActivity extends Activity {
 
     @Override
     protected void onUserLeaveHint() {
-        if (video != null && video.isPlaying() && Build.VERSION.SDK_INT >= 26 && !userPaused) {
-            try {
-                int vw = Math.max(1, video.getVideoW()), vh = Math.max(1, video.getVideoH());
-                float r = Math.max(0.42f, Math.min(2.38f, vw / (float) vh));
-                enterPictureInPictureMode(new PictureInPictureParams.Builder().setAspectRatio(new Rational(Math.round(r * 100), 100)).build());
-            } catch (Throwable ignored) { }
+        if (video != null && video.isPlaying() && Build.VERSION.SDK_INT >= 26 && !userPaused && !bgOn) {
+            curMode = "pip";
+            enterPipNow();
         }
     }
 
@@ -250,9 +262,19 @@ public class YtPlayerActivity extends Activity {
     }
 
     @Override
+    protected void onStart() {
+        super.onStart();
+        if (!inPip) stopBg();            // back in the app: the notification goes away
+    }
+
+    @Override
     protected void onStop() {
         super.onStop();
-        if (!inPip && video != null && video.isPlaying()) video.pause();
+        if (video == null) return;
+        if (video.isPlaying()) {
+            if (Prefs.getBool(this, "yt_bg_play", true) || inPip) { if (!inPip) curMode = "audio"; startBg(); }
+            else video.pause();
+        }
     }
 
     @Override
@@ -260,6 +282,7 @@ public class YtPlayerActivity extends Activity {
         super.onDestroy();
         h.removeCallbacksAndMessages(null);
         pool.shutdownNow();
+        stopBg();
         if (video != null) video.stopPlayback();
     }
 
@@ -355,19 +378,94 @@ public class YtPlayerActivity extends Activity {
         stage.addView(bot, bp);
         bot.setTag("ctl");
 
-        // taps: one tap shows / hides the controls, a double tap on the left / right half jumps 10 seconds
+        // touch: tap = controls, double tap = 10 s (left / right) or play / pause (middle), swipe up/down on the left = brightness,
+        // on the right = volume, swipe sideways = seek
+        final AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
+        final int vmax = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
         final GestureDetector gd = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
-            @Override public boolean onDown(MotionEvent e) { return true; }
-            @Override public boolean onSingleTapConfirmed(MotionEvent e) { showControls(!shown); return true; }
+            float startBright, seekDelta;
+            int startVol, mode; // 1 brightness, 2 volume, 3 seek
+
+            @Override public boolean onDown(MotionEvent e) {
+                mode = 0; seekDelta = 0; swipeSeekMs = 0;
+                WindowManager.LayoutParams lp = getWindow().getAttributes();
+                startBright = lp.screenBrightness < 0 ? 0.5f : lp.screenBrightness;
+                startVol = am.getStreamVolume(AudioManager.STREAM_MUSIC);
+                return true;
+            }
+            @Override public boolean onSingleTapConfirmed(MotionEvent e) {
+                if (locked) { unlockPill.setVisibility(View.VISIBLE); h.removeCallbacks(hideUnlock); h.postDelayed(hideUnlock, 2500); return true; }
+                showControls(!shown);
+                return true;
+            }
             @Override public boolean onDoubleTap(MotionEvent e) {
-                boolean right = e.getX() > stage.getWidth() / 2f;
-                jump(right ? 10000 : -10000);
+                if (locked) return true;
+                float x = e.getX() / Math.max(1, stage.getWidth());
+                if (x < 0.35f) jump(-10000);
+                else if (x > 0.65f) jump(10000);
+                else toggle();
+                return true;
+            }
+            @Override public boolean onScroll(MotionEvent a, MotionEvent b, float dx, float dy) {
+                if (locked || a == null || b == null || video == null) return false;
+                float tx = b.getX() - a.getX(), ty = b.getY() - a.getY();
+                if (mode == 0) {
+                    if (Math.abs(tx) < dp(14) && Math.abs(ty) < dp(14)) return true;
+                    mode = Math.abs(ty) > Math.abs(tx) ? (a.getX() < stage.getWidth() / 2f ? 1 : 2) : 3;
+                }
+                float hh = Math.max(dp(260), stage.getHeight());
+                if (mode == 1) {
+                    float v = Math.max(0.02f, Math.min(1f, startBright - ty / hh * 1.3f));
+                    WindowManager.LayoutParams lp = getWindow().getAttributes();
+                    lp.screenBrightness = v;
+                    getWindow().setAttributes(lp);
+                    say("Brightness " + Math.round(v * 100) + "%", 800);
+                } else if (mode == 2) {
+                    int v = Math.max(0, Math.min(vmax, Math.round(startVol - ty / hh * vmax * 1.3f)));
+                    am.setStreamVolume(AudioManager.STREAM_MUSIC, v, 0);
+                    say((v == 0 ? "Muted" : "Volume " + Math.round(v * 100f / vmax) + "%"), 800);
+                } else {
+                    seekDelta = tx / Math.max(1, stage.getWidth()) * 120000f;
+                    swipeSeekMs = Math.abs(seekDelta) > 500 ? (int) seekDelta : 0;
+                    int t = Math.max(0, Math.min(video.getDuration(), video.getCurrentPosition() + (int) seekDelta));
+                    say((seekDelta >= 0 ? "+" : "−") + Math.abs(Math.round(seekDelta / 1000)) + "s   " + YtDownloadsActivity.clock(t), 800);
+                }
                 return true;
             }
         });
-        scrim.setOnTouchListener((v, e) -> gd.onTouchEvent(e));
+        scrim.setOnTouchListener((v, e) -> {
+            boolean r = gd.onTouchEvent(e);
+            int ac = e.getActionMasked();
+            if ((ac == MotionEvent.ACTION_UP || ac == MotionEvent.ACTION_CANCEL) && swipeSeekMs != 0 && video != null) {
+                int t = Math.max(0, Math.min(video.getDuration(), video.getCurrentPosition() + swipeSeekMs));
+                swipeSeekMs = 0;
+                ended = false;
+                video.seekTo(t);
+            }
+            return r;
+        });
+        // subtitles line and the unlock button
+        subView = new TextView(this);
+        subView.setTextColor(WHITE);
+        subView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        subView.setGravity(Gravity.CENTER);
+        subView.setShadowLayer(6, 0, 0, Color.BLACK);
+        subView.setBackgroundColor(0x66000000);
+        subView.setPadding(dp(10), dp(3), dp(10), dp(3));
+        subView.setVisibility(View.GONE);
+        FrameLayout.LayoutParams sp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        sp.bottomMargin = dp(56);
+        stage.addView(subView, sp);
+        unlockPill = text("Unlock", 14, WHITE, true);
+        unlockPill.setPadding(dp(18), dp(10), dp(18), dp(10));
+        unlockPill.setBackground(round(0xCC000000, 22));
+        unlockPill.setVisibility(View.GONE);
+        unlockPill.setOnClickListener(v -> { locked = false; unlockPill.setVisibility(View.GONE); showControls(true); say("Unlocked", 700); });
+        stage.addView(unlockPill, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
         scrim.setClickable(true);
     }
+
+    private final Runnable hideUnlock = () -> { if (unlockPill != null) unlockPill.setVisibility(View.GONE); };
 
     private void jump(int ms) {
         int d = video.getDuration();
@@ -435,13 +533,25 @@ public class YtPlayerActivity extends Activity {
         LinearLayout chips = new LinearLayout(this);
         chips.setPadding(dp(10), 0, dp(10), dp(8));
         speedChip = chip("Speed 1x", v -> speedMenu());
-        loopChip = chip("Loop: off", v -> { loop = !loop; loopChip.setText(loop ? "Loop: on" : "Loop: off"); loopChip.setBackground(round(loop ? 0xFF3EA6FF : CARD, 18)); loopChip.setTextColor(loop ? Color.BLACK : WHITE); });
+        loopChip = chip("Loop: off", v -> { loop = !loop; loopChip.setText(loop ? "Loop: on" : "Loop: off"); loopChip.setBackground(round(loop ? 0xFF3EA6FF : CARD, 18)); loopChip.setTextColor(loop ? Color.BLACK : WHITE); if (bgOn) pushState(); });
         autoChip = chip("Autoplay: on", v -> { auto = !auto; autoChip.setText(auto ? "Autoplay: on" : "Autoplay: off"); autoChip.setBackground(round(auto ? 0xFF3EA6FF : CARD, 18)); autoChip.setTextColor(auto ? Color.BLACK : WHITE); });
         autoChip.setBackground(round(0xFF3EA6FF, 18));
         autoChip.setTextColor(Color.BLACK);
+        aspectChip = chip("Aspect: Fit", v -> {
+            aspect = (aspect + 1) % 5;
+            video.setMode(aspect);
+            aspectChip.setText("Aspect: " + new String[]{"Fit", "Fill", "Stretch", "16:9", "4:3"}[aspect]);
+            say(new String[]{"Fit", "Fill (crop)", "Stretch", "16:9", "4:3"}[aspect], 700);
+        });
+        TextView rot = chip("Rotate", v -> setFull(!full, true));
+        TextView subs = chip("Subtitles", v -> trackMenu(false));
+        TextView audio = chip("Sound track", v -> trackMenu(true));
+        bgChip = chip("Background audio", v -> goBackgroundAudio());
+        muteChip = chip("Mute", v -> setMuted(!muted));
+        TextView lock = chip("Lock", v -> { locked = true; showControls(false); say("Locked", 1200); });
+        sleepChip = chip("Sleep timer", v -> sleepMenu());
         TextView info = chip("Info", v -> info());
-        TextView audio = chip("Sound track", v -> audioMenu());
-        for (TextView t : new TextView[]{speedChip, loopChip, autoChip, audio, info}) {
+        for (TextView t : new TextView[]{speedChip, aspectChip, rot, subs, audio, bgChip, loopChip, autoChip, muteChip, lock, sleepChip, info}) {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(36));
             lp.rightMargin = dp(8);
             chips.addView(t, lp);
@@ -555,6 +665,13 @@ public class YtPlayerActivity extends Activity {
         video = new PlayerView(this);
         stage.addView(video, 0, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
         final PlayerView pv = video;
+        pv.setMode(aspect);
+        subView.setVisibility(View.GONE);
+        pv.setOnCues(t -> runOnUiThread(() -> {
+            String x = t == null ? "" : t.toString().trim();
+            subView.setText(x);
+            subView.setVisibility(x.isEmpty() ? View.GONE : View.VISIBLE);
+        }));
         final int token = ++playToken;
         h.postDelayed(() -> {
             if (token != playToken || isDestroyed()) return;
@@ -568,6 +685,8 @@ public class YtPlayerActivity extends Activity {
                 if (token != playToken) return;
                 spinner.setVisibility(View.GONE);
                 if (speed != 1f) pv.setRate(speed);
+                if (muted) pv.setVolumePct(0);
+                if (bgOn) BgPlayService.refresh(YtPlayerActivity.this, clean(src.equals(uris.get(idx)) ? names.get(idx) : ""), true);
                 long d = pv.getDuration();
                 if (d > 0) YtDownloadsActivity.DURS.put(src, d);
                 fitStage();
@@ -615,12 +734,106 @@ public class YtPlayerActivity extends Activity {
                 }).show();
     }
 
-    private void audioMenu() {
+    private void trackMenu(final boolean audio) {
+        if (video == null) return;
         final java.util.List<Integer> ids = new ArrayList<>();
-        final java.util.List<String> nm = video.trackNames(true, ids);
-        if (nm.size() < 2) { say(nm.isEmpty() ? "No sound track" : "Only one sound track"); return; }
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Sound track")
-                .setSingleChoiceItems(nm.toArray(new String[0]), Math.max(0, ids.indexOf(video.currentTrack(true))), (d, w) -> { video.selectTrack(true, ids.get(w)); d.dismiss(); }).show();
+        final java.util.List<String> nm = video.trackNames(audio, ids);
+        if (!audio) { nm.add("Add subtitle file…"); ids.add(-99); }
+        if (nm.isEmpty()) { say("No sound track", 1200); return; }
+        int cur = video.currentTrack(audio), sel = -1;
+        for (int i = 0; i < ids.size(); i++) if (ids.get(i) == cur) sel = i;
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(audio ? "Sound track / language" : "Subtitles")
+                .setSingleChoiceItems(nm.toArray(new String[0]), sel, (d, i) -> {
+                    d.dismiss();
+                    if (ids.get(i) == -99) startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE), 77);
+                    else video.selectTrack(audio, ids.get(i));
+                }).show();
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req == 77 && res == RESULT_OK && data != null && data.getData() != null && video != null) {
+            video.addSubtitle(data.getData());
+            say("Subtitles loaded", 1500);
+        }
+    }
+
+    private void sleepMenu() {
+        final String[] n = {"Off", "10 minutes", "20 minutes", "30 minutes", "60 minutes", "90 minutes"};
+        final int[] m = {0, 10, 20, 30, 60, 90};
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Sleep timer").setItems(n, (d, w) -> {
+            sleepAt = m[w] == 0 ? 0 : System.currentTimeMillis() + m[w] * 60000L;
+            sleepChip.setText(m[w] == 0 ? "Sleep timer" : "Sleep: " + m[w] + " min");
+            say(m[w] == 0 ? "Sleep timer off" : "Pauses in " + m[w] + " minutes", 1500);
+        }).show();
+    }
+
+    private void setMuted(boolean m) {
+        muted = m;
+        if (video != null) video.setVolumePct(muted ? 0 : 100);
+        muteChip.setText(muted ? "Unmute" : "Mute");
+        muteChip.setBackground(round(muted ? 0xFF3EA6FF : CARD, 18));
+        muteChip.setTextColor(muted ? Color.BLACK : WHITE);
+        if (bgOn) pushState();
+    }
+
+    // ---- background playback: notification only while the app is in the background and something plays
+
+    private void pushState() { BgPlayService.state(this, curMode, muted, loop); }
+
+    private void startBg() {
+        if (bgOn) { BgPlayService.refresh(this, clean(names.get(idx)), video != null && video.isPlaying()); return; }
+        bgOn = true;
+        BgPlayService.target = YtPlayerActivity.class;
+        rx = new BroadcastReceiver() {
+            @Override public void onReceive(Context c, Intent i) {
+                String a = i.getAction();
+                if (BgPlayService.CLOSE.equals(a)) { stopBg(); if (video != null) video.pause(); finish(); return; }
+                if (BgPlayService.NEXT.equals(a)) { step(1); return; }
+                if (BgPlayService.MUTE.equals(a)) { setMuted(!muted); return; }
+                if (BgPlayService.LOOP.equals(a)) { loop = !loop; loopChip.setText(loop ? "Loop: on" : "Loop: off"); pushState(); return; }
+                if (video != null) { if (video.isPlaying()) video.pause(); else video.start(); }
+                BgPlayService.refresh(YtPlayerActivity.this, clean(names.get(idx)), video != null && video.isPlaying());
+            }
+        };
+        IntentFilter f = new IntentFilter();
+        f.addAction(BgPlayService.TOGGLE); f.addAction(BgPlayService.CLOSE); f.addAction(BgPlayService.NEXT); f.addAction(BgPlayService.MUTE); f.addAction(BgPlayService.LOOP);
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(rx, f, Context.RECEIVER_NOT_EXPORTED); else registerReceiver(rx, f);
+        BgPlayService.start(this);
+        BgPlayService.refresh(this, clean(names.get(idx)), true);
+        pushState();
+    }
+
+    private void stopBg() {
+        if (!bgOn) return;
+        bgOn = false;
+        try { unregisterReceiver(rx); } catch (Exception ignored) { }
+        BgPlayService.stop(this);
+    }
+
+    /** "Background audio": keep the sound going, leave the app, notification shows the controls. */
+    private void goBackgroundAudio() {
+        if (video == null) return;
+        curMode = "audio";
+        if (!video.isPlaying()) video.start();
+        startBg();
+        say("Playing in the background", 1500);
+        moveTaskToBack(true);
+    }
+
+    @Override
+    protected void onNewIntent(Intent in) {
+        super.onNewIntent(in);
+        if (in.getBooleanExtra("pipnow", false)) { in.removeExtra("pipnow"); curMode = "pip"; startBg(); userPaused = false; enterPipNow(); }
+    }
+
+    private void enterPipNow() {
+        try {
+            int vw = Math.max(1, video.getVideoW()), vh = Math.max(1, video.getVideoH());
+            float r = Math.max(0.42f, Math.min(2.38f, vw / (float) vh));
+            enterPictureInPictureMode(new PictureInPictureParams.Builder().setAspectRatio(new Rational(Math.round(r * 100), 100)).build());
+        } catch (Throwable ignored) { say("Allow picture-in-picture for this app in Android settings", 2500); }
     }
 
     private void info() {

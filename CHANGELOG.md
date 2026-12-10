@@ -1,3 +1,10 @@
+## v0.16.0
+- YouTube-style player now has the full feature set of the main player: swipe up/down on the left for brightness, on the right for volume, swipe sideways to seek, double-tap left/right for 10 seconds, double-tap middle for play/pause; aspect ratio (Fit / Fill / Stretch / 16:9 / 4:3), rotate, subtitles (built-in tracks or add a file), sound track / language, mute, screen lock, sleep timer, speed, loop, autoplay, picture-in-picture
+- Background playback: the sound keeps playing when you leave the app or turn the screen off, with a notification (pause / next / mute / loop / mini window / close). The notification disappears as soon as you are back in the app. Can be switched off in Downloads settings
+- Downloads settings (YouTube app): new "Keep playing in the background" switch, "Check for updates" row, and the update dialog appears when you open the page if a new version exists
+- Downloads list now reacts at once: pause / resume show immediately, running downloads refresh about twice a second, deleting removes the row straight away
+- YouTube top bar: the reload button is now a Home icon (goes to the YouTube home page) and the downloads list button has a new "download list" icon
+
 ## v0.15.0
 - Fixed: in the YouTube-style player the next video (for example a 1440x2560 file) said "This video can't be played" while the same file played when opened directly. Every video now gets a fresh picture surface, and if the phone's hardware decoder refuses a file the player retries once with the built-in FFmpeg decoder. If it still fails, the reason is shown on screen
 - Vertical videos get a taller player area (like the YouTube app) instead of a thin strip

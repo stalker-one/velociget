@@ -489,7 +489,7 @@ public class YtDownloadsActivity extends Activity {
         @Override public void run() {
             boolean busy = reload();
             if (busy) adapter.notifyDataSetChanged();
-            ui.postDelayed(this, 900);
+            ui.postDelayed(this, busy ? 450 : 900);
         }
     };
 
@@ -506,7 +506,7 @@ public class YtDownloadsActivity extends Activity {
             if (!it.priv && !everything) continue;
             if (it.state == Item.DONE && (it.uri == null || it.uri.isEmpty())) continue;
             fresh.add(it);
-            sig.append(it.id).append(':').append(it.state).append(':').append(it.name).append(':').append(it.total).append(';');
+            sig.append(it.id).append(':').append(it.state).append(it.stop ? 's' : 'r').append(':').append(it.name).append(':').append(it.total).append(';');
             scan(it);
             if (it.active()) {
                 busy = true;
@@ -972,7 +972,13 @@ public class YtDownloadsActivity extends Activity {
         }
     }
 
-    private void pauseOrResume(Item it) { pauseOrResume(this, it); }
+    private void pauseOrResume(Item it) {
+        pauseOrResume(this, it);
+        lastSig = "";
+        ui.removeCallbacks(tick);
+        ui.postDelayed(tick, 120);
+        ui.postDelayed(tick, 700);
+    }
 
     /** Stops the download if it is running, deletes the file and forgets the entry. */
     static void remove(Context c, Item it) {

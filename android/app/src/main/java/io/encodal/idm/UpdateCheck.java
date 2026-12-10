@@ -15,8 +15,10 @@ final class UpdateCheck {
     private UpdateCheck() { }
     private static boolean done;
 
-    static void run(Activity a) {
-        if (done) return;
+    static void run(Activity a) { run(a, false); }
+
+    static void run(Activity a, boolean force) {
+        if (done && !force) return;
         done = true;
         final String json = a.getString(R.string.update_json);
         new Thread(() -> {
