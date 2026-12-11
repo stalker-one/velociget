@@ -75,7 +75,10 @@ final class Resolver {
                 // the built-in answer is good enough once yt-dlp had a short head start (YouTube: let yt-dlp finish, it lists more qualities)
                 boolean merged = false;
                 for (Extractor.Fmt f : stRes.fmts) if (!f.audioUrl.isEmpty()) { merged = true; break; }
-                if (pyDone || now - stAt > (yt ? (merged ? 0 : 1200) : 1500)) { py.cancel(true); return stRes; }
+                java.util.Set<String> hs = new java.util.HashSet<>();
+                for (Extractor.Fmt f : stRes.fmts) if (f.video && f.label != null && f.label.matches("^\\d+p.*")) hs.add(f.label.replaceAll("^(\\d+)p.*", "$1"));
+                boolean rich = !yt || (merged && hs.size() >= 3);   // YouTube: only answer at once when several qualities came back
+                if (pyDone || (rich && now - stAt > (yt ? 0 : 1500)) || now - stAt > 6000) { py.cancel(true); return stRes; }
             }
             if (pyDone && stDone) break;
             if (now - t0 > 40000) break;

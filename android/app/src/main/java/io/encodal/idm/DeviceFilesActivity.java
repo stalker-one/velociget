@@ -90,6 +90,28 @@ public class DeviceFilesActivity extends Activity {
     private final ExecutorService pool = Executors.newFixedThreadPool(4);
     private static final android.util.LruCache<String, Bitmap> cache = new android.util.LruCache<>(400);
     private static final Map<Integer, List<M>> CACHED = new java.util.HashMap<>();
+    /** Items just deleted: hidden at once, because Android's own list can take a moment to catch up. */
+    private static final Map<String, Long> GONE = new java.util.HashMap<>();
+    private final List<String> pendingGone = new ArrayList<>();
+
+    private static boolean isGone(M m) {
+        long now = System.currentTimeMillis();
+        Long a = GONE.get(m.key()), b = m.path == null || m.path.isEmpty() ? null : GONE.get(m.path);
+        return (a != null && now - a < 30000) || (b != null && now - b < 30000);
+    }
+
+    private void hide(List<M> items) {
+        long now = System.currentTimeMillis();
+        for (M m : items) {
+            GONE.put(m.key(), now);
+            pendingGone.add(m.key());
+            if (m.path != null && !m.path.isEmpty()) { GONE.put(m.path, now); pendingGone.add(m.path); }
+        }
+        for (List<M> l : CACHED.values()) { for (int i = l.size() - 1; i >= 0; i--) if (isGone(l.get(i))) l.remove(i); }
+        for (int i = media.size() - 1; i >= 0; i--) if (isGone(media.get(i))) media.remove(i);
+        render();
+    }
+
     private int gen;
     private static int sTab = -1;
     private static String sOpen, sDir;
@@ -314,6 +336,8 @@ public class DeviceFilesActivity extends Activity {
                     if (hasDur) m.dur = c.getLong(7);
                     m.uri = ContentUris.withAppendedId(base, c.getLong(0));
                     m.kind = t == VIDEO ? K_VIDEO : t == IMAGE ? K_IMAGE : t == AUDIO ? K_AUDIO : kindFor(m.name, m.mime);
+                    if (isGone(m)) continue;
+                    if (!m.path.isEmpty() && allFiles() && !new File(m.path).exists()) continue;
                     list.add(m);
                 }
             } catch (Exception ignored) { }
@@ -1081,6 +1105,8 @@ public class DeviceFilesActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Move " + what + " to the recycle bin?").setMessage("You can restore " + (items.size() == 1 ? "it" : "them") + " within 30 days.")
                 .setPositiveButton("Move", (d, w) -> {
                     int ok = 0;
+                    pendingGone.clear();
+                    hide(items);
                     List<Uri> sys = new ArrayList<>();
                     for (M m : items) {
                         File f = m.file != null ? m.file : (!m.path.isEmpty() ? new File(m.path) : null);
@@ -1103,7 +1129,12 @@ public class DeviceFilesActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent d) {
         super.onActivityResult(req, res, d);
-        if (req >= 91 && req <= 94) { endSelect(); reload(); }
+        if (req >= 91 && req <= 94) {
+            if (res != RESULT_OK) { for (String k : pendingGone) GONE.remove(k); }   // the person said no: the items come back
+            pendingGone.clear();
+            endSelect();
+            reload();
+        }
     }
 
     // ---------------------------------------------------------------- rows

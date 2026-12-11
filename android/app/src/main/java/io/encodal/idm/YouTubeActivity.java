@@ -348,8 +348,24 @@ public class YouTubeActivity extends Activity {
 
         BgPlayService.target = YouTubeActivity.class;
         BgPlayService.start(this);
-        String start = getIntent().getStringExtra("url");
+        String start = linkOf(getIntent());
+        if (start == null) start = getIntent().getStringExtra("url");
         wv.loadUrl(start == null || start.isEmpty() ? "https://m.youtube.com/" : start);
+    }
+
+    /** A youtube.com / youtu.be link opened from another app, as an address the page can load. */
+    private static String linkOf(Intent in) {
+        try {
+            if (in == null || !Intent.ACTION_VIEW.equals(in.getAction()) || in.getData() == null) return null;
+            Uri u = in.getData();
+            String host = u.getHost() == null ? "" : u.getHost().toLowerCase(java.util.Locale.US);
+            if (host.equals("youtu.be")) {
+                String id = u.getLastPathSegment();
+                return id == null ? null : "https://m.youtube.com/watch?v=" + id + (u.getQuery() != null ? "&" + u.getQuery() : "");
+            }
+            if (host.endsWith("youtube.com")) return u.buildUpon().authority("m.youtube.com").build().toString();
+        } catch (Exception ignored) { }
+        return null;
     }
 
     private Ico headBtn;
@@ -391,6 +407,8 @@ public class YouTubeActivity extends Activity {
     protected void onNewIntent(Intent in) {
         super.onNewIntent(in);
         setIntent(in);
+        String lk = linkOf(in);
+        if (lk != null && wv != null) wv.loadUrl(lk);
         if (in.getBooleanExtra("pipnow", false)) { in.removeExtra("pipnow"); enterPip(); }
     }
 

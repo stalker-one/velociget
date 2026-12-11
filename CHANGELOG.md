@@ -1,3 +1,8 @@
+## v0.20.0
+- YouTube app: youtube.com, m.youtube.com, www.youtube.com, music.youtube.com and youtu.be are now supported links, so it appears in Settings > Apps > Open by default > Add link and can open YouTube links
+- Single video quality list: YouTube is asked as five different apps at the same time and the answer with the most qualities is used, in about a second. Rows read like the playlist list: Audio only, Low, Medium, High (720p), Full HD (1080p), 2K, 4K. If the quick answer has fewer than 3 qualities the app waits for the full reader instead of showing one row
+- Files: deleting is shown at once (the item disappears immediately, no need to leave and come back), and comes back if you cancel Android's confirmation
+
 ## v0.19.0
 - YouTube quality list: when YouTube answers "sign in to confirm you're not a bot" to one app-client, the reader now asks as several others (VR, iOS, TV, embedded, Android) and uses the first that returns streams, for single videos and playlists
 - YouTube app: "Browse & grab" and "Sign in" are gone from the download window; Preview plays inside the YouTube player (with its sound track for video + sound pairs) instead of another player

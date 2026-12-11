@@ -750,36 +750,32 @@ final class Extractor {
             {"WEB_EMBEDDED_PLAYER", "1.20241201.00.00", "56", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36", "", "", "", "0"},
             {"ANDROID", "19.44.38", "3", "com.google.android.youtube/19.44.38 (Linux; U; Android 14) gzip", "", "", "14", "34"},
         };
+        // ask all of them at the same time and keep the answer with the most picture qualities
+        final java.util.concurrent.ExecutorService px = java.util.concurrent.Executors.newFixedThreadPool(clients.length);
+        java.util.concurrent.ExecutorCompletionService<Object[]> cs = new java.util.concurrent.ExecutorCompletionService<>(px);
+        final String vid = id;
+        for (final String[] c : clients) cs.submit(() -> askClient(c, vid));
         JSONObject j = null;
         String hdr = "";
-        String firstReason = "";
-        for (String[] c : clients) {
-            try {
-                JSONObject client = new JSONObject().put("clientName", c[0]).put("clientVersion", c[1]).put("hl", "en");
-                if (!c[4].isEmpty()) client.put("deviceMake", c[4]).put("deviceModel", c[5]);
-                if (!c[0].startsWith("TV") && !c[0].startsWith("WEB")) client.put("osName", c[0].equals("IOS") ? "iOS" : "Android").put("osVersion", c[6]);
-                if (!c[7].equals("0")) client.put("androidSdkVersion", Integer.parseInt(c[7]));
-                JSONObject ctx = new JSONObject().put("client", client);
-                if (c[0].contains("EMBEDDED")) ctx.put("thirdParty", new JSONObject().put("embedUrl", "https://www.youtube.com/watch?v=" + id));
-                JSONObject body = new JSONObject().put("context", ctx).put("videoId", id).put("contentCheckOk", true).put("racyCheckOk", true);
-                String h = "User-Agent: " + c[3] + "\nX-YouTube-Client-Name: " + c[2] + "\nX-YouTube-Client-Version: " + c[1] + "\nOrigin: https://www.youtube.com";
-                Resp r = fetch("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", h, true, false, body.toString());
-                if (r.body == null) continue;
-                JSONObject cand = new JSONObject(new String(r.body, "UTF-8"));
-                JSONObject sd0 = cand.optJSONObject("streamingData");
-                boolean has = false;
-                if (sd0 != null) {
-                    for (String k : new String[]{"formats", "adaptiveFormats"}) {
-                        JSONArray fa = sd0.optJSONArray(k);
-                        for (int i = 0; fa != null && i < fa.length(); i++) if (!fa.getJSONObject(i).optString("url").isEmpty()) { has = true; break; }
-                    }
-                }
-                if (j == null || has) { j = cand; hdr = h; }
-                if (has) break;
-                JSONObject ps0 = cand.optJSONObject("playabilityStatus");
-                if (firstReason.isEmpty() && ps0 != null) firstReason = ps0.optString("reason");
-            } catch (Exception ignored) { }
-        }
+        int bestScore = -1;
+        long firstAt = 0;
+        long t0 = System.currentTimeMillis();
+        try {
+            for (int done = 0; done < clients.length; done++) {
+                java.util.concurrent.Future<Object[]> fu = cs.poll(Math.max(50, 7000 - (System.currentTimeMillis() - t0)), java.util.concurrent.TimeUnit.MILLISECONDS);
+                if (fu == null) break;
+                Object[] res;
+                try { res = fu.get(); } catch (Exception e) { continue; }
+                if (res == null) continue;
+                int sc = (Integer) res[2];
+                if (j == null || sc > bestScore) { j = (JSONObject) res[0]; hdr = (String) res[1]; bestScore = sc; }
+                if (sc > 0 && firstAt == 0) firstAt = System.currentTimeMillis();
+                if (bestScore >= 6) break;
+                if (bestScore >= 3 && System.currentTimeMillis() - firstAt > 500) break;
+                if (bestScore > 0 && System.currentTimeMillis() - firstAt > 1500) break;
+            }
+        } catch (InterruptedException ignored) { }
+        px.shutdownNow();
         if (j == null) throw new Exception("empty answer");
 
         JSONObject vd = j.optJSONObject("videoDetails");
@@ -839,6 +835,37 @@ final class Extractor {
         in.fmts.addAll(rows);
         in.fmts.addAll(audRows);
         if (in.fmts.isEmpty()) in.note = "YouTube did not return downloadable streams for this video.";
+    }
+
+    /** One question to the YouTube player service as one particular app. Returns {json, headers, score}; score = number of picture qualities with a direct link. */
+    private static Object[] askClient(String[] c, String id) {
+        try {
+            JSONObject client = new JSONObject().put("clientName", c[0]).put("clientVersion", c[1]).put("hl", "en");
+            if (!c[4].isEmpty()) client.put("deviceMake", c[4]).put("deviceModel", c[5]);
+            if (!c[0].startsWith("TV") && !c[0].startsWith("WEB")) client.put("osName", c[0].equals("IOS") ? "iOS" : "Android").put("osVersion", c[6]);
+            if (!c[7].equals("0")) client.put("androidSdkVersion", Integer.parseInt(c[7]));
+            JSONObject ctx = new JSONObject().put("client", client);
+            if (c[0].contains("EMBEDDED")) ctx.put("thirdParty", new JSONObject().put("embedUrl", "https://www.youtube.com/watch?v=" + id));
+            JSONObject body = new JSONObject().put("context", ctx).put("videoId", id).put("contentCheckOk", true).put("racyCheckOk", true);
+            String h = "User-Agent: " + c[3] + "\nX-YouTube-Client-Name: " + c[2] + "\nX-YouTube-Client-Version: " + c[1] + "\nOrigin: https://www.youtube.com";
+            Resp r = fetch("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", h, true, false, body.toString());
+            if (r.body == null) return null;
+            JSONObject cand = new JSONObject(new String(r.body, "UTF-8"));
+            JSONObject sd0 = cand.optJSONObject("streamingData");
+            java.util.Set<Integer> hs = new java.util.HashSet<>();
+            if (sd0 != null) {
+                for (String k : new String[]{"formats", "adaptiveFormats"}) {
+                    JSONArray fa = sd0.optJSONArray(k);
+                    for (int i = 0; fa != null && i < fa.length(); i++) {
+                        JSONObject o = fa.getJSONObject(i);
+                        if (!o.optString("url").isEmpty() && !o.optString("mimeType").startsWith("audio/")) hs.add(o.optInt("height"));
+                    }
+                }
+            }
+            return new Object[]{cand, h, hs.size()};
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private static int codecRank(Fmt f) {

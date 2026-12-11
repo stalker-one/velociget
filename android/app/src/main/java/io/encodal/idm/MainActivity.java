@@ -972,7 +972,12 @@ public class MainActivity extends Activity {
                 LinearLayout tx = new LinearLayout(this);
                 tx.setOrientation(LinearLayout.VERTICAL);
                 String tierName = f.video ? tierOf(f.label) : "";
-                tx.addView(text(tierName.isEmpty() ? f.label : f.label + "  ·  " + tierName, 14, TXT, true));
+                String rowTitle = tierName.isEmpty() ? f.label : f.label + "  ·  " + tierName;
+                if (ytApp()) {
+                    if (f.video && !tierName.isEmpty()) rowTitle = tierName + " (" + f.label.replaceAll("^(\\d+p).*", "$1") + ")";
+                    else if (!f.video && f.mime != null && f.mime.startsWith("audio/")) rowTitle = "Audio only · " + f.label.replace("Audio · ", "");
+                }
+                tx.addView(text(rowTitle, 14, TXT, true));
                 tx.addView(text(f.detail, 12, SUB, false));
                 LinearLayout links = new LinearLayout(this);
                 if (!f.hls && previewable(f.mime, f.ext)) links.addView(link("▶ Preview", PRIMARY, v -> openPreview(f.url, f.headers, f.mime, f.name, f.audioUrl)));
