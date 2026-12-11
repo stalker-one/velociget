@@ -971,7 +971,8 @@ public class MainActivity extends Activity {
                 row.setBackground(rect(FIELD, 12, LINE));
                 LinearLayout tx = new LinearLayout(this);
                 tx.setOrientation(LinearLayout.VERTICAL);
-                tx.addView(text(f.label, 14, TXT, true));
+                String tierName = f.video ? tierOf(f.label) : "";
+                tx.addView(text(tierName.isEmpty() ? f.label : f.label + "  ·  " + tierName, 14, TXT, true));
                 tx.addView(text(f.detail, 12, SUB, false));
                 LinearLayout links = new LinearLayout(this);
                 if (!f.hls && previewable(f.mime, f.ext)) links.addView(link("▶ Preview", PRIMARY, v -> openPreview(f.url, f.headers, f.mime, f.name, f.audioUrl)));
@@ -1276,6 +1277,14 @@ public class MainActivity extends Activity {
         if (ext.matches("exe|msi|dmg|iso")) return new String[]{ext.toUpperCase(Locale.US), "#475569"};
         if (ext.matches("doc|docx|xls|xlsx|ppt|pptx|txt")) return new String[]{"DOC", "#2563EB"};
         return new String[]{ext.isEmpty() ? "FILE" : ext.substring(0, Math.min(4, ext.length())).toUpperCase(Locale.US), "#64748B"};
+    }
+
+    /** YouTube-style names for the picture sizes. */
+    static String tierOf(String label) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(\\d+)p").matcher(label == null ? "" : label);
+        if (!m.find()) return "";
+        int h = Integer.parseInt(m.group(1));
+        return h <= 144 ? "Lowest" : h <= 240 ? "Low" : h <= 360 ? "Medium" : h <= 480 ? "Good" : h <= 720 ? "High · HD" : h <= 1080 ? "Full HD" : h <= 1440 ? "2K" : h <= 2160 ? "4K" : "8K";
     }
 
     private int dp(int v) {

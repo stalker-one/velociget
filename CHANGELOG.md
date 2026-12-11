@@ -1,3 +1,10 @@
+## v0.18.0
+- YouTube app: light and dark theme (Settings > Appearance > Theme: System / Light / Dark) for downloads, settings and the player page
+- New rotate icon in the player; pause / previous / next buttons in the middle are smaller
+- Quality list now shows YouTube-style names: Low, Medium, Good, High · HD, Full HD, 2K, 4K next to the resolution
+- No internet: the home page shows "No internet connection" with "Go to downloads" and "Try again", and reloads by itself when the network returns
+- Smoother downloads list (no refresh while scrolling) and faster downloads (16 connections by default)
+
 ## v0.17.0
 - YouTube-style player: all features are now icons on the video itself (top: subtitles, sound track, aspect ratio, background audio, mini window, more; bottom: lock, mute, speed, full screen), sized from the screen width so they fit every phone. The chip row under the video is gone. "More" holds loop, autoplay, sleep timer, speed and video details
 - Update dialog now downloads and installs inside the dialog, without leaving the app: progress bar with speed, 4 parallel download parts for a quicker download, then Android's install confirmation. "Check for updates" in the YouTube Downloads settings uses the same dialog and says "You're up to date" when there is nothing new

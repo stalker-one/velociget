@@ -66,7 +66,30 @@ import java.util.concurrent.Executors;
 public class YtDownloadsActivity extends Activity {
     static final android.util.LruCache<String, Bitmap> THUMBS = new android.util.LruCache<>(200);
     static final Map<String, Long> DURS = Collections.synchronizedMap(new HashMap<String, Long>());
-    static final int BG = 0xFF0F0F0F, CARD = 0xFF272727, WHITE = 0xFFFFFFFF, GREYT = 0xFFAAAAAA, BLUE = 0xFF3EA6FF, RED = 0xFFFF0000, BAD = 0xFFFF8A80;
+    static int BG = 0xFF0F0F0F, CARD = 0xFF272727, WHITE = 0xFFFFFFFF, GREYT = 0xFFAAAAAA, BLUE = 0xFF3EA6FF, RED = 0xFFFF0000, BAD = 0xFFFF8A80;
+    static boolean LIGHT;
+
+    /** Dark / light colours for the YouTube pages: follows the phone unless the person picked one (Downloads settings). */
+    static void applyTheme(Context c) {
+        String m = Prefs.getStr(c, "yt_theme", "system");
+        boolean dark = "dark".equals(m) || (!"light".equals(m) && (c.getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES);
+        LIGHT = !dark;
+        BG = dark ? 0xFF0F0F0F : 0xFFFFFFFF;
+        CARD = dark ? 0xFF272727 : 0xFFF1F1F1;
+        WHITE = dark ? 0xFFFFFFFF : 0xFF0F0F0F;
+        GREYT = dark ? 0xFFAAAAAA : 0xFF606060;
+        BLUE = dark ? 0xFF3EA6FF : 0xFF065FD4;
+        BAD = dark ? 0xFFFF8A80 : 0xFFD93025;
+    }
+
+    static void bars(Activity a) {
+        a.getWindow().setStatusBarColor(BG);
+        a.getWindow().setNavigationBarColor(BG);
+        int f = LIGHT ? (View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | (Build.VERSION.SDK_INT >= 26 ? View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0)) : 0;
+        a.getWindow().getDecorView().setSystemUiVisibility(f);
+    }
+
+    static int dlg() { return LIGHT ? android.R.style.Theme_DeviceDefault_Light_Dialog_Alert : android.R.style.Theme_DeviceDefault_Dialog_Alert; }
 
     interface Pick { void on(int i); }
 
@@ -91,6 +114,7 @@ public class YtDownloadsActivity extends Activity {
     private boolean gridMode, selecting, searching, everything;
     private int filter, sort;
     private String query = "", lastSig = "";
+    private boolean scrolling;
     private static final String[] SORTS = {"Newest first", "Oldest first", "Name (A to Z)", "Name (Z to A)", "Largest first", "Smallest first", "Longest first"};
     private static final String[] CHIP_NAMES = {"All", "Videos", "Shorts", "Playlists", "Audio", "Downloaded"};
     private static final String[] HEADS = {"All downloads", "Downloaded videos", "Downloaded shorts", "Downloaded playlists", "Downloaded audio", "Downloaded"};
@@ -279,10 +303,10 @@ public class YtDownloadsActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        applyTheme(this);
         gridMode = "grid".equals(Prefs.getStr(this, "yt_dl_mode", "list"));
         try { sort = Math.max(0, Math.min(SORTS.length - 1, Integer.parseInt(Prefs.getStr(this, "yt_dl_sort", "0")))); } catch (Exception e) { sort = 0; }
-        getWindow().setStatusBarColor(BG);
-        getWindow().setNavigationBarColor(BG);
+        bars(this);
         everything = getIntent().getBooleanExtra("all", false);
         Store.load(this, DownloadService.ITEMS);
 
@@ -335,6 +359,10 @@ public class YtDownloadsActivity extends Activity {
         listView = new ListView(this);
         listView.setDivider(null);
         listView.setSelector(new ColorDrawable(Color.TRANSPARENT));
+        listView.setOnScrollListener(new android.widget.AbsListView.OnScrollListener() {
+            @Override public void onScrollStateChanged(android.widget.AbsListView v, int st) { scrolling = st != SCROLL_STATE_IDLE; }
+            @Override public void onScroll(android.widget.AbsListView v, int a, int b, int c) { }
+        });
         listView.addHeaderView(header(), null, false);
         adapter = new Adapter();
         listView.setAdapter(adapter);
@@ -382,7 +410,7 @@ public class YtDownloadsActivity extends Activity {
         for (int i = 0; i < chips.length; i++) {
             boolean on = i == filter;
             chips[i].setBackground(shape(on ? WHITE : CARD, 10));
-            chips[i].setTextColor(on ? 0xFF0F0F0F : WHITE);
+            chips[i].setTextColor(on ? BG : WHITE);
         }
     }
 
@@ -401,7 +429,7 @@ public class YtDownloadsActivity extends Activity {
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(Math.round(16 * d), Math.round(14 * d), Math.round(16 * d), Math.round(14 * d));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xFF1F1F1F);
+        bg.setColor(LIGHT ? 0xFFF1F1F1 : 0xFF1F1F1F);
         bg.setCornerRadius(14 * d);
         card.setBackground(bg);
         LinearLayout top = new LinearLayout(a);
@@ -488,7 +516,7 @@ public class YtDownloadsActivity extends Activity {
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             boolean busy = reload();
-            if (busy) adapter.notifyDataSetChanged();
+            if (busy && !scrolling) adapter.notifyDataSetChanged();
             ui.postDelayed(this, busy ? 450 : 900);
         }
     };
@@ -689,7 +717,7 @@ public class YtDownloadsActivity extends Activity {
         final List<Unit> chosen = new ArrayList<>();
         for (Unit u : visible) if (sel.contains(u.key())) chosen.add(u);
         if (chosen.isEmpty()) return;
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Delete " + chosen.size() + (chosen.size() == 1 ? " download?" : " downloads?"))
+        new AlertDialog.Builder(this, dlg()).setTitle("Delete " + chosen.size() + (chosen.size() == 1 ? " download?" : " downloads?"))
                 .setMessage("The files are removed from this app.")
                 .setPositiveButton("Delete", (d, w) -> {
                     for (Unit u : chosen) for (Item it : new ArrayList<>(u.eps)) remove(this, it);
@@ -738,7 +766,7 @@ public class YtDownloadsActivity extends Activity {
     private void manage() {
         sheet("Manage storage", new String[]{"Delete all finished downloads", "Clear failed downloads"}, w -> {
             if (w == 0) {
-                new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Delete all finished downloads?")
+                new AlertDialog.Builder(this, dlg()).setTitle("Delete all finished downloads?")
                         .setMessage("The files are removed from this app.")
                         .setPositiveButton("Delete", (d2, w2) -> { for (Item it : new ArrayList<>(all)) if (it.state == Item.DONE) remove(this, it); lastSig = ""; reload(); })
                         .setNegativeButton("Cancel", null).show();
@@ -757,7 +785,7 @@ public class YtDownloadsActivity extends Activity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xFF212121);
+        bg.setColor(LIGHT ? 0xFFFFFFFF : 0xFF212121);
         bg.setCornerRadii(new float[]{dp(18), dp(18), dp(18), dp(18), 0, 0, 0, 0});
         box.setBackground(bg);
         box.setPadding(0, dp(14), 0, dp(14));
@@ -810,7 +838,7 @@ public class YtDownloadsActivity extends Activity {
     }
 
     private void confirmDelete(final Unit u, boolean cancel) {
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(cancel ? "Cancel download?" : u.group() ? "Delete playlist?" : "Delete download?").setMessage(u.name())
+        new AlertDialog.Builder(this, dlg()).setTitle(cancel ? "Cancel download?" : u.group() ? "Delete playlist?" : "Delete download?").setMessage(u.name())
                 .setPositiveButton(cancel ? "Cancel download" : "Delete", (d, w) -> { for (Item it : new ArrayList<>(u.eps)) remove(this, it); lastSig = ""; reload(); })
                 .setNegativeButton("Keep", null).show();
     }
@@ -823,7 +851,7 @@ public class YtDownloadsActivity extends Activity {
         FrameLayout f = new FrameLayout(this);
         f.setPadding(dp(20), dp(8), dp(20), 0);
         f.addView(e, new FrameLayout.LayoutParams(-1, -2));
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Rename").setView(f)
+        new AlertDialog.Builder(this, dlg()).setTitle("Rename").setView(f)
                 .setPositiveButton("Save", (d, w) -> {
                     String n = e.getText().toString().trim().replaceAll("[\\\\/:*?\"<>|]", "");
                     if (n.isEmpty()) return;
@@ -896,7 +924,7 @@ public class YtDownloadsActivity extends Activity {
         kv(box, "Location", !u.group() && !u.first().priv ? "Downloads/" + Prefs.folder(this) : "Private to this app. It is not in your gallery or Downloads.");
         ScrollView sv = new ScrollView(this);
         sv.addView(box);
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Details").setView(sv).setPositiveButton("Close", null).show();
+        new AlertDialog.Builder(this, dlg()).setTitle("Details").setView(sv).setPositiveButton("Close", null).show();
     }
 
     // ------------------------------------------------------------------ actions
@@ -1123,10 +1151,10 @@ public class YtDownloadsActivity extends Activity {
         FrameLayout box = new FrameLayout(this);
         final ImageView img = new ImageView(this);
         img.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        img.setBackground(shape(0xFF2A2A2A, 10));
+        img.setBackground(shape(CARD, 10));
         img.setClipToOutline(true);
         box.addView(img, new FrameLayout.LayoutParams(-1, -1));
-        final TextView dur = text("", 11, WHITE, true);
+        final TextView dur = text("", 11, 0xFFFFFFFF, true);
         dur.setPadding(dp(5), dp(1), dp(5), dp(1));
         dur.setBackground(shape(0xCC000000, 4));
         FrameLayout.LayoutParams dl = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
@@ -1144,7 +1172,7 @@ public class YtDownloadsActivity extends Activity {
             dur.setVisibility(View.GONE);
         }
         if (group) {
-            TextView badge = text("≡  " + u.eps.size() + (u.eps.size() == 1 ? " video" : " videos"), 12, WHITE, true);
+            TextView badge = text("≡  " + u.eps.size() + (u.eps.size() == 1 ? " video" : " videos"), 12, 0xFFFFFFFF, true);
             badge.setPadding(dp(8), dp(3), dp(8), dp(3));
             GradientDrawable bb = new GradientDrawable();
             bb.setColor(0xB3000000);
@@ -1195,7 +1223,7 @@ public class YtDownloadsActivity extends Activity {
             pb.setProgress(pr);
             pb.setIndeterminate(!group && it.state == Item.DOWNLOADING && it.total <= 0);
             pb.setProgressTintList(android.content.res.ColorStateList.valueOf(it.state == Item.ERROR && !group ? BAD : RED));
-            pb.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF3F3F3F));
+            pb.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(LIGHT ? 0xFFD9D9D9 : 0xFF3F3F3F));
             LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(-1, dp(4));
             pp.topMargin = dp(8);
             info.addView(pb, pp);

@@ -19,7 +19,7 @@ final class Prefs {
     static String getStr(Context c, String k, String d) { return sp(c).getString(k, d); }
     static void putStr(Context c, String k, String v) { sp(c).edit().putString(k, v).apply(); }
 
-    static int conns(Context c) { return getInt(c, "conns", 8); }
+    static int conns(Context c) { return getInt(c, "conns", 16); }
     static int parallel(Context c) { return getInt(c, "parallel", 3); }
     static int theme(Context c) { return getInt(c, "theme", 0); } // 0 system, 1 light, 2 dark
 

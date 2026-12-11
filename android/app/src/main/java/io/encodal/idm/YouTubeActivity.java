@@ -160,6 +160,7 @@ public class YouTubeActivity extends Activity {
             if (!pipOn && !isInPictureInPictureMode()) { fullW = hr - hl; fullH = hb - ht; }
             else applyPipTransform();
         });
+        buildOffline();
         root.addView(wvHost, new LinearLayout.LayoutParams(-1, 0, 1));
         if (!shortcutMode) {
             navBar = Nav.bar(this, Nav.YOUTUBE);
@@ -254,6 +255,10 @@ public class YouTubeActivity extends Activity {
             }
         });
         wv.setWebViewClient(new WebViewClient() {
+            @Override public void onReceivedError(WebView v, WebResourceRequest r, android.webkit.WebResourceError e) {
+                if (r.isForMainFrame() && !online()) showOffline(true);
+            }
+
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 String raw = r.getUrl().toString();
                 String u = raw.toLowerCase(Locale.US);
@@ -678,8 +683,87 @@ public class YouTubeActivity extends Activity {
 
     // no onPause on the web view: that is what keeps the sound going when the screen turns off
 
+    // ------------------------------------------------------------------ no internet
+
+    private LinearLayout offline;
+    private android.net.ConnectivityManager.NetworkCallback netCb;
+
+    private boolean online() {
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+            android.net.Network n = cm.getActiveNetwork();
+            android.net.NetworkCapabilities c = n == null ? null : cm.getNetworkCapabilities(n);
+            return c != null && c.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET);
+        } catch (Exception e) { return true; }
+    }
+
+    private void buildOffline() {
+        offline = new LinearLayout(this);
+        offline.setOrientation(LinearLayout.VERTICAL);
+        offline.setGravity(Gravity.CENTER);
+        offline.setBackgroundColor(0xFF0F0F0F);
+        offline.setPadding(dp(28), dp(20), dp(28), dp(20));
+        offline.setVisibility(View.GONE);
+        offline.setClickable(true);
+        Ico ic = new Ico(this, Ico.DLIST);
+        ic.setBackground(roundBg(0xFF272727, 40));
+        offline.addView(ic, new LinearLayout.LayoutParams(dp(80), dp(80)));
+        TextView t1 = text("No internet connection", 19, Color.WHITE, true);
+        t1.setGravity(Gravity.CENTER);
+        t1.setPadding(0, dp(18), 0, dp(6));
+        offline.addView(t1);
+        TextView t2 = text("You can still watch the videos you already downloaded.", 14, 0xFFAAAAAA, false);
+        t2.setGravity(Gravity.CENTER);
+        offline.addView(t2);
+        TextView go = text("Go to downloads", 15, Color.BLACK, true);
+        go.setGravity(Gravity.CENTER);
+        go.setBackground(roundBg(0xFF3EA6FF, 24));
+        go.setOnClickListener(v -> showDownloaded());
+        LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(dp(220), dp(46));
+        gp.topMargin = dp(22);
+        offline.addView(go, gp);
+        TextView retry = text("Try again", 15, Color.WHITE, true);
+        retry.setGravity(Gravity.CENTER);
+        retry.setBackground(roundBg(0xFF272727, 24));
+        retry.setOnClickListener(v -> { if (online()) { showOffline(false); if (wv != null) wv.reload(); } else Toast.makeText(this, "Still offline", Toast.LENGTH_SHORT).show(); });
+        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(dp(220), dp(46));
+        rp.topMargin = dp(10);
+        offline.addView(retry, rp);
+        wvHost.addView(offline, new FrameLayout.LayoutParams(-1, -1));
+        if (!online()) offline.setVisibility(View.VISIBLE);
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+            netCb = new android.net.ConnectivityManager.NetworkCallback() {
+                @Override public void onAvailable(android.net.Network n) { runOnUiThread(() -> { if (offline != null && offline.getVisibility() == View.VISIBLE && online()) { showOffline(false); if (wv != null) wv.reload(); } }); }
+                @Override public void onLost(android.net.Network n) { runOnUiThread(() -> { if (!online()) showOffline(true); }); }
+            };
+            cm.registerDefaultNetworkCallback(netCb);
+        } catch (Exception ignored) { }
+    }
+
+    private void showOffline(boolean on) {
+        if (offline != null) offline.setVisibility(on ? View.VISIBLE : View.GONE);
+    }
+
+    private TextView text(String t, int sp, int color, boolean bold) {
+        TextView v = new TextView(this);
+        v.setText(t);
+        v.setTextSize(sp);
+        v.setTextColor(color);
+        if (bold) v.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        return v;
+    }
+
+    private android.graphics.drawable.GradientDrawable roundBg(int color, int r) {
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(dp(r));
+        return g;
+    }
+
     @Override
     protected void onDestroy() {
+        try { if (netCb != null) ((android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE)).unregisterNetworkCallback(netCb); } catch (Exception ignored) { }
         try { unregisterReceiver(rx); } catch (Exception ignored) { }
         try { if (bgMp != null) bgMp.release(); } catch (Exception ignored) { }
         nativeOn = false;

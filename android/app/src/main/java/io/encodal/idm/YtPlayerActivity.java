@@ -65,6 +65,7 @@ public class YtPlayerActivity extends Activity {
     private Glyph playBtn, fullBtn;
     private ProgressBar spinner;
     private View scrim;
+    private int pBG, pCARD, pTXT, pSUB;
     private int playToken, aspect, swipeSeekMs;
     private boolean locked, muted, bgOn;
     private long sleepAt;
@@ -100,7 +101,7 @@ public class YtPlayerActivity extends Activity {
     // ------------------------------------------------------------------ small drawn icons
 
     static final class Glyph extends View {
-        static final int PLAY = 0, PAUSE = 1, NEXT = 2, PREV = 3, FULL = 4, EXIT = 5, DOWN = 6, REPLAY = 7, PIP = 8;
+        static final int ROT = 9, PLAY = 0, PAUSE = 1, NEXT = 2, PREV = 3, FULL = 4, EXIT = 5, DOWN = 6, REPLAY = 7, PIP = 8;
         private int kind;
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
 
@@ -162,6 +163,19 @@ public class YtPlayerActivity extends Activity {
                     a.moveTo(.62f * s, .08f * s); a.lineTo(.62f * s, .34f * s); a.lineTo(.84f * s, .22f * s); a.close();
                     c.drawPath(a, p);
                     break;
+                case ROT: {
+                    // a phone turning: upright phone outline and a curved arrow around it
+                    p.setStyle(Paint.Style.STROKE);
+                    p.setStrokeWidth(s * .07f);
+                    c.drawRoundRect(new RectF(.36f * s, .26f * s, .64f * s, .74f * s), .05f * s, .05f * s, p);
+                    c.drawArc(new RectF(.14f * s, .14f * s, .86f * s, .86f * s), 200, 110, false, p);
+                    c.drawArc(new RectF(.14f * s, .14f * s, .86f * s, .86f * s), 20, 110, false, p);
+                    p.setStyle(Paint.Style.FILL);
+                    a.moveTo(.62f * s, .10f * s); a.lineTo(.62f * s, .30f * s); a.lineTo(.80f * s, .20f * s); a.close();
+                    a.moveTo(.38f * s, .90f * s); a.lineTo(.38f * s, .70f * s); a.lineTo(.20f * s, .80f * s); a.close();
+                    c.drawPath(a, p);
+                    break;
+                }
                 case PIP:
                     p.setStyle(Paint.Style.STROKE);
                     p.setStrokeWidth(s * .08f);
@@ -180,8 +194,11 @@ public class YtPlayerActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        YtDownloadsActivity.applyTheme(this);
+        pBG = YtDownloadsActivity.BG; pCARD = YtDownloadsActivity.CARD; pTXT = YtDownloadsActivity.WHITE; pSUB = YtDownloadsActivity.GREYT;
         getWindow().setStatusBarColor(Color.BLACK);
-        getWindow().setNavigationBarColor(BG);
+        getWindow().setNavigationBarColor(pBG);
+        if (YtDownloadsActivity.LIGHT && Build.VERSION.SDK_INT >= 26) getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         uris = getIntent().getStringArrayListExtra("uris");
         names = getIntent().getStringArrayListExtra("names");
@@ -196,7 +213,7 @@ public class YtPlayerActivity extends Activity {
 
         page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setBackgroundColor(BG);
+        page.setBackgroundColor(pBG);
 
         buildStage();
         page.addView(stage, new LinearLayout.LayoutParams(-1, stageHeight()));
@@ -234,7 +251,7 @@ public class YtPlayerActivity extends Activity {
         if (!on) h.post(this::fitStage);
         lp.weight = on ? 1 : 0;
         stage.setLayoutParams(lp);
-        fullBtn.kind(on ? Glyph.EXIT : Glyph.FULL);
+        fullBtn.kind(Glyph.ROT);
         View d = getWindow().getDecorView();
         d.setSystemUiVisibility(on ? View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_STABLE : View.SYSTEM_UI_FLAG_VISIBLE);
     }
@@ -335,17 +352,17 @@ public class YtPlayerActivity extends Activity {
         mid.setGravity(Gravity.CENTER);
         Glyph prev = new Glyph(this, Glyph.PREV);
         prev.setOnClickListener(v -> step(-1));
-        mid.addView(prev, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        mid.addView(prev, new LinearLayout.LayoutParams(dp(36), dp(36)));
         playBtn = new Glyph(this, Glyph.PAUSE);
         playBtn.setBackground(round(0x55000000, 40));
-        playBtn.setPadding(dp(14), dp(14), dp(14), dp(14));
+        playBtn.setPadding(dp(11), dp(11), dp(11), dp(11));
         playBtn.setOnClickListener(v -> toggle());
-        LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(dp(64), dp(64));
-        pl.setMargins(dp(28), 0, dp(28), 0);
+        LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(dp(50), dp(50));
+        pl.setMargins(dp(22), 0, dp(22), 0);
         mid.addView(playBtn, pl);
         Glyph next = new Glyph(this, Glyph.NEXT);
         next.setOnClickListener(v -> step(1));
-        mid.addView(next, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        mid.addView(next, new LinearLayout.LayoutParams(dp(36), dp(36)));
         stage.addView(mid, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
         mid.setTag("ctl");
 
@@ -365,7 +382,7 @@ public class YtPlayerActivity extends Activity {
         muteBtn = ibtn(Ico.VOL, v -> setMuted(!muted));
         tr.addView(muteBtn);
         tr.addView(ibtn(Ico.SPEED, v -> speedMenu()));
-        fullBtn = new Glyph(this, Glyph.FULL);
+        fullBtn = new Glyph(this, Glyph.ROT);
         fullBtn.setOnClickListener(v -> setFull(!full, true));
         tr.addView(fullBtn, new LinearLayout.LayoutParams(isz(), isz()));
         bot.addView(tr, new LinearLayout.LayoutParams(-1, -2));
@@ -492,7 +509,7 @@ public class YtPlayerActivity extends Activity {
     /** Everything that does not have its own icon on the picture. */
     private void moreMenu() {
         final String[] n = {"Playback speed", loop ? "Loop: on" : "Loop: off", auto ? "Autoplay: on" : "Autoplay: off", "Background audio", sleepAt > 0 ? "Sleep timer: on" : "Sleep timer", "Video details"};
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("More").setItems(n, (d, w) -> {
+        new AlertDialog.Builder(this, YtDownloadsActivity.dlg()).setTitle("More").setItems(n, (d, w) -> {
             if (w == 0) speedMenu();
             else if (w == 1) loopChip.performClick();
             else if (w == 2) autoChip.performClick();
@@ -554,12 +571,12 @@ public class YtPlayerActivity extends Activity {
     // ------------------------------------------------------------------ title, actions, up next
 
     private void buildBody(LinearLayout body) {
-        titleV = text("", 18, WHITE, true);
+        titleV = text("", 18, pTXT, true);
         titleV.setMaxLines(2);
         titleV.setEllipsize(android.text.TextUtils.TruncateAt.END);
         titleV.setPadding(dp(14), dp(12), dp(14), 0);
         body.addView(titleV);
-        metaV = text("", 12, GREYT, false);
+        metaV = text("", 12, pSUB, false);
         metaV.setPadding(dp(14), dp(4), dp(14), dp(8));
         body.addView(metaV);
 
@@ -593,9 +610,9 @@ public class YtPlayerActivity extends Activity {
         }
 
         View line = new View(this);
-        line.setBackgroundColor(0xFF272727);
+        line.setBackgroundColor(pCARD);
         body.addView(line, new LinearLayout.LayoutParams(-1, dp(1)));
-        TextView up = text("Up next", 15, WHITE, true);
+        TextView up = text("Up next", 15, pTXT, true);
         up.setPadding(dp(14), dp(12), dp(14), dp(6));
         body.addView(up);
         upList = new LinearLayout(this);
@@ -610,11 +627,11 @@ public class YtPlayerActivity extends Activity {
             final boolean now = i == idx;
             LinearLayout r = new LinearLayout(this);
             r.setPadding(dp(12), dp(6), dp(12), dp(6));
-            if (now) r.setBackgroundColor(0xFF1F1F1F);
+            if (now) r.setBackgroundColor(pCARD);
             FrameLayout tf = new FrameLayout(this);
             final ImageView iv = new ImageView(this);
             iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            iv.setBackground(round(CARD, 8));
+            iv.setBackground(round(pCARD, 8));
             iv.setClipToOutline(true);
             tf.addView(iv, new FrameLayout.LayoutParams(-1, -1));
             Long dl = YtDownloadsActivity.DURS.get(uris.get(i));
@@ -631,12 +648,12 @@ public class YtPlayerActivity extends Activity {
             LinearLayout tx = new LinearLayout(this);
             tx.setOrientation(LinearLayout.VERTICAL);
             tx.setPadding(dp(12), 0, 0, 0);
-            TextView n = text(clean(names.get(i)), 14, WHITE, true);
+            TextView n = text(clean(names.get(i)), 14, pTXT, true);
             n.setMaxLines(3);
             n.setEllipsize(android.text.TextUtils.TruncateAt.END);
             tx.addView(n);
             String ch = i < chans.size() ? chans.get(i) : "";
-            TextView m = text(now ? "Now playing" : (ch == null || ch.isEmpty() ? "Downloaded" : ch), 12, now ? RED : GREYT, now);
+            TextView m = text(now ? "Now playing" : (ch == null || ch.isEmpty() ? "Downloaded" : ch), 12, now ? RED : pSUB, now);
             m.setPadding(0, dp(3), 0, 0);
             tx.addView(m);
             r.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
@@ -758,7 +775,7 @@ public class YtPlayerActivity extends Activity {
         String[] t = new String[v.length];
         int cur = 3;
         for (int i = 0; i < v.length; i++) { t[i] = v[i] == 1f ? "Normal" : v[i] + "x"; if (v[i] == speed) cur = i; }
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Playback speed")
+        new AlertDialog.Builder(this, YtDownloadsActivity.dlg()).setTitle("Playback speed")
                 .setSingleChoiceItems(t, cur, (d, w) -> {
                     speed = v[w];
                     video.setRate(speed);
@@ -775,7 +792,7 @@ public class YtPlayerActivity extends Activity {
         if (nm.isEmpty()) { say("No sound track", 1200); return; }
         int cur = video.currentTrack(audio), sel = -1;
         for (int i = 0; i < ids.size(); i++) if (ids.get(i) == cur) sel = i;
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(audio ? "Sound track / language" : "Subtitles")
+        new AlertDialog.Builder(this, YtDownloadsActivity.dlg()).setTitle(audio ? "Sound track / language" : "Subtitles")
                 .setSingleChoiceItems(nm.toArray(new String[0]), sel, (d, i) -> {
                     d.dismiss();
                     if (ids.get(i) == -99) startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE), 77);
@@ -795,7 +812,7 @@ public class YtPlayerActivity extends Activity {
     private void sleepMenu() {
         final String[] n = {"Off", "10 minutes", "20 minutes", "30 minutes", "60 minutes", "90 minutes"};
         final int[] m = {0, 10, 20, 30, 60, 90};
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Sleep timer").setItems(n, (d, w) -> {
+        new AlertDialog.Builder(this, YtDownloadsActivity.dlg()).setTitle("Sleep timer").setItems(n, (d, w) -> {
             sleepAt = m[w] == 0 ? 0 : System.currentTimeMillis() + m[w] * 60000L;
             sleepChip.setText(m[w] == 0 ? "Sleep timer" : "Sleep: " + m[w] + " min");
             say(m[w] == 0 ? "Sleep timer off" : "Pauses in " + m[w] + " minutes", 1500);
@@ -877,7 +894,7 @@ public class YtPlayerActivity extends Activity {
         if (video.getDuration() > 0) b.append("\nLength: ").append(YtDownloadsActivity.clock(video.getDuration()));
         String mi = video.mediaInfo();
         if (!mi.isEmpty()) b.append("\n\n").append(mi);
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Video details").setMessage(b.toString()).setPositiveButton("OK", null).show();
+        new AlertDialog.Builder(this, YtDownloadsActivity.dlg()).setTitle("Video details").setMessage(b.toString()).setPositiveButton("OK", null).show();
     }
 
     // ------------------------------------------------------------------ helpers
