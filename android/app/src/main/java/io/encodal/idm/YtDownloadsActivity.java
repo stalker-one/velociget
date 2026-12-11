@@ -1036,14 +1036,38 @@ public class YtDownloadsActivity extends Activity {
         return n == 0 || sum / n < 14;
     }
 
+    private static java.io.File thumbFile(Context c, String url) {
+        java.io.File d = new java.io.File(c.getCacheDir(), "ythumbs");
+        if (!d.exists()) d.mkdirs();
+        return new java.io.File(d, Integer.toHexString(url.hashCode()) + ".img");
+    }
+
+    static boolean online(Context c) {
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager) c.getSystemService(Context.CONNECTIVITY_SERVICE);
+            android.net.Network n = cm.getActiveNetwork();
+            android.net.NetworkCapabilities nc = n == null ? null : cm.getNetworkCapabilities(n);
+            return nc != null && nc.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET);
+        } catch (Exception e) { return true; }
+    }
+
+    /** Remote pictures are kept on the phone, so they still show when the internet is off. */
     static void loadRemote(final Activity a, ExecutorService pool, final String url, final ImageView img) {
         Bitmap c = THUMBS.get(url);
         if (c != null) { img.setImageBitmap(c); return; }
         try {
             pool.execute(() -> {
-                try (java.io.InputStream in = new java.net.URL(url).openStream()) {
-                    final Bitmap bm = android.graphics.BitmapFactory.decodeStream(in);
-                    if (bm == null) return;
+                try {
+                    java.io.File f = thumbFile(a, url);
+                    if (!f.exists() || f.length() < 200) {
+                        try (java.io.InputStream in = new java.net.URL(url).openStream(); java.io.FileOutputStream out = new java.io.FileOutputStream(f)) {
+                            byte[] buf = new byte[16384];
+                            int n;
+                            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                        } catch (Exception e) { f.delete(); return; }
+                    }
+                    final Bitmap bm = android.graphics.BitmapFactory.decodeFile(f.getPath());
+                    if (bm == null) { f.delete(); return; }
                     THUMBS.put(url, bm);
                     a.runOnUiThread(() -> img.setImageBitmap(bm));
                 } catch (Exception ignored) { }
@@ -1053,7 +1077,7 @@ public class YtDownloadsActivity extends Activity {
 
     /** Fills the picture and the length of a finished video, reading the file in the background. */
     static void loadThumb(final Activity a, ExecutorService pool, final Item it, final ImageView img, final TextView dur) {
-        final boolean remote = it.thumb != null && !it.thumb.isEmpty();
+        final boolean remote = it.thumb != null && !it.thumb.isEmpty() && (THUMBS.get(it.thumb) != null || thumbFile(a, it.thumb).exists() || online(a));
         if (remote) loadRemote(a, pool, it.thumb, img);
         if (it.state != Item.DONE || it.uri == null || it.uri.isEmpty()) { if (dur != null) dur.setVisibility(View.GONE); return; }
         final String key = it.uri;

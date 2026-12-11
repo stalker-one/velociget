@@ -851,7 +851,7 @@ public class MainActivity extends Activity {
                     bodyBox.addView(m);
                     LinearLayout fr = new LinearLayout(this);
                     fr.setGravity(Gravity.END);
-                    fr.addView(pill("Sign in", WARN, false, v -> { dlg.dismiss(); startActivity(new Intent(this, BrowserActivity.class).putExtra("url", url)); }));
+                    if (!ytApp()) fr.addView(pill("Sign in", WARN, false, v -> { dlg.dismiss(); startActivity(new Intent(this, BrowserActivity.class).putExtra("url", url)); }));
                     fr.addView(pill("Close", PRIMARY, true, v -> dlg.dismiss()));
                     bodyBox.addView(fr);
                     return;
@@ -1005,11 +1005,11 @@ public class MainActivity extends Activity {
         LinearLayout foot = new LinearLayout(this);
         foot.setGravity(Gravity.END);
         foot.addView(pill("Copy all details", PRIMARY, false, v -> copy("Details", allDetails(in))));
-        foot.addView(pill("Browse & grab", PRIMARY, false, v -> {
+        if (!ytApp()) foot.addView(pill("Browse & grab", PRIMARY, false, v -> {
             dlg.dismiss();
             startActivity(new Intent(this, BrowserActivity.class).putExtra("url", in.url));
         }));
-        if (in.fmts.isEmpty()) {
+        if (in.fmts.isEmpty() && !ytApp()) {
             foot.addView(pill("Sign in", WARN, false, v -> {
                 dlg.dismiss();
                 startActivity(new Intent(this, BrowserActivity.class).putExtra("url", in.url));
@@ -1028,7 +1028,17 @@ public class MainActivity extends Activity {
 
     private void openPreview(String uri, String headers, String mime, String title) { openPreview(uri, headers, mime, title, ""); }
 
+    private boolean ytApp() { return getResources().getBoolean(R.bool.is_youtube); }
+
     private void openPreview(String uri, String headers, String mime, String title, String audio) {
+        if (ytApp() && (mime == null || mime.startsWith("video/") || mime.startsWith("audio/") || mime.isEmpty())) {
+            java.util.ArrayList<String> u = new java.util.ArrayList<>(), n = new java.util.ArrayList<>();
+            u.add(uri);
+            n.add(title == null ? "" : title);
+            startActivity(new Intent(this, YtPlayerActivity.class).putStringArrayListExtra("uris", u).putStringArrayListExtra("names", n)
+                    .putExtra("headers", headers == null ? "" : headers).putExtra("audio_uri", audio == null ? "" : audio));
+            return;
+        }
         startActivity(new Intent(this, PreviewActivity.class).putExtra("audio_uri", audio == null ? "" : audio).putExtra("uri", uri).putExtra("headers", headers == null ? "" : headers)
                 .putExtra("mime", mime == null ? "" : mime).putExtra("title", title == null ? "" : title));
     }
@@ -1205,6 +1215,7 @@ public class MainActivity extends Activity {
         String mm = it.mime == null ? "" : it.mime;
         String nn = it.name == null ? "" : it.name.toLowerCase(Locale.US);
         if (mm.startsWith("video/") || mm.startsWith("audio/") || mm.startsWith("image/") || nn.matches(".*\\.(mp4|mkv|webm|mov|avi|3gp|m4v|ts|flv|mp3|m4a|aac|ogg|opus|wav|flac|jpg|jpeg|png|gif|webp)$")) {
+            if (ytApp() && !mm.startsWith("image/") && !nn.matches(".*\\.(jpg|jpeg|png|gif|webp)$")) { openPreview(it.uri, "", mm, it.name); return; }
             startActivity(new Intent(this, PreviewActivity.class).putExtra("uri", it.uri).putExtra("mime", mm).putExtra("title", it.name));
             return;
         }

@@ -741,15 +741,46 @@ final class Extractor {
         if (m.find()) id = m.group(1);
         if (id == null) throw new Exception("not a video link");
 
-        JSONObject client = new JSONObject().put("clientName", "ANDROID_VR").put("clientVersion", "1.60.19")
-                .put("deviceMake", "Oculus").put("deviceModel", "Quest 3").put("androidSdkVersion", 32)
-                .put("osName", "Android").put("osVersion", "12L").put("hl", "en");
-        JSONObject body = new JSONObject().put("context", new JSONObject().put("client", client))
-                .put("videoId", id).put("contentCheckOk", true).put("racyCheckOk", true);
-        String hdr = "User-Agent: " + YT_UA + "\nX-YouTube-Client-Name: 28\nX-YouTube-Client-Version: 1.60.19\nOrigin: https://www.youtube.com";
-        Resp r = fetch("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", hdr, true, false, body.toString());
-        if (r.body == null) throw new Exception("empty answer");
-        JSONObject j = new JSONObject(new String(r.body, "UTF-8"));
+        // YouTube sometimes asks one app-client to "sign in to confirm you're not a bot": ask in turn as several different apps
+        // (ANDROID_VR, IOS, TV, embedded, Android) and keep the first answer that really has streams
+        String[][] clients = {
+            {"ANDROID_VR", "1.60.19", "28", YT_UA, "Oculus", "Quest 3", "12L", "32"},
+            {"IOS", "19.45.4", "5", "com.google.ios.youtube/19.45.4 (iPhone16,2; U; CPU iOS 18_1_0 like Mac OS X;)", "Apple", "iPhone16,2", "18.1.0.22B83", "0"},
+            {"TVHTML5_SIMPLY_EMBEDDED_PLAYER", "2.0", "85", "Mozilla/5.0 (PlayStation; PlayStation 4/12.00) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.4 Safari/605.1.15", "", "", "", "0"},
+            {"WEB_EMBEDDED_PLAYER", "1.20241201.00.00", "56", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36", "", "", "", "0"},
+            {"ANDROID", "19.44.38", "3", "com.google.android.youtube/19.44.38 (Linux; U; Android 14) gzip", "", "", "14", "34"},
+        };
+        JSONObject j = null;
+        String hdr = "";
+        String firstReason = "";
+        for (String[] c : clients) {
+            try {
+                JSONObject client = new JSONObject().put("clientName", c[0]).put("clientVersion", c[1]).put("hl", "en");
+                if (!c[4].isEmpty()) client.put("deviceMake", c[4]).put("deviceModel", c[5]);
+                if (!c[0].startsWith("TV") && !c[0].startsWith("WEB")) client.put("osName", c[0].equals("IOS") ? "iOS" : "Android").put("osVersion", c[6]);
+                if (!c[7].equals("0")) client.put("androidSdkVersion", Integer.parseInt(c[7]));
+                JSONObject ctx = new JSONObject().put("client", client);
+                if (c[0].contains("EMBEDDED")) ctx.put("thirdParty", new JSONObject().put("embedUrl", "https://www.youtube.com/watch?v=" + id));
+                JSONObject body = new JSONObject().put("context", ctx).put("videoId", id).put("contentCheckOk", true).put("racyCheckOk", true);
+                String h = "User-Agent: " + c[3] + "\nX-YouTube-Client-Name: " + c[2] + "\nX-YouTube-Client-Version: " + c[1] + "\nOrigin: https://www.youtube.com";
+                Resp r = fetch("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", h, true, false, body.toString());
+                if (r.body == null) continue;
+                JSONObject cand = new JSONObject(new String(r.body, "UTF-8"));
+                JSONObject sd0 = cand.optJSONObject("streamingData");
+                boolean has = false;
+                if (sd0 != null) {
+                    for (String k : new String[]{"formats", "adaptiveFormats"}) {
+                        JSONArray fa = sd0.optJSONArray(k);
+                        for (int i = 0; fa != null && i < fa.length(); i++) if (!fa.getJSONObject(i).optString("url").isEmpty()) { has = true; break; }
+                    }
+                }
+                if (j == null || has) { j = cand; hdr = h; }
+                if (has) break;
+                JSONObject ps0 = cand.optJSONObject("playabilityStatus");
+                if (firstReason.isEmpty() && ps0 != null) firstReason = ps0.optString("reason");
+            } catch (Exception ignored) { }
+        }
+        if (j == null) throw new Exception("empty answer");
 
         JSONObject vd = j.optJSONObject("videoDetails");
         if (vd != null) {

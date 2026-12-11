@@ -1,3 +1,9 @@
+## v0.19.0
+- YouTube quality list: when YouTube answers "sign in to confirm you're not a bot" to one app-client, the reader now asks as several others (VR, iOS, TV, embedded, Android) and uses the first that returns streams, for single videos and playlists
+- YouTube app: "Browse & grab" and "Sign in" are gone from the download window; Preview plays inside the YouTube player (with its sound track for video + sound pairs) instead of another player
+- Player: smaller icons and minimise arrow; aspect ratio moved to the bottom bar next to rotate
+- Thumbnails are kept on the phone and still show without internet; finished downloads fall back to a frame from the video
+
 ## v0.18.0
 - YouTube app: light and dark theme (Settings > Appearance > Theme: System / Light / Dark) for downloads, settings and the player page
 - New rotate icon in the player; pause / previous / next buttons in the middle are smaller

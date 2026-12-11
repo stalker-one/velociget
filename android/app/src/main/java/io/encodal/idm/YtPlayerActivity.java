@@ -334,11 +334,10 @@ public class YtPlayerActivity extends Activity {
         top.setGravity(Gravity.CENTER_VERTICAL);
         Glyph down = new Glyph(this, Glyph.DOWN);
         down.setOnClickListener(v -> onBackPressed());
-        top.addView(down, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        top.addView(down, new LinearLayout.LayoutParams(dp(34), dp(34)));
         top.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
         top.addView(ibtn(Ico.CC, v -> trackMenu(false)));
         top.addView(ibtn(Ico.TRACKS, v -> trackMenu(true)));
-        top.addView(ibtn(Ico.ASPECT, v -> aspectChip.performClick()));
         top.addView(ibtn(Ico.HEADSET, v -> goBackgroundAudio()));
         top.addView(ibtn(Ico.PIP, v -> { userPaused = false; onUserLeaveHint(); }));
         top.addView(ibtn(Ico.MORE, v -> moreMenu()));
@@ -382,6 +381,7 @@ public class YtPlayerActivity extends Activity {
         muteBtn = ibtn(Ico.VOL, v -> setMuted(!muted));
         tr.addView(muteBtn);
         tr.addView(ibtn(Ico.SPEED, v -> speedMenu()));
+        tr.addView(ibtn(Ico.ASPECT, v -> aspectChip.performClick()));
         fullBtn = new Glyph(this, Glyph.ROT);
         fullBtn.setOnClickListener(v -> setFull(!full, true));
         tr.addView(fullBtn, new LinearLayout.LayoutParams(isz(), isz()));
@@ -496,7 +496,7 @@ public class YtPlayerActivity extends Activity {
     /** Icon size from the screen width: 36-44 dp, so six icons always fit next to the minimise arrow. */
     private int isz() {
         float wdp = getResources().getDisplayMetrics().widthPixels / getResources().getDisplayMetrics().density;
-        return dp(Math.round(Math.max(34, Math.min(44, wdp / 8.5f))));
+        return dp(Math.round(Math.max(30, Math.min(38, wdp / 9.5f))));
     }
 
     private Ico ibtn(int kind, View.OnClickListener l) {
@@ -731,7 +731,15 @@ public class YtPlayerActivity extends Activity {
                 ended = true;
                 showControls(true);
             });
-            boolean ok = pv.playMedia(Uri.parse(src), null, 0, () -> {
+            java.util.Map<String, String> hm = null;
+            String hs = getIntent().getStringExtra("headers");
+            if (hs != null && !hs.isEmpty() && src.startsWith("http")) {
+                hm = new java.util.HashMap<>();
+                for (String ln : hs.split("\\n")) { int c = ln.indexOf(':'); if (c > 0) hm.put(ln.substring(0, c).trim(), ln.substring(c + 1).trim()); }
+            }
+            String au = getIntent().getStringExtra("audio_uri");
+            pv.audioSlave = au == null || au.isEmpty() || !src.startsWith("http") ? null : au;
+            boolean ok = pv.playMedia(Uri.parse(src), hm, 0, () -> {
                 if (token != playToken) return;
                 spinner.setVisibility(View.GONE);
                 if (speed != 1f) pv.setRate(speed);
