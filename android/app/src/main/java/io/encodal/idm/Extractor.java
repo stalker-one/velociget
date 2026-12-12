@@ -772,8 +772,8 @@ final class Extractor {
                 if (j == null || sc > bestScore) { j = (JSONObject) res[0]; hdr = (String) res[1]; bestScore = sc; }
                 if (sc > 0 && firstAt == 0) firstAt = System.currentTimeMillis();
                 if (bestScore >= 6) break;
-                if (bestScore >= 3 && System.currentTimeMillis() - firstAt > 500) break;
-                if (bestScore > 0 && System.currentTimeMillis() - firstAt > 1500) break;
+                if (bestScore >= 3) break;
+                if (bestScore > 0 && System.currentTimeMillis() - firstAt > 700) break;
             }
         } catch (InterruptedException ignored) { }
         px.shutdownNow();

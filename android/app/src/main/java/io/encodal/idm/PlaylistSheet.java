@@ -173,6 +173,7 @@ final class PlaylistSheet {
         final List<JSONObject> entries = new ArrayList<>();
         final String[] listTitle = {""}, listThumb = {""}, listChan = {""};
 
+        try { if (url.matches(".*[?&]v=[A-Za-z0-9_-]{11}.*")) Resolver.prefetch(host, url); } catch (Exception ignored) { }
         QUEUE.execute(() -> {
             try {
                 JSONObject pl = PyEngine.playlist(app, url);
@@ -192,7 +193,11 @@ final class PlaylistSheet {
                     } catch (Exception ignored) { }
                 }
                 // the first episode tells which qualities exist and roughly how large each is
-                Extractor.Info in = PyEngine.probe(app, entries.get(0).optString("url"));
+                // the fast built-in reader first (about a second), the slower full reader only if it found nothing
+                Extractor.Info inx = null;
+                try { inx = Resolver.get(host, entries.get(0).optString("url"), false); } catch (Exception ignored) { }
+                if (inx == null || inx.fmts.isEmpty()) inx = PyEngine.probe(app, entries.get(0).optString("url"));
+                final Extractor.Info in = inx;
                 TreeSet<Integer> hs = new TreeSet<>();
                 for (Extractor.Fmt f : in.fmts) if (f.video && (f.audio || !f.audioUrl.isEmpty())) { int h = heightOf(f); if (h > 0) hs.add(h); }
                 final List<Opt> opts = new ArrayList<>();

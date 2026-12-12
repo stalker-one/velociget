@@ -23,10 +23,63 @@ final class Merger {
 
     static File audioFile(Context c, Item it) { return new File(c.getCacheDir(), "a" + it.id + ".bin"); }
 
-    /** Fetches the sound track while the picture track downloads, so both finish together. */
-    static void fetchAudio(Item it, File to) throws Exception {
+    /** Fetches the sound track while the picture track downloads, so both finish together (several connections, so it never trails the picture). */
+    static void fetchAudio(final Item it, File to) throws Exception {
+        long total = -1;
+        try {
+            HttpURLConnection pc = Segmented.open(it.audioUrl, 0, 0, 8, it.audioHeaders);
+            String cr0 = pc.getHeaderField("Content-Range");
+            if (pc.getResponseCode() == 206 && cr0 != null && cr0.contains("/")) total = Long.parseLong(cr0.substring(cr0.indexOf('/') + 1).trim());
+            pc.disconnect();
+        } catch (Exception ignored) { }
+        if (total > 1_000_000) {
+            final int parts = total > 8_000_000 ? 6 : 3;
+            final long seg = (total + parts - 1) / parts;
+            final java.io.RandomAccessFile raf = new java.io.RandomAccessFile(to, "rw");
+            final Throwable[] fail = new Throwable[1];
+            final java.util.concurrent.atomic.AtomicLong got = new java.util.concurrent.atomic.AtomicLong();
+            try {
+                raf.setLength(total);
+                Thread[] ts = new Thread[parts];
+                for (int i = 0; i < parts; i++) {
+                    final long from = i * seg, end = Math.min(total - 1, (i + 1) * seg - 1);
+                    ts[i] = new Thread(() -> {
+                        long pos = from;
+                        int attempts = 0;
+                        byte[] b = new byte[65536];
+                        while (!it.stop && pos <= end && fail[0] == null) {
+                            try {
+                                HttpURLConnection c = Segmented.open(it.audioUrl, pos, end, 8, it.audioHeaders);
+                                int code = c.getResponseCode();
+                                if (code != 206) throw new Exception("Audio server answered " + code);
+                                try (InputStream in = c.getInputStream()) {
+                                    int n;
+                                    while (!it.stop && (n = in.read(b)) > 0) {
+                                        synchronized (raf) { raf.seek(pos); raf.write(b, 0, n); }
+                                        pos += n;
+                                        it.auxDone = got.addAndGet(n);
+                                    }
+                                }
+                                c.disconnect();
+                            } catch (Exception e) {
+                                if (++attempts > 5) { fail[0] = e; return; }
+                                try { Thread.sleep(800L * attempts); } catch (InterruptedException ie) { return; }
+                            }
+                        }
+                    });
+                    ts[i].start();
+                }
+                for (Thread t : ts) t.join();
+            } finally {
+                raf.close();
+            }
+            if (fail[0] != null) throw new Exception(String.valueOf(fail[0].getMessage()));
+            if (it.stop) throw new Exception("stopped");
+            return;
+        }
         final long chunk = 8L * 1024 * 1024;
-        long pos = 0, total = -1;
+        long pos = 0;
+        total = -1;
         try (FileOutputStream out = new FileOutputStream(to)) {
             while (!it.stop && (total < 0 || pos < total)) {
                 HttpURLConnection c = Segmented.open(it.audioUrl, pos, pos + chunk - 1, 8, it.audioHeaders);
@@ -134,7 +187,7 @@ final class Merger {
 
             try (InputStream in = new FileInputStream(out); OutputStream os = cr.openOutputStream(uri, "wt")) {
                 if (os == null) throw new Exception("cannot write");
-                byte[] b = new byte[65536];
+                byte[] b = new byte[1 << 20];
                 int n;
                 while ((n = in.read(b)) > 0) os.write(b, 0, n);
             }

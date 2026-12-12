@@ -347,6 +347,8 @@ public class YouTubeActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(rx, f, Context.RECEIVER_NOT_EXPORTED); else registerReceiver(rx, f);
 
         BgPlayService.target = YouTubeActivity.class;
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 7);
         String start = linkOf(getIntent());
         if (start == null) start = getIntent().getStringExtra("url");
         wv.loadUrl(start == null || start.isEmpty() ? "https://m.youtube.com/" : start);
@@ -543,6 +545,12 @@ public class YouTubeActivity extends Activity {
             wv.evaluateJavascript("window.__bg=1", null);
             wv.onResume();
             wv.resumeTimers();
+        }
+        if (bgWanted() && playing) {
+            // the notification must start now, while the app is still allowed to start it
+            BgPlayService.target = YouTubeActivity.class;
+            BgPlayService.start(this);
+            BgPlayService.refresh(this, pageTitle, true);
         }
         if (bgWanted() && playing && !nativeOn && !resolving) startNative();
     }

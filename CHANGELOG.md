@@ -1,3 +1,9 @@
+## v0.22.0
+- YouTube Downloader: the playback notification now appears when you leave the app while a video plays (it is started at that moment, which Android requires), and the app asks for notification permission, so download progress notifications show too
+- Downloads finish much sooner: the file is cut into many small pieces that all connections share, so the end no longer waits for one slow connection; the sound track is fetched on several connections and joined with larger copy buffers
+- Playlist sheet: qualities come from the fast built-in reader first, and a playlist link that also names a video starts reading that video at once
+- Quality list for a single video answers as soon as the first client returns several qualities
+
 ## v0.21.0
 - YouTube quality list is now short, like the YouTube app: one row per quality (4K, 2K, Full HD, High HD, Good, Medium, Low), one sound-only row, and everything else (other codecs, 60 fps copies, more bit-rates, loudness-boosted copies) folded under "More options"
 - Videos with several sound languages: the default language is used for every download, and a language row at the top lets you pick another one; the file name carries the language

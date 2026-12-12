@@ -99,12 +99,14 @@ final class Segmented {
         probe.disconnect();
         if (mime.startsWith("text/html")) throw new Exception("This link is a web page, not a file");
 
-        int n = (ranges && total > 1_000_000) ? Math.max(1, Math.min(32, it.connections)) : 1;
+        int workers = (ranges && total > 1_000_000) ? Math.max(1, Math.min(32, it.connections)) : 1;
+        // many small pieces shared by the connections: when one connection is slow the others take over, so the end of the file does not wait for a straggler
+        int n = workers > 1 ? (int) Math.max(workers, Math.min(64, total / (3L << 20))) : 1;
         it.resumable = ranges;
         it.name = name;
         it.mime = mime;
         it.total = total;
-        it.connections = n;
+        it.connections = workers;
         it.auxDone = 0;
         it.auxTotal = 0;
         if (!it.audioUrl.isEmpty()) {
@@ -184,12 +186,14 @@ final class Segmented {
                 });
                 audioT.start();
             }
-            Thread[] ts = new Thread[n];
-            for (int i = 0; i < n; i++) {
-                final int idx = i;
+            final int workers = Math.max(1, Math.min(n, it.connections));
+            final java.util.concurrent.atomic.AtomicInteger next = new java.util.concurrent.atomic.AtomicInteger(0);
+            Thread[] ts = new Thread[workers];
+            for (int i = 0; i < workers; i++) {
                 ts[i] = new Thread(() -> {
                     try {
-                        pull(it, ch, idx);
+                        int idx;
+                        while (!it.stop && (idx = next.getAndIncrement()) < n) pull(it, ch, idx, workers);
                     } catch (Throwable e) {
                         if (failure[0] == null) failure[0] = e;
                         it.stop = true;
@@ -244,13 +248,13 @@ final class Segmented {
         }
     }
 
-    private static void pull(Item it, FileChannel ch, int idx) throws Exception {
+    private static void pull(Item it, FileChannel ch, int idx, int workers) throws Exception {
         final boolean ranged = it.resumable;
         long pos = it.segPos.get(idx);
         final long end = it.segEnd[idx];
         int attempts = 0;
         final byte[] buf = new byte[64 * 1024];
-        final int segs = Math.max(1, it.segStart.length);
+        final int segs = Math.max(1, workers);
         while (!it.stop && (!ranged || pos <= end)) {
             try {
                 HttpURLConnection c = open(it.url, ranged ? pos : -1, ranged ? end : -1, 8, it.headers);

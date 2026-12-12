@@ -25,7 +25,7 @@ public class BgPlayService extends Service {
     private android.os.PowerManager.WakeLock lock;
 
     static void start(Context c) {
-        c.startForegroundService(new Intent(c, BgPlayService.class));
+        try { c.startForegroundService(new Intent(c, BgPlayService.class)); } catch (Throwable ignored) { }
     }
 
     static void stop(Context c) {
