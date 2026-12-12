@@ -37,7 +37,8 @@ final class Extractor {
         String label = "", detail = "", url = "", ext = "", mime = "", headers = "", name = "", audioUrl = "", audioHeaders = "";
         long size = -1;
         int rank;
-        boolean video, audio, hls;
+        boolean video, audio, hls, dflt;
+        String lang = "";
     }
 
     static final class Info {

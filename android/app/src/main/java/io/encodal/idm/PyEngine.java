@@ -212,6 +212,11 @@ final class PyEngine {
                 f.video = video;
                 f.audio = audio;
                 f.rank = has(vc) ? rankOf(vc) : 9;
+                String lg = o.optString("lang").toLowerCase(Locale.US);
+                f.lang = lg.contains("-") ? lg.substring(0, lg.indexOf('-')) : lg;
+                String nt = o.optString("note").toLowerCase(Locale.US);
+                f.dflt = nt.contains("default") || nt.contains("original");
+                if (!video && o.optString("id").endsWith("-drc")) continue;   // "loudness-boosted" copy of the same sound
                 String id = o.optString("id");
                 if (video) {
                     String q = h > 0 ? h + "p" : (w > 0 ? w + "px" : (o.optString("note").isEmpty() ? "Video" : o.optString("note")));
@@ -234,12 +239,18 @@ final class PyEngine {
 
         if (muxed.isEmpty() && vonly.isEmpty()) muxed.addAll(hlsRows);
 
+        // the video's own language: the track marked default / original, else the first one
+        String defLang = "";
+        for (Extractor.Fmt a : aonly) if (a.dflt && !a.lang.isEmpty()) { defLang = a.lang; break; }
+        if (defLang.isEmpty() && !aonly.isEmpty()) defLang = aonly.get(0).lang;
+        for (Extractor.Fmt a : aonly) if (a.lang.equals(defLang)) a.dflt = true;
         // video-only rows get the best matching sound track merged in on the phone
         for (Extractor.Fmt v : vonly) {
             Extractor.Fmt best = null;
             boolean mp4 = v.ext.matches("mp4|m4v|mov");
             for (Extractor.Fmt a : aonly) {
                 boolean ok = mp4 ? a.ext.matches("m4a|mp4") : a.ext.matches("webm|opus|ogg");
+                if (!a.lang.isEmpty() && !defLang.isEmpty() && !a.lang.equals(defLang)) ok = false;
                 if (ok && (best == null || parseInt(a.name) > parseInt(best.name))) best = a;
             }
             if (best != null) {

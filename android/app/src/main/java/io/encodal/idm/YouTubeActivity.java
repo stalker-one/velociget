@@ -347,7 +347,6 @@ public class YouTubeActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(rx, f, Context.RECEIVER_NOT_EXPORTED); else registerReceiver(rx, f);
 
         BgPlayService.target = YouTubeActivity.class;
-        BgPlayService.start(this);
         String start = linkOf(getIntent());
         if (start == null) start = getIntent().getStringExtra("url");
         wv.loadUrl(start == null || start.isEmpty() ? "https://m.youtube.com/" : start);
@@ -496,9 +495,11 @@ public class YouTubeActivity extends Activity {
     private void openMini() {
         try {
             wv.evaluateJavascript("(function(){var v=document.querySelector('video');if(v){window.__userPause=1;v.pause()}})()", null);
-            Intent in = new Intent(this, PreviewActivity.class)
-                    .putExtra("uri", vidUrl).putExtra("headers", vidHdr).putExtra("title", pageTitle == null ? "YouTube" : pageTitle)
-                    .putExtra("mime", "video/mp4").putExtra("start_ms", (int) (lastPos * 1000)).putExtra("pipnow", true);
+            java.util.ArrayList<String> u1 = new java.util.ArrayList<>(), n1 = new java.util.ArrayList<>();
+            u1.add(vidUrl); n1.add(pageTitle == null ? "YouTube" : pageTitle);
+            Intent in = new Intent(this, YtPlayerActivity.class)
+                    .putStringArrayListExtra("uris", u1).putStringArrayListExtra("names", n1)
+                    .putExtra("headers", vidHdr).putExtra("pipnow", true);
             if (!vidAudio.isEmpty()) in.putExtra("audio_uri", vidAudio);
             startActivity(in);
         } catch (Exception e) {
@@ -552,6 +553,7 @@ public class YouTubeActivity extends Activity {
         stopped = false;
         if (wv != null) wv.evaluateJavascript("window.__bg=0", null);
         if (nativeOn) stopNative(true);
+        BgPlayService.stop(this);
     }
 
     /** Keeps the stream links of the current video ready, so the mini window opens instantly when asked. */
@@ -651,6 +653,7 @@ public class YouTubeActivity extends Activity {
                 nativeOn = true;
                 playing = true;
                 if (wv != null) wv.evaluateJavascript("(function(){var v=document.querySelector('video');if(v){window.__userPause=1;v.pause()}})()", null);
+                BgPlayService.start(this);
                 BgPlayService.refresh(this, pageTitle, true);
             }), () -> runOnUiThread(() -> { nativeOn = false; playing = false; BgPlayService.refresh(this, pageTitle, false); }),
                () -> runOnUiThread(() -> stopNative(false)));

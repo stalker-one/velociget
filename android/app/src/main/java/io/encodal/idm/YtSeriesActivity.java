@@ -206,8 +206,8 @@ public class YtSeriesActivity extends Activity {
             mimes.add(it.mime);
         }
         if (uris.isEmpty()) return;
-        startActivity(new Intent(this, PreviewActivity.class).putExtra("uri", uris.get(at)).putExtra("title", names.get(at)).putExtra("mime", mimes.get(at))
-                .putStringArrayListExtra("pl_uris", uris).putStringArrayListExtra("pl_names", names).putStringArrayListExtra("pl_mimes", mimes).putExtra("pl_index", at));
+        startActivity(new Intent(this, YtPlayerActivity.class).putStringArrayListExtra("uris", uris).putStringArrayListExtra("names", names)
+                .putStringArrayListExtra("mimes", mimes).putExtra("index", at));
     }
 
     private View row(final int pos) {

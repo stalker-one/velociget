@@ -156,13 +156,14 @@ public class DownloadService extends Service {
     }
 
     private PendingIntent open() {
-        return PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        Class<?> to = getResources().getBoolean(R.bool.is_youtube) ? YtDownloadsActivity.class : MainActivity.class;
+        return PendingIntent.getActivity(this, 0, new Intent(this, to).putExtra("all", true), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
     private Notification progress(String text, int maxKb, int doneKb) {
         Notification.Builder b = new Notification.Builder(this, CH_PROGRESS)
                 .setSmallIcon(android.R.drawable.stat_sys_download)
-                .setContentTitle("IDM By Encodal")
+                .setContentTitle(getString(R.string.app_name))
                 .setContentText(text)
                 .setContentIntent(open())
                 .setOnlyAlertOnce(true)

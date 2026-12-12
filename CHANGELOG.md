@@ -1,3 +1,10 @@
+## v0.21.0
+- YouTube quality list is now short, like the YouTube app: one row per quality (4K, 2K, Full HD, High HD, Good, Medium, Low), one sound-only row, and everything else (other codecs, 60 fps copies, more bit-rates, loudness-boosted copies) folded under "More options"
+- Videos with several sound languages: the default language is used for every download, and a language row at the top lets you pick another one; the file name carries the language
+- YouTube Downloader is fully separate from IDM By Encodal: it no longer takes shared links or file links, previews and downloaded videos, series and mini window play in its own YouTube player, and download notifications open its own downloads page
+- The "Background playing" notification now appears only while a video really plays in the background (and goes away when you return to the app); it used to show as soon as the app opened
+- IDM By Encodal keeps its share-a-link and open-link support
+
 ## v0.20.0
 - YouTube app: youtube.com, m.youtube.com, www.youtube.com, music.youtube.com and youtu.be are now supported links, so it appears in Settings > Apps > Open by default > Add link and can open YouTube links
 - Single video quality list: YouTube is asked as five different apps at the same time and the answer with the most qualities is used, in about a second. Rows read like the playlist list: Audio only, Low, Medium, High (720p), Full HD (1080p), 2K, 4K. If the quick answer has fewer than 3 qualities the app waits for the full reader instead of showing one row

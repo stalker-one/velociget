@@ -949,7 +949,9 @@ public class YtDownloadsActivity extends Activity {
             return;
         }
         if (it.mime != null && it.mime.startsWith("video")) { playQueue(it); return; }
-        startActivity(new Intent(this, PreviewActivity.class).putExtra("uri", it.uri).putExtra("title", it.name).putExtra("mime", it.mime));
+        ArrayList<String> u1 = new ArrayList<>(), n1 = new ArrayList<>(), m1 = new ArrayList<>();
+        u1.add(it.uri); n1.add(it.name); m1.add(it.mime == null ? "" : it.mime);
+        startActivity(new Intent(this, YtPlayerActivity.class).putStringArrayListExtra("uris", u1).putStringArrayListExtra("names", n1).putStringArrayListExtra("mimes", m1));
     }
 
     /** Opens the YouTube-style player with every finished video as the "Up next" list, starting at the chosen one. */
@@ -975,13 +977,8 @@ public class YtDownloadsActivity extends Activity {
         ArrayList<String> uris = new ArrayList<>(), names = new ArrayList<>(), mimes = new ArrayList<>(), chans = new ArrayList<>();
         boolean vid = true;
         for (Item it : items) { uris.add(it.uri); names.add(it.name); mimes.add(it.mime); chans.add(it.chan == null ? "" : it.chan); if (it.mime == null || !it.mime.startsWith("video")) vid = false; }
-        if (vid) {
-            startActivity(new Intent(this, YtPlayerActivity.class).putStringArrayListExtra("uris", uris).putStringArrayListExtra("names", names)
-                    .putStringArrayListExtra("mimes", mimes).putStringArrayListExtra("chans", chans).putExtra("index", 0));
-            return;
-        }
-        startActivity(new Intent(this, PreviewActivity.class).putExtra("uri", uris.get(0)).putExtra("title", names.get(0)).putExtra("mime", mimes.get(0))
-                .putStringArrayListExtra("pl_uris", uris).putStringArrayListExtra("pl_names", names).putStringArrayListExtra("pl_mimes", mimes).putExtra("pl_index", 0));
+        startActivity(new Intent(this, YtPlayerActivity.class).putStringArrayListExtra("uris", uris).putStringArrayListExtra("names", names)
+                .putStringArrayListExtra("mimes", mimes).putStringArrayListExtra("chans", chans).putExtra("index", 0));
     }
 
     private void open(Unit u) {

@@ -40,7 +40,9 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Iterator;
 import java.util.Locale;
 import java.util.Map;
@@ -952,49 +954,15 @@ public class MainActivity extends Activity {
         curThumb = in.thumb == null ? "" : in.thumb;
         curChan = in.uploader == null ? "" : in.uploader;
         if (!in.fmts.isEmpty()) {
-            TextView hd = text("Available downloads · " + in.fmts.size(), 13, SUB, true);
-            hd.setPadding(0, dp(14), 0, dp(6));
-            body.addView(hd);
-            int idx = 0;
-            int grp = -1;
-            for (final Extractor.Fmt f : in.fmts) {
-                int g = f.mime.startsWith("image/") ? 2 : f.video ? 0 : 1;
-                if (g != grp && in.fmts.size() > 3) {
-                    grp = g;
-                    TextView gh = text(g == 0 ? "Video · with sound" : g == 1 ? "Sound only" : "Pictures", 12, SUB, true);
-                    gh.setPadding(dp(2), dp(idx == 0 ? 0 : 10), 0, dp(4));
-                    body.addView(gh);
-                }
-                LinearLayout row = new LinearLayout(this);
-                row.setGravity(Gravity.CENTER_VERTICAL);
-                row.setPadding(dp(12), dp(10), dp(10), dp(8));
-                row.setBackground(rect(FIELD, 12, LINE));
-                LinearLayout tx = new LinearLayout(this);
-                tx.setOrientation(LinearLayout.VERTICAL);
-                String tierName = f.video ? tierOf(f.label) : "";
-                String rowTitle = tierName.isEmpty() ? f.label : f.label + "  ·  " + tierName;
-                if (ytApp()) {
-                    if (f.video && !tierName.isEmpty()) rowTitle = tierName + " (" + f.label.replaceAll("^(\\d+p).*", "$1") + ")";
-                    else if (!f.video && f.mime != null && f.mime.startsWith("audio/")) rowTitle = "Audio only · " + f.label.replace("Audio · ", "");
-                }
-                tx.addView(text(rowTitle, 14, TXT, true));
-                tx.addView(text(f.detail, 12, SUB, false));
-                LinearLayout links = new LinearLayout(this);
-                if (!f.hls && previewable(f.mime, f.ext)) links.addView(link("▶ Preview", PRIMARY, v -> openPreview(f.url, f.headers, f.mime, f.name, f.audioUrl)));
-                links.addView(link("Copy URL", SUB, v -> copy("Direct URL", f.url)));
-                tx.addView(links);
-                row.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
-                row.addView(pill("Download", PRIMARY, true, v -> {
-                    dlg.dismiss();
-                    startDownload(f.url, f.headers, f.name, f.mime, f.audioUrl, f.audioHeaders, f.hls);
-                }));
-                LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
-                rp.bottomMargin = dp(6);
-                body.addView(row, rp);
-                row.setAlpha(0f);
-                row.setTranslationY(dp(10));
-                row.animate().alpha(1f).translationY(0f).setStartDelay(Math.min(idx, 10) * 35L).setDuration(220).start();
-                idx++;
+            boolean vids = false;
+            for (Extractor.Fmt f : in.fmts) if (f.video && !f.mime.startsWith("image/")) { vids = true; break; }
+            if (ytApp() && vids && in.fmts.size() > 4) {
+                condensed(body, dlg, in);
+            } else {
+                TextView hd = text("Available downloads · " + in.fmts.size(), 13, SUB, true);
+                hd.setPadding(0, dp(14), 0, dp(6));
+                body.addView(hd);
+                renderRows(body, dlg, in, in.fmts, true);
             }
         }
 
@@ -1022,6 +990,181 @@ public class MainActivity extends Activity {
         }
         foot.addView(pill("Close", PRIMARY, true, v -> dlg.dismiss()));
         body.addView(foot, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    // ---------------------------------------------------------------- YouTube-style short list
+
+    private String ytLang = "";
+
+    private static String langName(String code) {
+        if (code == null || code.isEmpty()) return "";
+        String n = new Locale(code).getDisplayLanguage(Locale.ENGLISH);
+        return n == null || n.isEmpty() ? code : n;
+    }
+
+    private static int heightOfLabel(String label) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(\\d+)p").matcher(label == null ? "" : label);
+        return m.find() ? Integer.parseInt(m.group(1)) : 0;
+    }
+
+    private static int fpsOfLabel(String label) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^\\d+p(\\d+)").matcher(label == null ? "" : label);
+        return m.find() ? Integer.parseInt(m.group(1)) : 30;
+    }
+
+    private static boolean betterVideo(Extractor.Fmt n, Extractor.Fmt o) {
+        boolean na = n.audio || !n.audioUrl.isEmpty(), oa = o.audio || !o.audioUrl.isEmpty();
+        if (na != oa) return na;
+        boolean n30 = fpsOfLabel(n.label) <= 30, o30 = fpsOfLabel(o.label) <= 30;
+        if (n30 != o30) return n30;
+        if (n.rank != o.rank) return n.rank < o.rank;
+        return false;
+    }
+
+    /** The sound track to merge into a video row, in the language chosen at the top of the list. */
+    private Extractor.Fmt soundFor(Extractor.Info in, Extractor.Fmt v) {
+        if (v.audioUrl.isEmpty() || ytLang.isEmpty()) return null;
+        boolean mp4 = v.ext.matches("mp4|m4v|mov");
+        Extractor.Fmt best = null;
+        for (Extractor.Fmt a : in.fmts) {
+            if (a.video || !a.audio || !ytLang.equals(a.lang)) continue;
+            boolean ok = mp4 ? a.ext.matches("m4a|mp4") : a.ext.matches("webm|opus|ogg");
+            if (ok && (best == null || a.size > best.size)) best = a;
+        }
+        return best;
+    }
+
+    private void condensed(final LinearLayout body, final AlertDialog dlg, final Extractor.Info in) {
+        // languages the sound comes in
+        final List<String> langs = new ArrayList<>();
+        String def = "";
+        for (Extractor.Fmt a : in.fmts) if (!a.video && a.audio && !a.lang.isEmpty()) { if (!langs.contains(a.lang)) langs.add(a.lang); if (a.dflt) def = a.lang; }
+        final String defLang = def.isEmpty() && !langs.isEmpty() ? langs.get(0) : def;
+        ytLang = "";
+        final LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        final Runnable[] draw = new Runnable[1];
+        if (langs.size() > 1) {
+            TextView lh = text("Audio language · " + langs.size(), 13, SUB, true);
+            lh.setPadding(0, dp(14), 0, dp(6));
+            body.addView(lh);
+            final LinearLayout chipRow = new LinearLayout(this);
+            chipRow.setOrientation(LinearLayout.VERTICAL);
+            body.addView(chipRow);
+            final Runnable[] chips = new Runnable[1];
+            chips[0] = () -> {
+                chipRow.removeAllViews();
+                LinearLayout line = null;
+                int n = 0;
+                for (final String l : langs) {
+                    if (n % 3 == 0) { line = new LinearLayout(this); chipRow.addView(line); }
+                    boolean on = (ytLang.isEmpty() ? defLang : ytLang).equals(l);
+                    TextView c = pill(langName(l) + (l.equals(defLang) ? " (default)" : ""), on ? PRIMARY : SUB, on, v -> { ytLang = l.equals(defLang) ? "" : l; chips[0].run(); draw[0].run(); });
+                    line.addView(c);
+                    n++;
+                }
+            };
+            chips[0].run();
+        }
+        body.addView(box);
+        draw[0] = () -> {
+            box.removeAllViews();
+            final List<Extractor.Fmt> top = new ArrayList<>(), more = new ArrayList<>();
+            java.util.TreeMap<Integer, Extractor.Fmt> best = new java.util.TreeMap<>(java.util.Collections.reverseOrder());
+            List<Extractor.Fmt> rest = new ArrayList<>();
+            Extractor.Fmt snd = null;
+            for (Extractor.Fmt f : in.fmts) {
+                if (f.mime.startsWith("image/")) { top.add(f); continue; }
+                if (f.video) {
+                    int h = heightOfLabel(f.label);
+                    Extractor.Fmt o = best.get(h);
+                    if (h <= 0) rest.add(f);
+                    else if (o == null) best.put(h, f);
+                    else if (betterVideo(f, o)) { rest.add(o); best.put(h, f); } else rest.add(f);
+                } else if (f.audio) {
+                    String lg = ytLang.isEmpty() ? defLang : ytLang;
+                    boolean langOk = langs.isEmpty() || f.lang.isEmpty() || f.lang.equals(lg);
+                    if (langOk && snd == null) snd = f;
+                    else rest.add(f);
+                } else rest.add(f);
+            }
+            List<Extractor.Fmt> vs = new ArrayList<>(best.values());
+            for (int i = 0; i < vs.size(); i++) { if (i < 8) top.add(vs.get(i)); else more.add(vs.get(i)); }
+            if (snd != null) top.add(snd);
+            more.addAll(rest);
+            TextView hd = text("Available downloads · " + top.size() + (more.isEmpty() ? "" : " of " + in.fmts.size()), 13, SUB, true);
+            hd.setPadding(0, dp(14), 0, dp(6));
+            box.addView(hd);
+            renderRows(box, dlg, in, top, true);
+            if (!more.isEmpty()) {
+                final LinearLayout moreBox = new LinearLayout(this);
+                moreBox.setOrientation(LinearLayout.VERTICAL);
+                moreBox.setVisibility(View.GONE);
+                final TextView tg = pill("More options · " + more.size() + "  ▾", PRIMARY, false, null);
+                tg.setOnClickListener(v -> {
+                    boolean open = moreBox.getVisibility() == View.VISIBLE;
+                    if (!open && moreBox.getChildCount() == 0) renderRows(moreBox, dlg, in, more, false);
+                    moreBox.setVisibility(open ? View.GONE : View.VISIBLE);
+                    tg.setText("More options · " + more.size() + (open ? "  ▾" : "  ▴"));
+                });
+                box.addView(tg);
+                box.addView(moreBox);
+            }
+        };
+        draw[0].run();
+    }
+
+    private void renderRows(LinearLayout body, final AlertDialog dlg, final Extractor.Info in, List<Extractor.Fmt> rows, boolean headers) {
+        int idx = 0;
+        int grp = -1;
+        for (final Extractor.Fmt f : rows) {
+            int g = f.mime.startsWith("image/") ? 2 : f.video ? 0 : 1;
+            if (headers && g != grp && rows.size() > 3) {
+                grp = g;
+                TextView gh = text(g == 0 ? "Video · with sound" : g == 1 ? "Sound only" : "Pictures", 12, SUB, true);
+                gh.setPadding(dp(2), dp(idx == 0 ? 0 : 10), 0, dp(4));
+                body.addView(gh);
+            }
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(12), dp(10), dp(10), dp(8));
+            row.setBackground(rect(FIELD, 12, LINE));
+            LinearLayout tx = new LinearLayout(this);
+            tx.setOrientation(LinearLayout.VERTICAL);
+            String tierName = f.video ? tierOf(f.label) : "";
+            String rowTitle = tierName.isEmpty() ? f.label : f.label + "  ·  " + tierName;
+            if (ytApp()) {
+                if (f.video && !tierName.isEmpty()) rowTitle = tierName + " (" + f.label.replaceAll("^(\\d+p).*", "$1") + ")";
+                else if (!f.video && f.mime != null && f.mime.startsWith("audio/")) rowTitle = "Audio only · " + f.label.replace("Audio · ", "");
+                if (!f.video && !f.lang.isEmpty()) rowTitle += " · " + langName(f.lang);
+            }
+            tx.addView(text(rowTitle, 14, TXT, true));
+            String det = f.detail;
+            if (f.video && !ytLang.isEmpty() && !f.audioUrl.isEmpty()) det += " · " + langName(ytLang);
+            tx.addView(text(det, 12, SUB, false));
+            LinearLayout links = new LinearLayout(this);
+            if (!f.hls && previewable(f.mime, f.ext)) links.addView(link("▶ Preview", PRIMARY, v -> {
+                Extractor.Fmt s2 = soundFor(in, f);
+                openPreview(f.url, f.headers, f.mime, f.name, s2 != null ? s2.url : f.audioUrl);
+            }));
+            links.addView(link("Copy URL", SUB, v -> copy("Direct URL", f.url)));
+            tx.addView(links);
+            row.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
+            row.addView(pill("Download", PRIMARY, true, v -> {
+                dlg.dismiss();
+                Extractor.Fmt s2 = soundFor(in, f);
+                String nm = f.name;
+                if (s2 != null && nm != null) { int d = nm.lastIndexOf('.'); nm = d > 0 ? nm.substring(0, d) + " [" + langName(ytLang) + "]" + nm.substring(d) : nm; }
+                startDownload(f.url, f.headers, nm, f.mime, s2 != null ? s2.url : f.audioUrl, s2 != null ? s2.headers : f.audioHeaders, f.hls);
+            }));
+            LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
+            rp.bottomMargin = dp(6);
+            body.addView(row, rp);
+            row.setAlpha(0f);
+            row.setTranslationY(dp(10));
+            row.animate().alpha(1f).translationY(0f).setStartDelay(Math.min(idx, 10) * 35L).setDuration(220).start();
+            idx++;
+        }
     }
 
     static boolean previewable(String mime, String ext) {

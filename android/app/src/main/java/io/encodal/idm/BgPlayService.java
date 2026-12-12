@@ -32,15 +32,19 @@ public class BgPlayService extends Service {
         c.stopService(new Intent(c, BgPlayService.class));
     }
 
+    static volatile boolean running;
+
     static void refresh(Context c, String t, boolean p) {
         title = t == null || t.isEmpty() ? "YouTube" : t;
         playing = p;
+        if (!running) return;   // no notification unless something is really playing in the background
         NotificationManager nm = (NotificationManager) c.getSystemService(NOTIFICATION_SERVICE);
         nm.notify(ID, build(c));
     }
 
     static void state(Context c, String m, boolean mu, boolean lp) {
         mode = m; muted = mu; looping = lp;
+        if (!running) return;
         NotificationManager nm = (NotificationManager) c.getSystemService(NOTIFICATION_SERVICE);
         nm.notify(ID, build(c));
     }
@@ -62,7 +66,7 @@ public class BgPlayService extends Service {
                 .setSmallIcon(android.R.drawable.ic_media_play)
                 .setContentTitle(title)
                 .setContentText(pip ? "Mini window playing" : "Background playing · audio only")
-                .setSubText("IDM By Encodal")
+                .setSubText(c.getString(R.string.app_name))
                 .setContentIntent(open)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
@@ -81,6 +85,7 @@ public class BgPlayService extends Service {
     public int onStartCommand(Intent i, int f, int id) {
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         nm.createNotificationChannel(new NotificationChannel(CH, "Background playback", NotificationManager.IMPORTANCE_LOW));
+        running = true;
         startForeground(ID, build(this), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
         if (lock == null) {
             android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
@@ -92,6 +97,7 @@ public class BgPlayService extends Service {
 
     @Override
     public void onDestroy() {
+        running = false;
         if (lock != null && lock.isHeld()) lock.release();
         super.onDestroy();
     }

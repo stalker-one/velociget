@@ -86,6 +86,8 @@ def probe(url, cookiefile=None, upd=None):
                 "abr": f.get("abr") or 0,
                 "tbr": f.get("tbr") or 0,
                 "note": _s(f.get("format_note")),
+                "lang": _s(f.get("language")),
+                "lp": f.get("language_preference") if isinstance(f.get("language_preference"), (int, float)) else 0,
                 "hd": headers,
                 "hls": hls,
             })
