@@ -773,7 +773,7 @@ final class Extractor {
                 if (sc > 0 && firstAt == 0) firstAt = System.currentTimeMillis();
                 if (bestScore >= 6) break;
                 if (bestScore >= 3) break;
-                if (bestScore > 0 && System.currentTimeMillis() - firstAt > 700) break;
+                if (bestScore > 0 && System.currentTimeMillis() - firstAt > 400) break;
             }
         } catch (InterruptedException ignored) { }
         px.shutdownNow();

@@ -1,3 +1,9 @@
+## v0.25.0
+- Download sheet redesigned in the app's own style: the video qualities are cards on top (4K, 1440p, 1080p ... with the quality name, size and format; the chosen one is filled with the brand colour), the audio-only choices are rows below them, with a summary line and one Download button plus a Preview button
+- Browse & grab: files that carry no extension (TikTok and other CDN links) are now captured, including from the page's own video player events and network answers; if nothing is captured, Grab asks the site readers about the open address and lists what they find
+- Sites: every site can be added, edited or deleted (the + button, the Edit mode, or press and hold a site); the home screen strip follows your list; Reset brings the built-in list back
+- Faster first answer for YouTube qualities (the first client's answer is used after 0.4 s instead of 0.7 s)
+
 ## v0.24.0
 - YouTube "Sign in to confirm you're not a bot": the full reader now asks YouTube as seven different clients in turn, and as a last step with the cookies of the app's own YouTube page; the message is now plain (with a Try again button) instead of raw yt-dlp text
 - IDM By Encodal: the Sites page and the Popular sites strip show each site's own logo (fetched once and kept on the phone; the coloured mark shows until it arrives)

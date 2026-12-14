@@ -20,6 +20,19 @@
     } catch (e) {}
     return s;
   }
+  function abs(u) { try { return new URL(String(u), location.href).href; } catch (e) { return String(u); } }
+  function media(u) { try { if (window.IDMBridge && IDMBridge.onMedia) IDMBridge.onMedia(abs(u)); } catch (e) {} }
+  try {
+    ['loadstart', 'loadedmetadata', 'playing'].forEach(function (ev) {
+      document.addEventListener(ev, function (e) {
+        var t = e.target;
+        if (t && (t.tagName === 'VIDEO' || t.tagName === 'AUDIO')) {
+          var s = t.currentSrc || t.src;
+          if (s && s.indexOf('http') === 0) media(s);
+        }
+      }, true);
+    });
+  } catch (e) {}
   var of = window.fetch;
   if (of) {
     window.fetch = function (i, init) {
@@ -28,6 +41,7 @@
       return of.apply(this, arguments).then(function (r) {
         try {
           var c = (r.headers && r.headers.get('content-type')) || '';
+          if (/^(video|audio)\//i.test(c) && u) media(u);
           if (/json|text|mpegurl/i.test(c) || /\.m3u8/i.test(String(u))) r.clone().text().then(function (t) { send(u, t, h); });
         } catch (e) {}
         return r;
@@ -42,6 +56,7 @@
     x.addEventListener('load', function () {
       try {
         var c = x.getResponseHeader('content-type') || '';
+        if (/^(video|audio)\//i.test(c) && x.__u) media(x.__u);
         if ((/json|text|mpegurl/i.test(c) || /\.m3u8/i.test(String(x.__u))) && (x.responseType === '' || x.responseType === 'text')) send(x.__u, x.responseText, x.__h);
       } catch (e) {}
     });

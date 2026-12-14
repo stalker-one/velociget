@@ -52,6 +52,13 @@ final class WebSniffer {
         return path.endsWith(".mp4") || path.endsWith(".webm") || path.endsWith(".m4a") || path.endsWith(".mp3") || path.endsWith(".mov");
     }
 
+    /** Like {@link #media}, plus the CDN links that carry no file extension (TikTok and friends say what they are in the query). */
+    static boolean mediaLike(String u) {
+        if (media(u)) return true;
+        String l = u.toLowerCase(Locale.US);
+        return l.contains("mime_type=video") || l.contains("mime_type=audio") || l.contains("/video/tos/") || l.contains("/aweme/v1/play");
+    }
+
     /** Remove byte-range parameters so a streamed piece becomes the whole file. */
     static String whole(String u) {
         int q = u.indexOf('?');
@@ -121,6 +128,11 @@ final class WebSniffer {
                     public void onJson(String u, String t, String hd) {
                         if (u != null && t != null && api.size() < 80) api.add(new String[]{u, t, hd == null ? "" : hd});
                     }
+
+                    @android.webkit.JavascriptInterface
+                    public void onMedia(String u) {
+                        if (u != null && u.startsWith("http") && !u.toLowerCase(Locale.US).contains(".m3u8")) net.add(whole(u));
+                    }
                 }, "IDMBridge");
                 // The browser engine only plays and loads media for a page it considers visible, so the page sits at full size
                 // BEHIND the app (the app's own background hides it) instead of being invisible.
@@ -136,7 +148,7 @@ final class WebSniffer {
                     @Override
                     public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                         String u = r.getUrl().toString();
-                        if (media(u)) net.add(whole(u));
+                        if (mediaLike(u)) net.add(whole(u));
                         else if (u.toLowerCase(Locale.US).split("[?#]")[0].endsWith(".m3u8")) hlsNet.add(u);
                         return null;
                     }

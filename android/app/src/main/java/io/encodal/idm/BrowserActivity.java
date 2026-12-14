@@ -64,18 +64,62 @@ public class BrowserActivity extends Activity {
 
     private final Runnable scan = new Runnable() {
         @Override public void run() {
-            if (wv == null) return;
-            wv.evaluateJavascript(SCAN, value -> {
-                try {
-                    if (value != null && !value.equals("null")) {
-                        JSONArray a = new JSONArray(String.valueOf(new JSONTokener(value).nextValue()));
-                        for (int i = 0; i < a.length(); i++) consider(a.optString(i), true);
-                    }
-                } catch (Exception ignored) { }
-            });
+            scanOnce();
             h.postDelayed(this, 2500);
         }
     };
+
+    private void scanOnce() {
+        if (wv == null) return;
+        wv.evaluateJavascript(SCAN, value -> {
+            try {
+                if (value != null && !value.equals("null")) {
+                    JSONArray a = new JSONArray(String.valueOf(new JSONTokener(value).nextValue()));
+                    for (int i = 0; i < a.length(); i++) consider(a.optString(i), true);
+                }
+            } catch (Exception ignored) { }
+        });
+    }
+
+    private final Set<String> readerDone = Collections.synchronizedSet(new HashSet<String>());
+    private volatile boolean readerBusy;
+
+    /** When the page showed no file by itself, ask the site readers (yt-dlp and the built-in ones) about the open address. */
+    private void readWithReaders() {
+        final String u = wv != null && wv.getUrl() != null ? wv.getUrl() : page;
+        if (u == null || !u.startsWith("http") || !readerDone.add(u)) return;
+        readerBusy = true;
+        final java.util.concurrent.atomic.AtomicInteger left = new java.util.concurrent.atomic.AtomicInteger(2);
+        final String ck = CookieManager.getInstance().getCookie(u);
+        for (int k = 0; k < 2; k++) {
+            final int which = k;
+            new Thread(() -> {
+                try {
+                    Extractor.Info in = which == 0 ? PyEngine.probe(this, u) : Extractor.resolve(u);
+                    if (in != null && !in.fmts.isEmpty()) {
+                        final List<Extractor.Fmt> add = new ArrayList<>();
+                        for (Extractor.Fmt f : in.fmts) {
+                            if (f.hls || (f.url != null && f.url.isEmpty())) continue;
+                            if (f.headers == null || f.headers.isEmpty()) f.headers = "Referer: " + u + "\nUser-Agent: " + ua + (ck == null || ck.isEmpty() ? "" : "\nCookie: " + ck);
+                            if (f.detail != null && !f.detail.isEmpty() && !f.label.contains(f.detail)) f.label = f.label + " · " + f.detail;
+                            if (f.name == null || f.name.isEmpty()) f.name = Extractor.fileName(in.title.isEmpty() ? curTitle : in.title, f.ext);
+                            add.add(f);
+                        }
+                        runOnUiThread(() -> {
+                            for (Extractor.Fmt f : add) if (seen.add(f.url)) caps.add(f);
+                            changed();
+                        });
+                    }
+                } catch (Throwable ignored) {
+                } finally {
+                    if (left.decrementAndGet() == 0) {
+                        readerBusy = false;
+                        runOnUiThread(() -> { if (open != null && open.isShowing()) render(); });
+                    }
+                }
+            }).start();
+        }
+    }
 
     @Override
     protected void onCreate(Bundle b) {
@@ -134,6 +178,9 @@ public class BrowserActivity extends Activity {
         wv.addJavascriptInterface(new Object() {
             @JavascriptInterface
             public void onJson(String url, String text, String hdrs) { json(url, text, hdrs); }
+
+            @JavascriptInterface
+            public void onMedia(String url) { consider(url, true); }
         }, "IDMBridge");
         wv.setWebViewClient(new WebViewClient() {
             @Override
@@ -145,7 +192,7 @@ public class BrowserActivity extends Activity {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                 String u = r.getUrl().toString();
-                if (WebSniffer.media(u)) consider(u, false);
+                if (WebSniffer.mediaLike(u)) consider(u, true);
                 else if (u.split("[?#]")[0].toLowerCase(Locale.US).endsWith(".m3u8")) consider(u, true);
                 return null;
             }
@@ -187,6 +234,7 @@ public class BrowserActivity extends Activity {
             String path = u.split("\\?")[0];
             int d = path.lastIndexOf('.');
             f.ext = d >= 0 && path.length() - d <= 5 ? path.substring(d + 1).toLowerCase(Locale.US) : "mp4";
+            if (u.toLowerCase(Locale.US).contains("mime_type=audio")) f.ext = "m4a";
             f.audio = f.ext.equals("mp3") || f.ext.equals("m4a");
             f.video = !f.audio;
             rememberTitle();
@@ -473,6 +521,8 @@ public class BrowserActivity extends Activity {
         open = new AlertDialog.Builder(this).setView(sv).create();
         open.show();
         probeAndShow();
+        scanOnce();
+        if (caps.isEmpty()) h.postDelayed(() -> { if (caps.isEmpty()) { readWithReaders(); if (open != null && open.isShowing()) render(); } }, 900);
     }
 
     /** Reads every image, video, audio and file address out of the open page and shows them in the page-contents screen. */
@@ -566,7 +616,8 @@ public class BrowserActivity extends Activity {
             openList.addView(tg, Math.min(mainCount, openList.getChildCount()), tp);
         }
         if (shown == 0 && clips.isEmpty()) {
-            TextView e = label("Nothing captured yet.\nOpen the episode or post and press play, then tap Grab again.", 13, 0xFF64748B, false);
+            TextView e = label(readerBusy ? "Nothing captured from the page yet.\nAsking the site readers about this link… this can take a few seconds."
+                    : "Nothing captured yet.\nPress play on the video, then tap Grab again. Pages that stream through a hidden player may need a second try.", 13, 0xFF64748B, false);
             e.setPadding(0, dp(12), 0, dp(12));
             openList.addView(e);
         }

@@ -133,10 +133,19 @@ public class MainActivity extends Activity {
         handleIntent(i);
     }
 
+    private LinearLayout sitesStrip;
+
+    private void fillStrip() {
+        if (sitesStrip == null) return;
+        sitesStrip.removeAllViews();
+        for (SitesActivity.Site st : SitesActivity.strip(this)) sitesStrip.addView(SitesActivity.tile(this, st, 50), new LinearLayout.LayoutParams(dp(72), -2));
+    }
+
     @Override protected void onResume() {
         conns = Prefs.conns(this);
         super.onResume();
         if (Prefs.theme(this) != themeSeen) { recreate(); return; }
+        fillStrip();
         h.post(tick);
     }
     @Override protected void onPause() { super.onPause(); h.removeCallbacks(tick); Store.save(this, DownloadService.ITEMS); }
@@ -323,12 +332,9 @@ public class MainActivity extends Activity {
         body.addView(sh, shp);
         android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
         hs.setHorizontalScrollBarEnabled(false);
-        LinearLayout strip = new LinearLayout(this);
-        for (SitesActivity.Site st : SitesActivity.FAVORITE) {
-            View tv = SitesActivity.tile(this, st, 50);
-            strip.addView(tv, new LinearLayout.LayoutParams(dp(72), -2));
-        }
-        hs.addView(strip);
+        sitesStrip = new LinearLayout(this);
+        fillStrip();
+        hs.addView(sitesStrip);
         body.addView(hs, new LinearLayout.LayoutParams(-1, -2));
 
         // clipboard banner
@@ -1088,6 +1094,18 @@ public class MainActivity extends Activity {
         } catch (Exception e) { return ""; }
     }
 
+    private static int kbpsOf(Extractor.Fmt f) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+)\\s*kbps").matcher(f.label + " " + f.detail);
+        return m.find() ? Integer.parseInt(m.group(1)) : 0;
+    }
+
+    private GradientDrawable brandFill(int radiusDp) {
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xFF4F46E5, 0xFF0EA5E9});
+        g.setCornerRadius(dp(radiusDp));
+        return g;
+    }
+
+    /** Download sheet: the video qualities as cards on top, the audio-only choices as rows below, one Download button at the bottom. */
     private void vmGrid(final LinearLayout box, final AlertDialog dlg, final Extractor.Info in, final List<Extractor.Fmt> top, final List<Extractor.Fmt> auds) {
         final List<Extractor.Fmt> vids = new ArrayList<>();
         for (Extractor.Fmt f : top) if (f.video && !f.mime.startsWith("image/")) vids.add(f);
@@ -1101,11 +1119,13 @@ public class MainActivity extends Activity {
         // where it goes
         LinearLayout pr = new LinearLayout(this);
         pr.setGravity(Gravity.CENTER_VERTICAL);
-        pr.setPadding(dp(2), dp(12), 0, dp(2));
+        pr.setPadding(dp(12), dp(10), dp(12), dp(10));
+        pr.setBackground(rect(FIELD, 12, LINE));
         LinearLayout pt = new LinearLayout(this);
         pt.setOrientation(LinearLayout.VERTICAL);
-        pt.addView(text("Path: Downloads/" + Prefs.folder(this), 12, TXT, false));
-        pt.addView(text(freeSpace(), 11, SUB, false));
+        pt.addView(text("Saves to  Downloads/" + Prefs.folder(this), 12, TXT, true));
+        String fs = freeSpace();
+        if (!fs.isEmpty()) pt.addView(text(fs.toLowerCase(Locale.US).replace("gb free/", "GB free of ").replace("gb", "GB"), 11, SUB, false));
         pr.addView(pt, new LinearLayout.LayoutParams(0, -2, 1));
         pr.addView(link("Rename", PRIMARY, v -> {
             final EditText et = new EditText(this);
@@ -1115,30 +1135,47 @@ public class MainActivity extends Activity {
                     .setPositiveButton("OK", (d, w) -> renameTo = et.getText().toString().trim())
                     .setNegativeButton("Cancel", null).show();
         }));
-        box.addView(pr);
+        LinearLayout.LayoutParams prp = new LinearLayout.LayoutParams(-1, -2);
+        prp.topMargin = dp(12);
+        box.addView(pr, prp);
 
-        if (!auds.isEmpty()) {
-            box.addView(vmSection("Music", 0xFFEF4444, "♪"));
-            box.addView(vmOptions(auds, picked, paint, false));
-        }
         if (!vids.isEmpty()) {
-            box.addView(vmSection("Video", 0xFFEF4444, "▶"));
-            box.addView(vmOptions(vids, picked, paint, true));
+            box.addView(vmCaption("VIDEO", vids.size() + (vids.size() == 1 ? " quality" : " qualities")));
+            box.addView(vmCards(vids, picked, paint));
         }
+        if (!auds.isEmpty()) {
+            box.addView(vmCaption("AUDIO ONLY", "just the sound"));
+            box.addView(vmRows(auds, picked, paint));
+        }
+
+        // what will be downloaded
+        final TextView sum = text("", 13, TXT, true);
+        sum.setGravity(Gravity.CENTER);
+        sum.setPadding(0, dp(16), 0, dp(8));
+        box.addView(sum);
+        paint.add(() -> {
+            Extractor.Fmt f = picked[0];
+            if (f == null) { sum.setText(""); return; }
+            String q = f.video ? vmQuality(f) : "Audio " + (kbpsOf(f) > 0 ? kbpsOf(f) + " kbps" : "");
+            sum.setText(q + "  ·  " + (f.ext == null || f.ext.isEmpty() ? "" : f.ext.toUpperCase(Locale.US)) + (f.size > 0 ? "  ·  " + sizeText(f.size) : ""));
+        });
         for (Runnable r : paint) r.run();
 
         LinearLayout act = new LinearLayout(this);
         act.setGravity(Gravity.CENTER_VERTICAL);
-        TextView pv = pill("▶ Preview", PRIMARY, false, v -> {
+        TextView pv = text("▶", 18, PRIMARY, true);
+        pv.setGravity(Gravity.CENTER);
+        pv.setBackground(rect(dark ? 0xFF14284D : 0xFFEAF2FF, 24, 0));
+        pv.setOnClickListener(v -> {
             Extractor.Fmt f = picked[0];
             if (f == null || f.hls) return;
             Extractor.Fmt s2 = soundFor(in, f);
             openPreview(f.url, f.headers, f.mime, f.name, s2 != null ? s2.url : f.audioUrl);
         });
-        act.addView(pv);
-        TextView dl = text("DOWNLOAD", 15, Color.WHITE, true);
+        act.addView(pv, new LinearLayout.LayoutParams(dp(52), dp(52)));
+        TextView dl = text("Download", 16, Color.WHITE, true);
         dl.setGravity(Gravity.CENTER);
-        dl.setBackground(rect(0xFFEF4444, 24, 0));
+        dl.setBackground(brandFill(26));
         dl.setOnClickListener(v -> {
             Extractor.Fmt f = picked[0];
             if (f == null) return;
@@ -1149,66 +1186,105 @@ public class MainActivity extends Activity {
             if (s2 != null && nm != null) { int d = nm.lastIndexOf('.'); nm = d > 0 ? nm.substring(0, d) + " [" + langName(ytLang) + "]" + nm.substring(d) : nm; }
             startDownload(f.url, f.headers, nm, f.mime, s2 != null ? s2.url : f.audioUrl, s2 != null ? s2.headers : f.audioHeaders, f.hls);
         });
-        LinearLayout.LayoutParams dp0 = new LinearLayout.LayoutParams(0, dp(48), 1);
-        dp0.leftMargin = dp(8);
+        LinearLayout.LayoutParams dp0 = new LinearLayout.LayoutParams(0, dp(52), 1);
+        dp0.leftMargin = dp(10);
         act.addView(dl, dp0);
-        LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(-1, -2);
-        ap.topMargin = dp(14);
-        box.addView(act, ap);
+        box.addView(act, new LinearLayout.LayoutParams(-1, -2));
     }
 
-    private View vmSection(String name, int color, String glyph) {
+    private static String vmQuality(Extractor.Fmt f) {
+        int h = heightOfLabel(f.label);
+        return h > 0 ? h + "p" : (f.label == null || f.label.isEmpty() ? "Video" : f.label);
+    }
+
+    private View vmCaption(String name, String hint) {
         LinearLayout r = new LinearLayout(this);
-        r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(0, dp(16), 0, dp(6));
-        TextView g = text(glyph, 14, Color.WHITE, true);
-        g.setGravity(Gravity.CENTER);
-        GradientDrawable gd = new GradientDrawable();
-        gd.setShape(GradientDrawable.OVAL);
-        gd.setColor(color);
-        g.setBackground(gd);
-        r.addView(g, new LinearLayout.LayoutParams(dp(26), dp(26)));
-        TextView t = text(name, 17, TXT, true);
-        t.setPadding(dp(10), 0, 0, 0);
+        r.setGravity(Gravity.BOTTOM);
+        r.setPadding(dp(2), dp(18), 0, dp(8));
+        TextView t = text(name, 12, PRIMARY, true);
+        t.setLetterSpacing(0.12f);
         r.addView(t);
+        TextView h = text("   " + hint, 11, SUB, false);
+        r.addView(h);
         return r;
     }
 
-    private View vmOptions(final List<Extractor.Fmt> list, final Extractor.Fmt[] picked, final List<Runnable> paint, final boolean video) {
+    /** Video qualities: cards, three to a row. The chosen one is filled with the brand colour. */
+    private View vmCards(final List<Extractor.Fmt> list, final Extractor.Fmt[] picked, final List<Runnable> paint) {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         LinearLayout line = null;
         for (int i = 0; i < list.size(); i++) {
-            if (i % 2 == 0) { line = new LinearLayout(this); col.addView(line, new LinearLayout.LayoutParams(-1, -2)); }
+            if (i % 3 == 0) { line = new LinearLayout(this); col.addView(line, new LinearLayout.LayoutParams(-1, -2)); }
             final Extractor.Fmt f = list.get(i);
-            LinearLayout cell = new LinearLayout(this);
+            final LinearLayout cell = new LinearLayout(this);
             cell.setOrientation(LinearLayout.VERTICAL);
-            cell.setPadding(dp(4), dp(8), dp(4), dp(8));
-            LinearLayout head = new LinearLayout(this);
-            head.setGravity(Gravity.CENTER_VERTICAL);
-            final View dot = new View(this);
-            head.addView(dot, new LinearLayout.LayoutParams(dp(20), dp(20)));
-            final TextView lb = text(video ? vmVideoLabel(f) : vmAudioLabel(f), 14, TXT, true);
-            lb.setPadding(dp(8), 0, 0, 0);
-            head.addView(lb);
-            cell.addView(head);
-            final TextView sz = text(f.size > 0 ? sizeText(f.size) : "", 12, SUB, false);
-            sz.setPadding(dp(28), dp(2), 0, 0);
+            cell.setGravity(Gravity.CENTER_HORIZONTAL);
+            cell.setPadding(dp(4), dp(11), dp(4), dp(10));
+            final TextView q = text(vmQuality(f), 18, TXT, true);
+            String tier = tierOf(f.label);
+            final TextView tr = text(tier.isEmpty() ? (f.ext == null ? "" : f.ext.toUpperCase(Locale.US)) : tier, 11, SUB, false);
+            final TextView sz = text((f.size > 0 ? sizeText(f.size) : "") + (f.size > 0 && f.ext != null && !tier.isEmpty() ? " · " : "") + (!tier.isEmpty() && f.ext != null ? f.ext.toUpperCase(Locale.US) : ""), 11, SUB, false);
+            tr.setSingleLine(true);
+            sz.setSingleLine(true);
+            cell.addView(q);
+            cell.addView(tr);
             cell.addView(sz);
             cell.setOnClickListener(v -> { picked[0] = f; for (Runnable r : paint) r.run(); });
             paint.add(() -> {
                 boolean on = picked[0] == f;
-                GradientDrawable d = new GradientDrawable();
-                d.setShape(GradientDrawable.OVAL);
-                d.setStroke(dp(on ? 6 : 2), on ? 0xFFEF4444 : 0xFFB0B0B0);
-                d.setColor(Color.WHITE);
-                dot.setBackground(d);
-                lb.setTextColor(on ? 0xFFEF4444 : TXT);
-                sz.setTextColor(on ? 0xFFEF4444 : SUB);
+                cell.setBackground(on ? brandFill(14) : rect(dark ? 0xFF182238 : 0xFFFFFFFF, 14, LINE));
+                q.setTextColor(on ? Color.WHITE : TXT);
+                tr.setTextColor(on ? 0xFFE0F2FE : SUB);
+                sz.setTextColor(on ? 0xFFE0F2FE : SUB);
             });
-            line.addView(cell, new LinearLayout.LayoutParams(0, -2, 1));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+            lp.setMargins(dp(3), dp(3), dp(3), dp(3));
+            line.addView(cell, lp);
         }
-        if (list.size() % 2 == 1 && line != null) line.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        if (line != null) for (int k = list.size() % 3; k != 0 && k < 3; k++) line.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        return col;
+    }
+
+    /** Audio-only choices: slim rows, best first. */
+    private View vmRows(final List<Extractor.Fmt> list, final Extractor.Fmt[] picked, final List<Runnable> paint) {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        for (final Extractor.Fmt f : list) {
+            final LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(12), dp(10), dp(14), dp(10));
+            final TextView ic = text("♪", 15, Color.WHITE, true);
+            ic.setGravity(Gravity.CENTER);
+            row.addView(ic, new LinearLayout.LayoutParams(dp(30), dp(30)));
+            LinearLayout mid = new LinearLayout(this);
+            mid.setOrientation(LinearLayout.VERTICAL);
+            mid.setPadding(dp(12), 0, 0, 0);
+            int k = kbpsOf(f);
+            String tier = k >= 128 ? "High" : k >= 64 ? "Medium" : k > 0 ? "Low" : "Audio";
+            final TextView t1 = text(tier + (k > 0 ? "  ·  " + k + " kbps" : ""), 14, TXT, true);
+            final TextView t2 = text(f.ext == null || f.ext.isEmpty() ? "M4A" : f.ext.toUpperCase(Locale.US), 11, SUB, false);
+            mid.addView(t1);
+            mid.addView(t2);
+            row.addView(mid, new LinearLayout.LayoutParams(0, -2, 1));
+            final TextView sz = text(f.size > 0 ? sizeText(f.size) : "", 13, SUB, true);
+            row.addView(sz);
+            row.setOnClickListener(v -> { picked[0] = f; for (Runnable r : paint) r.run(); });
+            paint.add(() -> {
+                boolean on = picked[0] == f;
+                GradientDrawable bg = rect(on ? (dark ? 0xFF14284D : 0xFFEAF2FF) : (dark ? 0xFF182238 : 0xFFFFFFFF), 14, on ? PRIMARY : LINE);
+                if (on) bg.setStroke(dp(2), PRIMARY);
+                row.setBackground(bg);
+                GradientDrawable c = new GradientDrawable();
+                c.setShape(GradientDrawable.OVAL);
+                c.setColor(on ? PRIMARY : 0xFF94A3B8);
+                ic.setBackground(c);
+                sz.setTextColor(on ? PRIMARY : SUB);
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.setMargins(dp(3), dp(3), dp(3), dp(3));
+            col.addView(row, lp);
+        }
         return col;
     }
 
