@@ -86,7 +86,7 @@ final class Nav {
             case HOME: i = new Intent(a, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP); break;
             case FILES: i = new Intent(a, DeviceFilesActivity.class); break;
             case BROWSER: i = new Intent(a, BrowserActivity.class).putExtra("url", "https://www.google.com"); break;
-            case YOUTUBE: i = new Intent(a, YouTubeActivity.class); break;
+            case YOUTUBE: if (YtHandoff.open(a, null)) return; i = new Intent(a, YouTubeActivity.class); break;
             default: i = new Intent(a, SettingsActivity.class); break;
         }
         a.startActivity(i);

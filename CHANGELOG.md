@@ -1,3 +1,10 @@
+## v0.23.0
+- IDM By Encodal: new start-up video (the new brand intro, played at 2x speed, 2.5 s)
+- IDM By Encodal: new **Sites** page (Favorite, Entertainment, More sites) opened from a new Sites tile on the home screen, plus a Popular sites strip on the home screen with "All sites"; tap a site to open it in the built-in browser and grab
+- IDM By Encodal: YouTube addresses (the YouTube tile, the Sites page, shared and opened YouTube links) now open in the YouTube Downloader app when it is installed
+- YouTube Downloader: quality picker redesigned like a download manager sheet: Music options and Video options as radio choices (144P ... 1080P HD, 2K, 4K) with file sizes, the folder path and free space, Rename, Preview, and one big DOWNLOAD button; "More options" still holds everything else
+- Faster start of the picker: the answer is shown as soon as the first client returns several qualities
+
 ## v0.22.0
 - YouTube Downloader: the playback notification now appears when you leave the app while a video plays (it is started at that moment, which Android requires), and the app asks for notification permission, so download progress notifications show too
 - Downloads finish much sooner: the file is cut into many small pieces that all connections share, so the end no longer waits for one slow connection; the sound track is fetched on several connections and joined with larger copy buffers

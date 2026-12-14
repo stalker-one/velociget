@@ -1,4 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <queries>
+        <package android:name="io.encodal.youtube" />
+    </queries>
     <application>
         <!-- only IDM By Encodal takes shared links and file links; the YouTube app stays out of everything else -->
         <activity android:name=".MainActivity">

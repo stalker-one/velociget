@@ -14,7 +14,7 @@ import android.view.View;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
 
-/** Start-up animation (4 s, the brand intro played at 2x speed). Skip button top right. Never blocks the app: any problem goes straight to the home screen. */
+/** Start-up animation (2.5 s, the brand intro played at 2x speed). Skip button top right. Never blocks the app: any problem goes straight to the home screen. */
 public class SplashActivity extends Activity implements SurfaceHolder.Callback {
     private MediaPlayer mp;
     private boolean done;
@@ -53,7 +53,7 @@ public class SplashActivity extends Activity implements SurfaceHolder.Callback {
         root.addView(skip, sp);
         rootV = root; surf = sv;
         setContentView(root);
-        h.postDelayed(this::next, 5200);   // safety net
+        h.postDelayed(this::next, 4000);   // safety net
     }
 
     @Override public void surfaceCreated(SurfaceHolder holder) {

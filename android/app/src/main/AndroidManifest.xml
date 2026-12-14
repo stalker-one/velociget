@@ -60,6 +60,10 @@
         </activity>
 
         <activity
+            android:name=".SitesActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".BrowserActivity"
             android:exported="false" />
 
