@@ -29,6 +29,10 @@
         if (t && (t.tagName === 'VIDEO' || t.tagName === 'AUDIO')) {
           var s = t.currentSrc || t.src;
           if (s && s.indexOf('http') === 0) media(s);
+          if (ev === 'playing' && t.__s !== (s || '')) {
+            t.__s = s || '';
+            try { if (window.IDMBridge && IDMBridge.onPlaying) IDMBridge.onPlaying(); } catch (e) {}
+          }
         }
       }, true);
     });

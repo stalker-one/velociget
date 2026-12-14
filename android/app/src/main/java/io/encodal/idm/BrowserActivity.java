@@ -74,10 +74,14 @@ public class BrowserActivity extends Activity {
             + "var hh=Math.max(0,Math.min(r.bottom,innerHeight)-Math.max(r.top,0)),ww=Math.max(0,Math.min(r.right,innerWidth)-Math.max(r.left,0));var a=hh*ww;if(!v.paused&&!v.ended)a*=3;if(a>ba){ba=a;b=v}});"
             + "if(!b)return '';var s=b.currentSrc||b.src||'';var p=b.poster||'';"
             + "if(!p){var e=b.parentElement;for(var i=0;i<6&&e&&!p;i++,e=e.parentElement){var m=e.querySelector('img');if(m&&/^http/.test(m.currentSrc||m.src)&&m.naturalWidth>=200&&!/avt-|avatar/.test(m.src))p=m.currentSrc||m.src}}"
-            + "return JSON.stringify({s:s,p:p})})()";
+            + "var l='';var e2=b;for(var j=0;j<10&&e2&&!l;j++,e2=e2.parentElement){var a2=e2.querySelector('a[href*=\"/video/\"]');if(a2)l=a2.href}"
+            + "return JSON.stringify({s:s,p:p,l:l})})()";
 
-    private volatile String curKey = "", curPoster = "", shownPoster = "";
-    private final Set<String> owned = Collections.synchronizedSet(new HashSet<String>());
+    private volatile String curKey = "", curPoster = "", shownPoster = "", curLink = "";
+    private volatile long lastPlay;
+    private final java.util.Map<String, Long> capAt = new java.util.concurrent.ConcurrentHashMap<>();
+    /** Files that came from reading a page address (not seen on the network) and the address they belong to. */
+    private final java.util.Map<String, String> ownedBy = new java.util.concurrent.ConcurrentHashMap<>();
     private android.widget.ImageView thumbView;
 
     private boolean feedSite() {
@@ -93,7 +97,11 @@ public class BrowserActivity extends Activity {
                 String raw = String.valueOf(new JSONTokener(v).nextValue());
                 if (raw.isEmpty() || raw.equals("null")) return;
                 JSONObject o = new JSONObject(raw);
-                String sr = o.optString("s"), pst = o.optString("p");
+                String sr = o.optString("s"), pst = o.optString("p"), lk = o.optString("l");
+                if (lk.startsWith("http") && lk.contains("/video/") && !lk.equals(curLink)) {
+                    curLink = lk;
+                    readWithReaders(lk);   // the qualities of the video on screen
+                }
                 String key = sr.startsWith("http") ? WebSniffer.whole(sr).split("[?#]")[0] : "";
                 boolean ch = (!key.isEmpty() && !key.equals(curKey)) || (!pst.isEmpty() && !pst.equals(curPoster));
                 if (!key.isEmpty()) curKey = key;
@@ -115,8 +123,9 @@ public class BrowserActivity extends Activity {
     private volatile boolean readerBusy;
 
     /** When the page showed no file by itself, ask the site readers (yt-dlp and the built-in ones) about the open address. */
-    private void readWithReaders() {
-        final String u = wv != null && wv.getUrl() != null ? wv.getUrl() : page;
+    private void readWithReaders() { readWithReaders(wv != null && wv.getUrl() != null ? wv.getUrl() : page); }
+
+    private void readWithReaders(final String u) {
         if (u == null || !u.startsWith("http") || !readerDone.add(u)) return;
         readerBusy = true;
         final java.util.concurrent.atomic.AtomicInteger left = new java.util.concurrent.atomic.AtomicInteger(2);
@@ -136,7 +145,7 @@ public class BrowserActivity extends Activity {
                             add.add(f);
                         }
                         runOnUiThread(() -> {
-                            for (Extractor.Fmt f : add) if (seen.add(f.url)) { caps.add(f); owned.add(f.url); }
+                            for (Extractor.Fmt f : add) if (seen.add(f.url)) { caps.add(f); ownedBy.put(f.url, u); }
                             changed();
                         });
                     }
@@ -211,6 +220,9 @@ public class BrowserActivity extends Activity {
 
             @JavascriptInterface
             public void onMedia(String url) { consider(url, true); }
+
+            @JavascriptInterface
+            public void onPlaying() { lastPlay = android.os.SystemClock.elapsedRealtime(); }
         }, "IDMBridge");
         wv.setWebViewClient(new WebViewClient() {
             @Override
@@ -254,6 +266,7 @@ public class BrowserActivity extends Activity {
         final String u = WebSniffer.whole(raw);
         if (!force && !WebSniffer.media(u)) return;
         if (!seen.add(u)) return;
+        capAt.put(u, android.os.SystemClock.elapsedRealtime());
         if (u.toLowerCase(Locale.US).contains(".m3u8")) { hls(u, null); return; }
         runOnUiThread(() -> {
             Extractor.Fmt f = new Extractor.Fmt();
@@ -377,7 +390,7 @@ public class BrowserActivity extends Activity {
                     if (Extractor.tiktokJson(js, u, ck == null ? "" : ck, in) && !in.fmts.isEmpty()) {
                         for (Extractor.Fmt f : in.fmts) f.label = f.label + " · " + f.detail;
                         runOnUiThread(() -> {
-                            for (Extractor.Fmt f : in.fmts) if (seen.add(f.url)) { caps.add(f); owned.add(f.url); }
+                            for (Extractor.Fmt f : in.fmts) if (seen.add(f.url)) { caps.add(f); ownedBy.put(f.url, u); }
                             changed();
                         });
                     }
@@ -407,7 +420,7 @@ public class BrowserActivity extends Activity {
                         f.name = Extractor.fileName(curTitle + " " + (add.size() + 1), "jpg");
                         add.add(f);
                     }
-                    if (add.size() >= 2) runOnUiThread(() -> { for (Extractor.Fmt f : add) if (seen.add(f.url)) { caps.add(f); owned.add(f.url); } changed(); });
+                    if (add.size() >= 2) runOnUiThread(() -> { for (Extractor.Fmt f : add) if (seen.add(f.url)) { caps.add(f); ownedBy.put(f.url, u); } changed(); });
                 } catch (Exception ignored) { }
             });
         }, 2500);
@@ -602,11 +615,26 @@ public class BrowserActivity extends Activity {
         int shown = 0;
         List<Extractor.Fmt> copy;
         synchronized (caps) { copy = new ArrayList<>(caps); }
-        if (feedSite() && !curKey.isEmpty()) {
+        if (feedSite()) {
             // a feed keeps loading the next videos: list only the one on screen
-            boolean single = page.contains("/video/") || page.contains("/photo/") || page.contains("/reel/");
+            final String here = wv != null && wv.getUrl() != null ? wv.getUrl() : page;
+            boolean single = here.contains("/video/") || here.contains("/photo/") || here.contains("/reel/");
             List<Extractor.Fmt> only = new ArrayList<>();
-            for (Extractor.Fmt f : copy) if (f.url.split("[?#]")[0].equals(curKey) || (single && owned.contains(f.url))) only.add(f);
+            for (Extractor.Fmt f : copy) {
+                String ob = ownedBy.get(f.url);
+                boolean mine = ob != null && (ob.equals(curLink) || (curLink.isEmpty() && single && ob.split("[?#]")[0].equals(here.split("[?#]")[0])));
+                if ((!curKey.isEmpty() && f.url.split("[?#]")[0].equals(curKey)) || mine) only.add(f);
+            }
+            if (only.isEmpty() && lastPlay > 0) {
+                // the player hides its address: take the last file requested before the video on screen started playing
+                Extractor.Fmt pick = null;
+                long pa = -1;
+                for (Extractor.Fmt f : copy) {
+                    Long t = capAt.get(f.url);
+                    if (t != null && t <= lastPlay + 500 && t > pa) { pa = t; pick = f; }
+                }
+                if (pick != null) only.add(pick);
+            }
             if (!only.isEmpty()) copy = only;
         }
         loadThumb();

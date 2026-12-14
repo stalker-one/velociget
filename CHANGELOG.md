@@ -1,3 +1,9 @@
+## v0.27.0
+- Start-up video: the previous intro (2x speed) is back; the one made from the still image is removed
+- YouTube audio languages: tracks in different languages were being merged into one, so some (like "Hindi original") were missing; every track now shows, and the default is the video's own original language
+- Download sheet is smaller: shorter thumbnail, title and description, tighter cards and rows; the summary, Download button and Copy Title / Description / Link / All row now stay in view under the scrolling list
+- Browse & grab on feeds (TikTok and similar): picks the video that is playing even when the player hides its address, and reads the qualities of the video on screen from its page address when the page offers one
+
 ## v0.26.0
 - New start-up video built from the new IDM By Encodal image (slow zoom, glow, fade)
 - Download sheet in both apps (IDM By Encodal and YouTube Downloader) now matches the new design: Downloader header with Video / Audio / All tabs and a close button, a thumbnail with a play button, video quality cards with a BEST tag and a play button on each, an audio-only row that opens to all choices, More options, a Download button with the size, and Copy Title / Description / Link / All + Close

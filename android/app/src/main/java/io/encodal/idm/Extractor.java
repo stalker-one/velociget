@@ -38,6 +38,7 @@ final class Extractor {
         long size = -1;
         int rank;
         boolean video, audio, hls, dflt;
+        int lp;
         String lang = "";
     }
 

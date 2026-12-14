@@ -848,14 +848,25 @@ public class MainActivity extends Activity {
         final LinearLayout bodyBox = new LinearLayout(this);
         bodyBox.setOrientation(LinearLayout.VERTICAL);
         sheetTab = 0; sheetPick = null; sheetAudOpen = false; sheetRedraw = null; sheetPlay = null;
-        box.setPadding(dp(14), dp(14), dp(14), dp(12));
+        box.setPadding(dp(14), dp(12), dp(14), dp(8));
         final AlertDialog[] dref = new AlertDialog[1];
         box.addView(sheetBar(dref));
         box.addView(headBox);
         box.addView(bodyBox);
         ScrollView sv = new ScrollView(this);
         sv.addView(box);
-        final AlertDialog dlg = (sheetOnly ? new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert) : new AlertDialog.Builder(this)).setView(sv).create();
+        // the Download button and the Copy row stay in view under the scrolling list
+        sheetBottom = new LinearLayout(this);
+        sheetBottom.setOrientation(LinearLayout.VERTICAL);
+        sheetBottom.setPadding(dp(14), 0, dp(14), dp(10));
+        sheetDyn = new LinearLayout(this);
+        sheetDyn.setOrientation(LinearLayout.VERTICAL);
+        sheetBottom.addView(sheetDyn);
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
+        wrap.addView(sheetBottom, new LinearLayout.LayoutParams(-1, -2));
+        final AlertDialog dlg = (sheetOnly ? new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert) : new AlertDialog.Builder(this)).setView(wrap).create();
         dref[0] = dlg;
         if (sheetOnly) dlg.setOnDismissListener(d -> finish());
         dlg.show();
@@ -942,28 +953,30 @@ public class MainActivity extends Activity {
             android.widget.FrameLayout fl = new android.widget.FrameLayout(this);
             fl.addView(iv, new android.widget.FrameLayout.LayoutParams(-1, -1));
             android.widget.FrameLayout pb = circleBtn(0xFFFFFFFF, Ico.PLAY, 0xFF111111, v -> { if (sheetPlay != null) sheetPlay.run(); else toast("Still reading the qualities…"); });
-            android.widget.FrameLayout.LayoutParams pp = new android.widget.FrameLayout.LayoutParams(dp(60), dp(60), Gravity.CENTER);
+            android.widget.FrameLayout.LayoutParams pp = new android.widget.FrameLayout.LayoutParams(dp(52), dp(52), Gravity.CENTER);
             fl.addView(pb, pp);
-            head.addView(fl, new LinearLayout.LayoutParams(-1, dp(200)));
+            head.addView(fl, new LinearLayout.LayoutParams(-1, dp(150)));
         }
-        TextView title = text(in.title.isEmpty() ? in.url : in.title, 20, TXT, true);
-        title.setPadding(0, dp(14), 0, 0);
+        TextView title = text(in.title.isEmpty() ? in.url : in.title, 17, TXT, true);
+        title.setMaxLines(2);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        title.setPadding(0, dp(10), 0, 0);
         title.setTextIsSelectable(true);
         head.addView(title);
 
         StringBuilder sub = new StringBuilder(in.site);
         if (!in.uploader.isEmpty() && !in.uploader.equals(in.site)) sub.append(" • ").append(in.uploader);
         if (in.duration > 0) sub.append(" • ").append(clock(in.duration / 1000));
-        TextView st = text(sub.toString(), 14, SUB, false);
-        st.setPadding(0, dp(4), 0, 0);
+        TextView st = text(sub.toString(), 12, SUB, false);
+        st.setPadding(0, dp(3), 0, 0);
         head.addView(st);
 
         if (!in.desc.isEmpty()) {
-            final TextView ds = text(in.desc, 14, SUB, false);
-            ds.setMaxLines(3);
+            final TextView ds = text(in.desc, 12, SUB, false);
+            ds.setMaxLines(2);
             ds.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            ds.setPadding(0, dp(8), 0, 0);
-            ds.setOnClickListener(v -> ds.setMaxLines(ds.getMaxLines() > 3 ? 3 : 500));
+            ds.setPadding(0, dp(6), 0, 0);
+            ds.setOnClickListener(v -> ds.setMaxLines(ds.getMaxLines() > 2 ? 2 : 500));
             head.addView(ds);
         }
         head.setAlpha(0.2f);
@@ -1061,7 +1074,8 @@ public class MainActivity extends Activity {
     private static String langName(String code) {
         if (code == null || code.isEmpty()) return "";
         String n = new Locale(code).getDisplayLanguage(Locale.ENGLISH);
-        return n == null || n.isEmpty() ? code : n;
+        if (n == null || n.isEmpty()) n = code;
+        return n.length() > 0 ? Character.toUpperCase(n.charAt(0)) + n.substring(1) : n;
     }
 
     private static int heightOfLabel(String label) {
@@ -1129,6 +1143,7 @@ public class MainActivity extends Activity {
     private int sheetTab;            // 0 all, 1 video, 2 audio
     private boolean sheetAudOpen;
     private Runnable sheetRedraw, sheetPlay;
+    private LinearLayout sheetBottom, sheetDyn;
 
     private android.widget.FrameLayout circleBtn(int fill, int kind, int icoColor, View.OnClickListener l) {
         android.widget.FrameLayout f = new android.widget.FrameLayout(this);
@@ -1145,7 +1160,7 @@ public class MainActivity extends Activity {
     private View sheetBar(final AlertDialog[] dref) {
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setPadding(0, 0, 0, dp(12));
+        bar.setPadding(0, 0, 0, dp(8));
         bar.addView(circleBtn(dark ? 0xFF1E293B : 0xFF0F172A, Ico.DOWNLOAD, Color.WHITE, null), new LinearLayout.LayoutParams(dp(38), dp(38)));
         TextView t = text("Downloader", 20, TXT, true);
         t.setPadding(dp(10), 0, 0, 0);
@@ -1220,7 +1235,7 @@ public class MainActivity extends Activity {
     private View sheetCaption(Integer ico, String name, String hint) {
         LinearLayout r = new LinearLayout(this);
         r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(dp(2), dp(20), dp(2), dp(10));
+        r.setPadding(dp(2), dp(12), dp(2), dp(6));
         if (ico != null) {
             r.addView(new Ico(this, ico).color(TXT), new LinearLayout.LayoutParams(dp(30), dp(24)));
         }
@@ -1240,12 +1255,12 @@ public class MainActivity extends Activity {
             final Extractor.Fmt f = list.get(i);
             final LinearLayout cell = new LinearLayout(this);
             cell.setGravity(Gravity.CENTER_VERTICAL);
-            cell.setPadding(dp(10), dp(10), dp(6), dp(10));
+            cell.setPadding(dp(9), dp(7), dp(5), dp(7));
             LinearLayout tx = new LinearLayout(this);
             tx.setOrientation(LinearLayout.VERTICAL);
             LinearLayout top = new LinearLayout(this);
             top.setGravity(Gravity.CENTER_VERTICAL);
-            TextView q = text(vmQuality(f), 16, TXT, true);
+            TextView q = text(vmQuality(f), 15, TXT, true);
             q.setSingleLine(true);
             top.addView(q);
             if (i == 0 && list.size() > 1) {
@@ -1262,7 +1277,7 @@ public class MainActivity extends Activity {
             sub.setEllipsize(android.text.TextUtils.TruncateAt.END);
             tx.addView(sub);
             cell.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
-            if (!f.hls) cell.addView(circleBtn(0xFFFFFFFF, Ico.PLAY, 0xFF111111, v -> previewFmt(in, f)), new LinearLayout.LayoutParams(dp(26), dp(26)));
+            if (!f.hls) cell.addView(circleBtn(0xFFFFFFFF, Ico.PLAY, 0xFF111111, v -> previewFmt(in, f)), new LinearLayout.LayoutParams(dp(24), dp(24)));
             cell.setOnClickListener(v -> { picked[0] = f; sheetPick = f; for (Runnable r : paint) r.run(); });
             paint.add(() -> {
                 boolean on = picked[0] == f;
@@ -1288,13 +1303,13 @@ public class MainActivity extends Activity {
             final Extractor.Fmt f = shown.get(i);
             final LinearLayout row = new LinearLayout(this);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(10), dp(10), dp(10), dp(10));
-            row.setBackground(rect(dark ? 0xFF182238 : 0xFFFFFFFF, 18, LINE));
+            row.setPadding(dp(8), dp(7), dp(8), dp(7));
+            row.setBackground(rect(dark ? 0xFF182238 : 0xFFFFFFFF, 16, LINE));
             android.widget.FrameLayout ic = new android.widget.FrameLayout(this);
             ic.setBackground(rect(0xFF2563EB, 12, 0));
             ic.addView(new Ico(this, Ico.NOTE).color(Color.WHITE), new android.widget.FrameLayout.LayoutParams(-1, -1));
-            row.addView(ic, new LinearLayout.LayoutParams(dp(40), dp(40)));
-            TextView t = text(audioTitle(f) + " • " + (extUp(f).isEmpty() ? "M4A" : extUp(f)) + (f.size > 0 ? " • " + sizeText(f.size) : ""), 14, TXT, true);
+            row.addView(ic, new LinearLayout.LayoutParams(dp(34), dp(34)));
+            TextView t = text(audioTitle(f) + " • " + (extUp(f).isEmpty() ? "M4A" : extUp(f)) + (f.size > 0 ? " • " + sizeText(f.size) : ""), 13, TXT, true);
             t.setSingleLine(true);
             t.setEllipsize(android.text.TextUtils.TruncateAt.END);
             t.setPadding(dp(12), 0, dp(6), 0);
@@ -1309,8 +1324,8 @@ public class MainActivity extends Activity {
                 chev.setOnClickListener(v -> { sheetAudOpen = !sheetAudOpen; if (sheetRedraw != null) sheetRedraw.run(); });
                 row.addView(chev, new LinearLayout.LayoutParams(dp(34), dp(34)));
             }
-            LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(dp(36), dp(36));
-            pl.leftMargin = dp(4);
+            LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(dp(32), dp(32));
+            pl.leftMargin = dp(2);
             row.addView(circleBtn(dark ? 0xFF2A3A5C : 0xFFEDEFF3, Ico.PLAY, TXT, v -> previewFmt(in, f)), pl);
             row.setOnClickListener(v -> { picked[0] = f; sheetPick = f; for (Runnable r : paint) r.run(); });
             paint.add(() -> {
@@ -1330,6 +1345,7 @@ public class MainActivity extends Activity {
 
     /** The download sheet: video qualities as cards, audio-only below, More options, one Download button. */
     private void sheet(final LinearLayout box, final AlertDialog dlg, final Extractor.Info in, final List<Extractor.Fmt> vlist, final List<Extractor.Fmt> auds, final List<Extractor.Fmt> more) {
+        sheetDyn.removeAllViews();
         final boolean showV = sheetTab != 2 && !vlist.isEmpty();
         final boolean showA = sheetTab != 1 && !auds.isEmpty();
         final Extractor.Fmt[] picked = new Extractor.Fmt[1];
@@ -1358,8 +1374,8 @@ public class MainActivity extends Activity {
             moreBox.setVisibility(View.GONE);
             LinearLayout mh = new LinearLayout(this);
             mh.setGravity(Gravity.CENTER_VERTICAL);
-            mh.setPadding(dp(2), dp(14), dp(2), dp(10));
-            mh.addView(text("More options", 17, TXT, true), new LinearLayout.LayoutParams(0, -2, 1));
+            mh.setPadding(dp(2), dp(8), dp(2), dp(6));
+            mh.addView(text("More options", 15, TXT, true), new LinearLayout.LayoutParams(0, -2, 1));
             TextView chip = text(more.size() + " more", 12, SUB, true);
             chip.setPadding(dp(10), dp(4), dp(10), dp(4));
             chip.setBackground(rect(dark ? 0xFF1B2640 : 0xFFEEF1F6, 12, 0));
@@ -1380,7 +1396,7 @@ public class MainActivity extends Activity {
         // what will be downloaded
         LinearLayout sr = new LinearLayout(this);
         sr.setGravity(Gravity.CENTER_VERTICAL);
-        sr.setPadding(dp(2), dp(10), dp(2), dp(10));
+        sr.setPadding(dp(2), dp(6), dp(2), dp(6));
         final TextView sum = text("", 13, SUB, false);
         sum.setSingleLine(true);
         sum.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -1393,19 +1409,19 @@ public class MainActivity extends Activity {
                     .setPositiveButton("OK", (d, w) -> renameTo = et.getText().toString().trim())
                     .setNegativeButton("Cancel", null).show();
         }));
-        box.addView(sr);
+        sheetDyn.addView(sr);
 
         final LinearLayout dl = new LinearLayout(this);
         dl.setGravity(Gravity.CENTER);
         GradientDrawable dg = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xFF0B2A6B, 0xFF2F80FF});
-        dg.setCornerRadius(dp(28));
+        dg.setCornerRadius(dp(25));
         dl.setBackground(dg);
         dl.addView(new Ico(this, Ico.DOWNLOAD).color(Color.WHITE), new LinearLayout.LayoutParams(dp(30), dp(30)));
         final TextView dt = text("Download", 17, Color.WHITE, true);
         dt.setPadding(dp(6), 0, 0, 0);
         dl.addView(dt);
         dl.setOnClickListener(v -> startPicked(dlg, in, picked[0]));
-        box.addView(dl, new LinearLayout.LayoutParams(-1, dp(56)));
+        sheetDyn.addView(dl, new LinearLayout.LayoutParams(-1, dp(50)));
 
         paint.add(() -> {
             Extractor.Fmt f = picked[0];
@@ -1416,10 +1432,10 @@ public class MainActivity extends Activity {
         });
         for (Runnable r : paint) r.run();
 
-        TextView ready = text("⚡ Ready • No ads • Fast servers", 13, SUB, false);
+        TextView ready = text("⚡ Ready • No ads • Fast servers", 12, SUB, false);
         ready.setGravity(Gravity.CENTER);
-        ready.setPadding(0, dp(10), 0, dp(4));
-        box.addView(ready);
+        ready.setPadding(0, dp(6), 0, dp(2));
+        sheetDyn.addView(ready);
     }
 
     /** Copy chips and Close under the sheet. */
@@ -1427,11 +1443,11 @@ public class MainActivity extends Activity {
         View line = new View(this);
         line.setBackgroundColor(LINE);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(1));
-        lp.topMargin = dp(12);
-        body.addView(line, lp);
+        lp.topMargin = dp(6);
+        sheetBottom.addView(line, lp);
         LinearLayout r = new LinearLayout(this);
         r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(0, dp(10), 0, 0);
+        r.setPadding(0, dp(8), 0, 0);
         r.addView(text("Copy", 13, SUB, true));
         int chipBg = dark ? 0xFF1B2640 : 0xFFEEF1F6;
         String[] names = {"Title", "Description", "Link", "All"};
@@ -1458,13 +1474,13 @@ public class MainActivity extends Activity {
         cl.setBackground(rect(chipBg, 16, 0));
         cl.setOnClickListener(v -> dlg.dismiss());
         r.addView(cl);
-        body.addView(r);
+        sheetBottom.addView(r);
         if (!ytApp()) {
             TextView bg = text("Browse & grab", 13, PRIMARY, true);
             bg.setGravity(Gravity.CENTER);
-            bg.setPadding(0, dp(12), 0, dp(2));
+            bg.setPadding(0, dp(8), 0, dp(2));
             bg.setOnClickListener(v -> { dlg.dismiss(); startActivity(new Intent(this, BrowserActivity.class).putExtra("url", in.url)); });
-            body.addView(bg);
+            sheetBottom.addView(bg);
         }
     }
 

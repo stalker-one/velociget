@@ -203,7 +203,8 @@ final class PyEngine {
                 }
                 String vc = o.optString("vc"), ac = o.optString("ac"), ext = o.optString("ext", "mp4");
                 // CDN mirrors of the same stream ("…_364998-0" and "…-1") are listed once
-                String dk = o.optString("id").replaceAll("-\\d+$", "") + "|" + o.optInt("h") + "|" + vc + "|" + ac + "|" + ext;
+                String dk = o.optString("id").replaceAll("-\\d+$", "") + "|" + o.optInt("h") + "|" + vc + "|" + ac + "|" + ext
+                        + (has(vc) ? "" : "|" + o.optString("lang") + "|" + o.optString("note"));   // sound tracks in other languages are not mirrors
                 if (!dedupe.add(dk)) continue;
                 int h = o.optInt("h"), w = o.optInt("w");
                 long size = o.optLong("fs", 0);
@@ -221,6 +222,12 @@ final class PyEngine {
                 f.rank = has(vc) ? rankOf(vc) : 9;
                 String lg = o.optString("lang").toLowerCase(Locale.US);
                 f.lang = lg.contains("-") ? lg.substring(0, lg.indexOf('-')) : lg;
+                f.lp = o.optInt("lp");
+                if (!has(vc) && f.lang.isEmpty()) {
+                    // the original track often carries no language tag, only a note like "Hindi original (default), medium"
+                    java.util.regex.Matcher lm = java.util.regex.Pattern.compile("^([A-Za-z]+)(?:\\s*\\([^)]*\\))?\\s+(?:original|\\(default\\)|default)").matcher(o.optString("note").trim());
+                    if (lm.find()) f.lang = lm.group(1).toLowerCase(Locale.US);
+                }
                 String nt = o.optString("note").toLowerCase(Locale.US);
                 f.dflt = nt.contains("default") || nt.contains("original");
                 if (!video && o.optString("id").endsWith("-drc")) continue;   // "loudness-boosted" copy of the same sound
@@ -248,9 +255,16 @@ final class PyEngine {
 
         // the video's own language: the track marked default / original, else the first one
         String defLang = "";
-        for (Extractor.Fmt a : aonly) if (a.dflt && !a.lang.isEmpty()) { defLang = a.lang; break; }
+        int topLp = Integer.MIN_VALUE;
+        for (Extractor.Fmt a : aonly) if (!a.lang.isEmpty() && a.lp > topLp) { topLp = a.lp; defLang = a.lang; }   // YouTube ranks the original track highest
+        boolean lpUsed = false;
+        for (Extractor.Fmt a : aonly) if (!a.lang.isEmpty() && a.lp != topLp) lpUsed = true;
+        if (!lpUsed) {
+            defLang = "";
+            for (Extractor.Fmt a : aonly) if (a.dflt && !a.lang.isEmpty()) { defLang = a.lang; break; }
+        }
         if (defLang.isEmpty() && !aonly.isEmpty()) defLang = aonly.get(0).lang;
-        for (Extractor.Fmt a : aonly) if (a.lang.equals(defLang)) a.dflt = true;
+        for (Extractor.Fmt a : aonly) a.dflt = !defLang.isEmpty() && a.lang.equals(defLang);
         // video-only rows get the best matching sound track merged in on the phone
         for (Extractor.Fmt v : vonly) {
             Extractor.Fmt best = null;
