@@ -58,6 +58,41 @@ public class SitesActivity extends Activity {
         a.startActivity(new Intent(a, BrowserActivity.class).putExtra("url", s.url));
     }
 
+    private static final java.util.concurrent.ExecutorService POOL = java.util.concurrent.Executors.newFixedThreadPool(4);
+    private static final java.util.Map<String, android.graphics.Bitmap> LOGOS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    interface Got { void on(android.graphics.Bitmap b); }
+
+    /** The site's own logo (its icon), fetched once and kept on the phone; the coloured mark shows until it arrives. */
+    static void loadLogo(final Activity a, final Site s, final Got got) {
+        final String host = android.net.Uri.parse(s.url).getHost();
+        if (host == null) return;
+        android.graphics.Bitmap c = LOGOS.get(host);
+        if (c != null) { got.on(c); return; }
+        POOL.execute(() -> {
+            try {
+                java.io.File dir = new java.io.File(a.getCacheDir(), "sites");
+                dir.mkdirs();
+                java.io.File f = new java.io.File(dir, host + ".png");
+                if (!f.exists() || f.length() < 300) {
+                    String[] urls = {"https://www.google.com/s2/favicons?domain=" + host + "&sz=128", "https://icons.duckduckgo.com/ip3/" + host + ".ico"};
+                    for (String u : urls) {
+                        try (java.io.InputStream in = new java.net.URL(u).openStream(); java.io.FileOutputStream out = new java.io.FileOutputStream(f)) {
+                            byte[] buf = new byte[8192];
+                            int n;
+                            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                        } catch (Exception e) { f.delete(); continue; }
+                        if (f.length() > 300) break;
+                    }
+                }
+                final android.graphics.Bitmap bm = android.graphics.BitmapFactory.decodeFile(f.getPath());
+                if (bm == null || bm.getWidth() < 32) { f.delete(); return; }
+                LOGOS.put(host, bm);
+                a.runOnUiThread(() -> got.on(bm));
+            } catch (Exception ignored) { }
+        });
+    }
+
     /** A site tile: coloured rounded square with a mark, the name below. */
     static View tile(final Activity a, final Site s, int sizeDp) {
         float d = a.getResources().getDisplayMetrics().density;
@@ -66,16 +101,31 @@ public class SitesActivity extends Activity {
         col.setOrientation(LinearLayout.VERTICAL);
         col.setGravity(Gravity.CENTER_HORIZONTAL);
         col.setPadding(0, (int) (8 * d), 0, (int) (8 * d));
-        TextView ic = new TextView(a);
-        ic.setText(s.glyph);
-        ic.setGravity(Gravity.CENTER);
-        ic.setTextColor(s.color == 0xFFFFD400 ? Color.BLACK : Color.WHITE);
-        ic.setTextSize(s.glyph.length() > 2 ? 15 : 26);
-        ic.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        GradientDrawable g = new GradientDrawable();
+        final android.widget.FrameLayout ic = new android.widget.FrameLayout(a);
+        final GradientDrawable g = new GradientDrawable();
         g.setCornerRadius(sizeDp * 0.26f * d);
         g.setColor(s.color);
         ic.setBackground(g);
+        final TextView gl = new TextView(a);
+        gl.setText(s.glyph);
+        gl.setGravity(Gravity.CENTER);
+        gl.setTextColor(s.color == 0xFFFFD400 ? Color.BLACK : Color.WHITE);
+        gl.setTextSize(s.glyph.length() > 2 ? 15 : 26);
+        gl.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        ic.addView(gl, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        final android.widget.ImageView logo = new android.widget.ImageView(a);
+        logo.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        int pad = (int) (sizeDp * 0.16f * d);
+        logo.setPadding(pad, pad, pad, pad);
+        logo.setVisibility(View.GONE);
+        ic.addView(logo, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        loadLogo(a, s, bmp -> {
+            logo.setImageBitmap(bmp);
+            logo.setVisibility(View.VISIBLE);
+            gl.setVisibility(View.GONE);
+            g.setColor(dark ? 0xFFFFFFFF : 0xFFFFFFFF);
+            g.setStroke((int) d, dark ? 0xFF22344A : 0xFFE2E8F0);
+        });
         col.addView(ic, new LinearLayout.LayoutParams((int) (sizeDp * d), (int) (sizeDp * d)));
         TextView t = new TextView(a);
         t.setText(s.name);

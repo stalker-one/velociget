@@ -40,8 +40,30 @@ def probe(url, cookiefile=None, upd=None):
     if cookiefile and os.path.exists(cookiefile):
         opts["cookiefile"] = cookiefile
 
+    # YouTube sometimes answers one app-client with "Sign in to confirm you're not a bot": ask as other clients in turn
+    info = None
+    last = None
+    yt = "youtube.com" in url or "youtu.be" in url
+    sets = [None, ["android_vr"], ["tv_simply"], ["web_embedded"], ["ios"], ["mweb"], ["tv"]] if yt else [None]
+    for cl in sets:
+        o = dict(opts)
+        if cl:
+            o["extractor_args"] = {"youtube": {"skip": ["hls", "translated_subs"], "player_client": cl}}
+        try:
+            with yt_dlp.YoutubeDL(o) as ydl0:
+                info = ydl0.extract_info(url, download=False)
+                if info:
+                    ydl = ydl0
+                    raw_info = info
+                    break
+        except Exception as e:  # noqa: BLE001
+            last = e
+            if "confirm you" not in str(e) and "Sign in" not in str(e) and "not available" not in str(e):
+                raise
+    if info is None:
+        raise last if last else Exception("No video could be found")
+
     with yt_dlp.YoutubeDL(opts) as ydl:
-        info = ydl.extract_info(url, download=False)
         if info.get("entries"):
             entries = [e for e in info["entries"] if e]
             if entries:

@@ -1,3 +1,8 @@
+## v0.24.0
+- YouTube "Sign in to confirm you're not a bot": the full reader now asks YouTube as seven different clients in turn, and as a last step with the cookies of the app's own YouTube page; the message is now plain (with a Try again button) instead of raw yt-dlp text
+- IDM By Encodal: the Sites page and the Popular sites strip show each site's own logo (fetched once and kept on the phone; the coloured mark shows until it arrives)
+- Browser extension: when a video-site page finishes loading, its qualities are read straight away and the toolbar icon shows a mark (or the count of media found), so the popup opens with everything ready to pick
+
 ## v0.23.0
 - IDM By Encodal: new start-up video (the new brand intro, played at 2x speed, 2.5 s)
 - IDM By Encodal: new **Sites** page (Favorite, Entertainment, More sites) opened from a new Sites tile on the home screen, plus a Popular sites strip on the home screen with "All sites"; tap a site to open it in the built-in browser and grab

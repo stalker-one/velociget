@@ -950,8 +950,12 @@ public class MainActivity extends Activity {
 
     private void fillBody(LinearLayout body, final AlertDialog dlg, final Extractor.Info in) {
         body.removeAllViews();
-        if (!in.note.isEmpty()) {
-            TextView n = text(in.note, 12, in.fmts.isEmpty() ? BAD : WARN, false);
+        String noteText = in.note;
+        if (ytApp() && (noteText.contains("confirm you") || noteText.contains("Sign in"))) {
+            noteText = "YouTube is checking this network, so the qualities did not come back. Tap Try again, or switch between Wi-Fi and mobile data.";
+        }
+        if (!noteText.isEmpty()) {
+            TextView n = text(noteText, 12, in.fmts.isEmpty() ? BAD : WARN, false);
             n.setPadding(0, dp(12), 0, 0);
             body.addView(n);
         }
@@ -1003,6 +1007,7 @@ public class MainActivity extends Activity {
 
         LinearLayout foot = new LinearLayout(this);
         foot.setGravity(Gravity.END);
+        if (ytApp() && in.fmts.isEmpty()) foot.addView(pill("Try again", PRIMARY, true, v -> { dlg.dismiss(); Resolver.forget(in.url); openDetails(in.url, false); }));
         foot.addView(pill("Copy all details", PRIMARY, false, v -> copy("Details", allDetails(in))));
         if (!ytApp()) foot.addView(pill("Browse & grab", PRIMARY, false, v -> {
             dlg.dismiss();

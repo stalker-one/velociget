@@ -146,8 +146,15 @@ final class PyEngine {
             try {
                 json = run(c, url, ck);
             } catch (Throwable first) {
-                if (ck == null) throw first;
-                json = run(c, url, null); // signed-in attempt failed: try again as a guest
+                if (yt && String.valueOf(first.getMessage()).contains("Sign in")) {
+                    // every client was asked and YouTube wants proof of a real visitor: use the cookies of the app's own YouTube page
+                    File yck = cookieFile(c, "https://www.youtube.com/");
+                    if (yck == null) throw first;
+                    try { json = run(c, url, yck); } finally { yck.delete(); }
+                } else {
+                    if (ck == null) throw first;
+                    json = run(c, url, null); // signed-in attempt failed: try again as a guest
+                }
             }
         } catch (Throwable e) {
             String m = String.valueOf(e.getMessage());

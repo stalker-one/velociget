@@ -236,10 +236,17 @@ ext.webRequest.onResponseStarted.addListener(
 );
 
 ext.tabs.onRemoved.addListener((id) => SESSION.remove([tabKey(id), otherKey(id), manifestKey(id)]).catch(() => {}));
-ext.tabs.onUpdated.addListener((id, info) => {
+ext.tabs.onUpdated.addListener((id, info, tab) => {
   if (info.status === 'loading' && info.url) {
     SESSION.remove([tabKey(id), otherKey(id), manifestKey(id)]).catch(() => {});
     updateBadge(id, 0);
+  }
+  // a page of a video site: read its qualities right away, so the popup opens with the list already there and the icon shows a mark
+  if (info.status === 'complete' && tab && tab.url && isSite(tab.url) && cfg.token) {
+    siteInfo(tab.url, tab.url).then(async (r) => {
+      const n = ((r && r.options) || []).length;
+      if (n) { const have = (await readTab(id)).length; updateBadge(id, have || '\u25B6'); }
+    }).catch(() => {});
   }
 });
 
