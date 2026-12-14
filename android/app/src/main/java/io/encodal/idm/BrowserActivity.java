@@ -69,8 +69,38 @@ public class BrowserActivity extends Activity {
         }
     };
 
+    /** Which video the page is showing right now (the most visible one, preferably playing), and its picture. */
+    private static final String CUR_JS = "(function(){var b=null,ba=0;document.querySelectorAll('video').forEach(function(v){var r=v.getBoundingClientRect();"
+            + "var hh=Math.max(0,Math.min(r.bottom,innerHeight)-Math.max(r.top,0)),ww=Math.max(0,Math.min(r.right,innerWidth)-Math.max(r.left,0));var a=hh*ww;if(!v.paused&&!v.ended)a*=3;if(a>ba){ba=a;b=v}});"
+            + "if(!b)return '';var s=b.currentSrc||b.src||'';var p=b.poster||'';"
+            + "if(!p){var e=b.parentElement;for(var i=0;i<6&&e&&!p;i++,e=e.parentElement){var m=e.querySelector('img');if(m&&/^http/.test(m.currentSrc||m.src)&&m.naturalWidth>=200&&!/avt-|avatar/.test(m.src))p=m.currentSrc||m.src}}"
+            + "return JSON.stringify({s:s,p:p})})()";
+
+    private volatile String curKey = "", curPoster = "", shownPoster = "";
+    private final Set<String> owned = Collections.synchronizedSet(new HashSet<String>());
+    private android.widget.ImageView thumbView;
+
+    private boolean feedSite() {
+        String l = (wv != null && wv.getUrl() != null ? wv.getUrl() : page).toLowerCase(Locale.US);
+        return l.contains("tiktok.com") || l.contains("instagram.com") || l.contains("facebook.com") || l.contains("snapchat.com");
+    }
+
     private void scanOnce() {
         if (wv == null) return;
+        wv.evaluateJavascript(CUR_JS, v -> {
+            try {
+                if (v == null || v.equals("null")) return;
+                String raw = String.valueOf(new JSONTokener(v).nextValue());
+                if (raw.isEmpty() || raw.equals("null")) return;
+                JSONObject o = new JSONObject(raw);
+                String sr = o.optString("s"), pst = o.optString("p");
+                String key = sr.startsWith("http") ? WebSniffer.whole(sr).split("[?#]")[0] : "";
+                boolean ch = (!key.isEmpty() && !key.equals(curKey)) || (!pst.isEmpty() && !pst.equals(curPoster));
+                if (!key.isEmpty()) curKey = key;
+                if (!pst.isEmpty()) curPoster = pst;
+                if (ch && open != null && open.isShowing()) render();
+            } catch (Exception ignored) { }
+        });
         wv.evaluateJavascript(SCAN, value -> {
             try {
                 if (value != null && !value.equals("null")) {
@@ -106,7 +136,7 @@ public class BrowserActivity extends Activity {
                             add.add(f);
                         }
                         runOnUiThread(() -> {
-                            for (Extractor.Fmt f : add) if (seen.add(f.url)) caps.add(f);
+                            for (Extractor.Fmt f : add) if (seen.add(f.url)) { caps.add(f); owned.add(f.url); }
                             changed();
                         });
                     }
@@ -347,7 +377,7 @@ public class BrowserActivity extends Activity {
                     if (Extractor.tiktokJson(js, u, ck == null ? "" : ck, in) && !in.fmts.isEmpty()) {
                         for (Extractor.Fmt f : in.fmts) f.label = f.label + " · " + f.detail;
                         runOnUiThread(() -> {
-                            for (Extractor.Fmt f : in.fmts) if (seen.add(f.url)) caps.add(f);
+                            for (Extractor.Fmt f : in.fmts) if (seen.add(f.url)) { caps.add(f); owned.add(f.url); }
                             changed();
                         });
                     }
@@ -377,7 +407,7 @@ public class BrowserActivity extends Activity {
                         f.name = Extractor.fileName(curTitle + " " + (add.size() + 1), "jpg");
                         add.add(f);
                     }
-                    if (add.size() >= 2) runOnUiThread(() -> { for (Extractor.Fmt f : add) if (seen.add(f.url)) caps.add(f); changed(); });
+                    if (add.size() >= 2) runOnUiThread(() -> { for (Extractor.Fmt f : add) if (seen.add(f.url)) { caps.add(f); owned.add(f.url); } changed(); });
                 } catch (Exception ignored) { }
             });
         }, 2500);
@@ -502,6 +532,18 @@ public class BrowserActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(16), dp(16), dp(16), dp(10));
         box.addView(label("Captured files", 16, 0xFF0F172A, true));
+        thumbView = new android.widget.ImageView(this);
+        thumbView.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+        GradientDrawable tb = new GradientDrawable();
+        tb.setColor(0xFFE2E8F0);
+        tb.setCornerRadius(dp(14));
+        thumbView.setBackground(tb);
+        thumbView.setClipToOutline(true);
+        thumbView.setVisibility(View.GONE);
+        shownPoster = "";
+        LinearLayout.LayoutParams tvp = new LinearLayout.LayoutParams(dp(120), dp(170));
+        tvp.topMargin = dp(10);
+        box.addView(thumbView, tvp);
         TextView scanBtn = action("Scan page: images · videos · files", 0xFF4F46E5, true, v -> {
             if (open != null) open.dismiss();
             scanPage();
@@ -560,6 +602,14 @@ public class BrowserActivity extends Activity {
         int shown = 0;
         List<Extractor.Fmt> copy;
         synchronized (caps) { copy = new ArrayList<>(caps); }
+        if (feedSite() && !curKey.isEmpty()) {
+            // a feed keeps loading the next videos: list only the one on screen
+            boolean single = page.contains("/video/") || page.contains("/photo/") || page.contains("/reel/");
+            List<Extractor.Fmt> only = new ArrayList<>();
+            for (Extractor.Fmt f : copy) if (f.url.split("[?#]")[0].equals(curKey) || (single && owned.contains(f.url))) only.add(f);
+            if (!only.isEmpty()) copy = only;
+        }
+        loadThumb();
         Collections.sort(copy, (x, y) -> Long.compare(y.size, x.size));
         epBtn.setVisibility((apiUrl.isEmpty() && grabs.get() == 0) || page.contains("tiktok.com") ? View.GONE : View.VISIBLE);
         // the real files first; the many small preview clips / trailers a page loads are tucked away
@@ -621,6 +671,20 @@ public class BrowserActivity extends Activity {
             e.setPadding(0, dp(12), 0, dp(12));
             openList.addView(e);
         }
+    }
+
+    /** TikTok: the picture of the video that is on screen. */
+    private void loadThumb() {
+        if (thumbView == null || curPoster.isEmpty() || !(page.contains("tiktok.com") || (wv != null && wv.getUrl() != null && wv.getUrl().contains("tiktok.com")))) return;
+        final String p = curPoster;
+        if (p.equals(shownPoster)) return;
+        shownPoster = p;
+        new Thread(() -> {
+            try {
+                final android.graphics.Bitmap bm = Extractor.bitmap(p, page);
+                if (bm != null) runOnUiThread(() -> { if (p.equals(shownPoster) && thumbView != null) { thumbView.setImageBitmap(bm); thumbView.setVisibility(View.VISIBLE); } });
+            } catch (Exception ignored) { }
+        }).start();
     }
 
     private TextView label(String s, int sp, int color, boolean bold) {

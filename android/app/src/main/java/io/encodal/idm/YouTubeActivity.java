@@ -357,8 +357,18 @@ public class YouTubeActivity extends Activity {
     /** A youtube.com / youtu.be link opened from another app, as an address the page can load. */
     private static String linkOf(Intent in) {
         try {
-            if (in == null || !Intent.ACTION_VIEW.equals(in.getAction()) || in.getData() == null) return null;
-            Uri u = in.getData();
+            if (in == null) return null;
+            Uri u;
+            if (Intent.ACTION_SEND.equals(in.getAction())) {
+                // a link shared from another app: take the YouTube address out of the text
+                CharSequence t = in.getCharSequenceExtra(Intent.EXTRA_TEXT);
+                if (t == null) return null;
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("https?://[^\\s]+").matcher(t);
+                if (!m.find()) return null;
+                u = Uri.parse(m.group());
+            } else if (Intent.ACTION_VIEW.equals(in.getAction()) && in.getData() != null) {
+                u = in.getData();
+            } else return null;
             String host = u.getHost() == null ? "" : u.getHost().toLowerCase(java.util.Locale.US);
             if (host.equals("youtu.be")) {
                 String id = u.getLastPathSegment();

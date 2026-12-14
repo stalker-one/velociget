@@ -1,3 +1,9 @@
+## v0.26.0
+- New start-up video built from the new IDM By Encodal image (slow zoom, glow, fade)
+- Download sheet in both apps (IDM By Encodal and YouTube Downloader) now matches the new design: Downloader header with Video / Audio / All tabs and a close button, a thumbnail with a play button, video quality cards with a BEST tag and a play button on each, an audio-only row that opens to all choices, More options, a Download button with the size, and Copy Title / Description / Link / All + Close
+- Browse & grab on TikTok, Instagram, Facebook and Snapchat feeds: only the video that is on screen is listed (not the next one that was preloaded), and TikTok shows its thumbnail
+- YouTube links: sharing a YouTube link now lists the YouTube Downloader app (it can receive shared links), and in IDM By Encodal any YouTube link (shared, opened, pasted or from the clipboard banner) goes straight to the YouTube Downloader without showing IDM first
+
 ## v0.25.0
 - Download sheet redesigned in the app's own style: the video qualities are cards on top (4K, 1440p, 1080p ... with the quality name, size and format; the chosen one is filled with the brand colour), the audio-only choices are rows below them, with a summary line and one Download button plus a Preview button
 - Browse & grab: files that carry no extension (TikTok and other CDN links) are now captured, including from the page's own video player events and network answers; if nothing is captured, Grab asks the site readers about the open address and lists what they find
