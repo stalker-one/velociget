@@ -854,6 +854,7 @@ public class MainActivity extends Activity {
         box.addView(headBox);
         box.addView(bodyBox);
         ScrollView sv = new ScrollView(this);
+        sheetScroll = sv;
         sv.addView(box);
         // the Download button and the Copy row stay in view under the scrolling list
         sheetBottom = new LinearLayout(this);
@@ -976,11 +977,51 @@ public class MainActivity extends Activity {
             ds.setMaxLines(2);
             ds.setEllipsize(android.text.TextUtils.TruncateAt.END);
             ds.setPadding(0, dp(6), 0, 0);
-            ds.setOnClickListener(v -> ds.setMaxLines(ds.getMaxLines() > 2 ? 2 : 500));
             head.addView(ds);
+            final LinearLayout more = new LinearLayout(this);
+            more.setGravity(Gravity.CENTER_VERTICAL);
+            more.setPadding(0, dp(4), 0, dp(2));
+            final TextView mt = text("See more", 13, PRIMARY, true);
+            final View mc = chevron(0xFF2563EB);
+            more.addView(mt);
+            more.addView(mc, new LinearLayout.LayoutParams(dp(18), dp(18)));
+            more.setVisibility(View.GONE);
+            more.setOnClickListener(v -> {
+                boolean open = ds.getMaxLines() > 2;
+                ds.setMaxLines(open ? 2 : 500);
+                ds.setEllipsize(open ? android.text.TextUtils.TruncateAt.END : null);
+                mt.setText(open ? "See more" : "See less");
+                mc.animate().rotation(open ? 0 : 180).setDuration(150).start();
+            });
+            head.addView(more);
+            ds.post(() -> {
+                android.text.Layout l = ds.getLayout();
+                if (l != null && l.getLineCount() > 0 && l.getEllipsisCount(l.getLineCount() - 1) > 0) more.setVisibility(View.VISIBLE);
+            });
         }
         head.setAlpha(0.2f);
         head.animate().alpha(1f).setDuration(220).start();
+    }
+
+    /** A thin rounded chevron (points down; rotate it 180 degrees when the list above it is open). */
+    private View chevron(final int color) {
+        return new View(this) {
+            private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            private final android.graphics.Path path = new android.graphics.Path();
+            @Override protected void onDraw(android.graphics.Canvas c) {
+                p.setStyle(android.graphics.Paint.Style.STROKE);
+                p.setStrokeWidth(getResources().getDisplayMetrics().density * 1.5f);
+                p.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+                p.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+                p.setColor(color);
+                float w = getWidth(), h = getHeight();
+                path.reset();
+                path.moveTo(w * 0.26f, h * 0.38f);
+                path.lineTo(w * 0.5f, h * 0.62f);
+                path.lineTo(w * 0.74f, h * 0.38f);
+                c.drawPath(path, p);
+            }
+        };
     }
 
     private TextView link(String label, int color, View.OnClickListener l) {
@@ -1144,6 +1185,7 @@ public class MainActivity extends Activity {
     private boolean sheetAudOpen;
     private Runnable sheetRedraw, sheetPlay;
     private LinearLayout sheetBottom, sheetDyn;
+    private ScrollView sheetScroll;
 
     private android.widget.FrameLayout circleBtn(int fill, int kind, int icoColor, View.OnClickListener l) {
         android.widget.FrameLayout f = new android.widget.FrameLayout(this);
@@ -1319,8 +1361,8 @@ public class MainActivity extends Activity {
             ck.addView(cki, new android.widget.FrameLayout.LayoutParams(-1, -1));
             row.addView(ck, new LinearLayout.LayoutParams(dp(26), dp(26)));
             if (i == 0 && auds.size() > 1) {
-                TextView chev = text(sheetAudOpen ? "⌃" : "⌄", 18, SUB, true);
-                chev.setGravity(Gravity.CENTER);
+                View chev = chevron(0xFFB4BBC8);
+                chev.setRotation(sheetAudOpen ? 180 : 0);
                 chev.setOnClickListener(v -> { sheetAudOpen = !sheetAudOpen; if (sheetRedraw != null) sheetRedraw.run(); });
                 row.addView(chev, new LinearLayout.LayoutParams(dp(34), dp(34)));
             }
@@ -1380,14 +1422,18 @@ public class MainActivity extends Activity {
             chip.setPadding(dp(10), dp(4), dp(10), dp(4));
             chip.setBackground(rect(dark ? 0xFF1B2640 : 0xFFEEF1F6, 12, 0));
             mh.addView(chip);
-            final TextView chev = text("⌄", 20, SUB, true);
-            chev.setPadding(dp(10), 0, dp(4), 0);
-            mh.addView(chev);
+            final View chev = chevron(0xFFB4BBC8);
+            LinearLayout.LayoutParams cvp = new LinearLayout.LayoutParams(dp(28), dp(28));
+            cvp.leftMargin = dp(6);
+            mh.addView(chev, cvp);
+            final LinearLayout mhf = mh;
             mh.setOnClickListener(v -> {
                 boolean open = moreBox.getVisibility() == View.VISIBLE;
                 if (!open && moreBox.getChildCount() == 0) renderRows(moreBox, dlg, in, more, false);
                 moreBox.setVisibility(open ? View.GONE : View.VISIBLE);
-                chev.setText(open ? "⌄" : "⌃");
+                chev.animate().rotation(open ? 0 : 180).setDuration(150).start();
+                // the list opens below the part you can see: bring it into view
+                if (!open && sheetScroll != null) sheetScroll.post(() -> sheetScroll.smoothScrollTo(0, Math.max(0, mhf.getTop() - dp(8))));
             });
             box.addView(mh);
             box.addView(moreBox);

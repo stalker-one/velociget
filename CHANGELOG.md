@@ -1,3 +1,8 @@
+## v0.28.0
+- Download sheet description: two lines with a blue "See more" at the end (only when the text is longer); it opens the whole description and turns into "See less" with the arrow pointing up
+- The two dropdown arrows (audio row and More options) are thin light-grey chevrons that turn over when opened
+- More options now opens the extra qualities and scrolls them into view (before, the list opened below the visible part, so nothing seemed to happen)
+
 ## v0.27.0
 - Start-up video: the previous intro (2x speed) is back; the one made from the still image is removed
 - YouTube audio languages: tracks in different languages were being merged into one, so some (like "Hindi original") were missing; every track now shows, and the default is the video's own original language
