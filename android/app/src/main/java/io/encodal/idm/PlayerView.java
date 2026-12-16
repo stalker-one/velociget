@@ -116,7 +116,7 @@ public class PlayerView extends SurfaceView {
                 if (ua != null) http.setUserAgent(ua);
                 http.setDefaultRequestProperties(copy);
             }
-            DataSource.Factory df = new DefaultDataSource.Factory(c, http);
+            DataSource.Factory df = YtChunked.wrap(new DefaultDataSource.Factory(c, http)); // YouTube streams are read in pieces: a plain open-ended request gets HTTP 403
             DefaultMediaSourceFactory msf = new DefaultMediaSourceFactory(df, new androidx.media3.extractor.DefaultExtractorsFactory()
                     .setMp4ExtractorFlags(androidx.media3.extractor.mp4.Mp4Extractor.FLAG_WORKAROUND_IGNORE_EDIT_LISTS));
 

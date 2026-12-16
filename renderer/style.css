@@ -351,5 +351,8 @@ button.chip.cap { cursor: pointer; } button.chip.cap:hover { background: var(--a
 /* dialog text: long paths and addresses wrap inside the window instead of pushing the buttons out */
 .kv { grid-template-columns: max-content minmax(0, 1fr); }
 .kv > :nth-child(even) { overflow-wrap: anywhere; word-break: break-all; min-width: 0; }
-#url { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+#url { display: block; max-height: 4.5em; overflow: hidden; }
+.kv > span { min-width: 0; max-width: 100%; }
+#path, #url { display: block; overflow-wrap: anywhere; word-break: break-all; }
+.win .pad { min-width: 0; max-width: 100vw; box-sizing: border-box; overflow-x: hidden; }
 .win .actions { flex-wrap: wrap; }

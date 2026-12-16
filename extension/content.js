@@ -149,8 +149,7 @@
     // Another video under the pointer: drop the old list; after a short dwell this video's own qualities open by themselves.
     if (isSiteHost && !quiet && key !== '|' && key !== prevKey) {
       if (panelOpen) closePanel();
-      clearTimeout(showFor.dwell);
-      showFor.dwell = setTimeout(() => { if (showFor.key === key && !panelOpen && host.style.display === 'block') { autoOpened = true; open(); } }, 450);
+      // the list opens only when the button is clicked; hovering just shows the button
     }
     clearTimeout(hideTimer);
     current = v;

@@ -1666,6 +1666,7 @@ public class MainActivity extends Activity {
             u.add(uri);
             n.add(title == null ? "" : title);
             startActivity(new Intent(this, YtPlayerActivity.class).putStringArrayListExtra("uris", u).putStringArrayListExtra("names", n)
+                    .putStringArrayListExtra("thumbs", new java.util.ArrayList<>(java.util.Collections.singletonList(uri != null && uri.startsWith("http") && curThumb != null ? curThumb : "")))
                     .putExtra("headers", headers == null ? "" : headers).putExtra("audio_uri", audio == null ? "" : audio));
             return;
         }

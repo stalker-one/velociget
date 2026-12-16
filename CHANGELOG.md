@@ -1,3 +1,9 @@
+## v0.30.0
+- Preview of a YouTube stream (play button in the download sheet) now plays: YouTube refused the player's open-ended request with "HTTP 403", so streams are now read in 8 MB pieces like yt-dlp does; this also fixes the endless 0:00 / 0:00 spinner and makes seeking work
+- The "Up next" row of a previewed stream shows the video's thumbnail
+- Extension: hovering only shows the "Download this video" button; the quality list opens only when you click it
+- Windows: the address and path in "Download complete" always wrap inside the window instead of being cut off
+
 ## v0.29.0
 - Windows: the "Download complete" window fits its content on any display scale, so Open / Open folder / Close are always visible; it re-fits when text wraps and never grows past the screen
 - Extension: the "Download this video" button now shows by itself on the biggest visible video (not only on hover) and follows it while scrolling; the ✕ hides it for that video
