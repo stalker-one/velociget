@@ -76,6 +76,9 @@ public class YtPlayerActivity extends Activity {
     private float speed = 1f;
     private final Handler h = new Handler(Looper.getMainLooper());
     private final ExecutorService pool = Executors.newFixedThreadPool(3);
+    /** Pictures for the list are made one at a time at low priority, so they never take time from the video that is playing. */
+    private final ExecutorService thumbPool = Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "yt-thumbs"); t.setPriority(Thread.MIN_PRIORITY); t.setDaemon(true); return t; });
+    private ArrayList<String> thumbs = new ArrayList<>();
     private final Runnable hide = () -> showControls(false);
     private final Runnable tick = new Runnable() {
         @Override public void run() {
@@ -204,6 +207,8 @@ public class YtPlayerActivity extends Activity {
         names = getIntent().getStringArrayListExtra("names");
         mimes = getIntent().getStringArrayListExtra("mimes");
         chans = getIntent().getStringArrayListExtra("chans");
+        thumbs = getIntent().getStringArrayListExtra("thumbs");
+        if (thumbs == null) thumbs = new ArrayList<>();
         idx = getIntent().getIntExtra("index", 0);
         if (uris == null || uris.isEmpty()) { finish(); return; }
         if (names == null) names = new ArrayList<>(uris);
@@ -299,6 +304,7 @@ public class YtPlayerActivity extends Activity {
         super.onDestroy();
         h.removeCallbacksAndMessages(null);
         pool.shutdownNow();
+        thumbPool.shutdownNow();
         stopBg();
         if (video != null) video.stopPlayback();
     }
@@ -643,7 +649,7 @@ public class YtPlayerActivity extends Activity {
                 dlp.setMargins(0, 0, dp(4), dp(4));
                 tf.addView(d, dlp);
             }
-            loadThumb(uris.get(i), iv);
+            loadThumb(uris.get(i), i < thumbs.size() ? thumbs.get(i) : "", iv);
             r.addView(tf, new LinearLayout.LayoutParams(dp(150), dp(84)));
             LinearLayout tx = new LinearLayout(this);
             tx.setOrientation(LinearLayout.VERTICAL);
@@ -662,11 +668,18 @@ public class YtPlayerActivity extends Activity {
         }
     }
 
-    private void loadThumb(final String uri, final ImageView iv) {
+    private void loadThumb(final String uri, final String remote, final ImageView iv) {
         Bitmap c = YtDownloadsActivity.THUMBS.get(uri);
         if (c != null) { iv.setImageBitmap(c); return; }
+        // the video's own picture (the same one the list shows) comes first; a frame of the file is the fallback
+        if (remote != null && remote.startsWith("http")) {
+            Bitmap rc = YtDownloadsActivity.THUMBS.get(remote);
+            if (rc != null) { iv.setImageBitmap(rc); return; }
+            if (YtDownloadsActivity.online(this)) { YtDownloadsActivity.loadRemote(this, thumbPool, remote, iv); }
+        }
         try {
-            pool.execute(() -> {
+            thumbPool.execute(() -> {
+                if (remote != null && remote.startsWith("http") && YtDownloadsActivity.THUMBS.get(remote) != null) return;
                 Bitmap bm = null;
                 try {
                     Uri u = Uri.parse(uri);
@@ -677,7 +690,10 @@ public class YtPlayerActivity extends Activity {
                         MediaMetadataRetriever r = new MediaMetadataRetriever();
                         if ("content".equals(u.getScheme())) r.setDataSource(this, u); else r.setDataSource(u.getPath() != null ? u.getPath() : uri);
                         bm = r.getFrameAtTime(1000000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+                        if (bm == null) bm = r.getFrameAtTime(-1);
+                        if (bm == null) bm = r.getFrameAtTime(0);
                         r.release();
+                        if (bm != null && bm.getWidth() > 480) bm = Bitmap.createScaledBitmap(bm, 480, Math.max(1, bm.getHeight() * 480 / bm.getWidth()), true);
                     }
                 } catch (Throwable ignored) { }
                 if (bm == null) return;

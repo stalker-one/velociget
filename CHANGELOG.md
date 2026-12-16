@@ -1,3 +1,10 @@
+## v0.29.0
+- Windows: the "Download complete" window fits its content on any display scale, so Open / Open folder / Close are always visible; it re-fits when text wraps and never grows past the screen
+- Extension: the "Download this video" button now shows by itself on the biggest visible video (not only on hover) and follows it while scrolling; the ✕ hides it for that video
+- Extension: on YouTube the list of qualities opens at once from the page's own player data (or one quick request) with sizes and a thumbnail + title row, then is replaced by the exact list from the app; other sites show the poster/og image
+- Downloads: default is now 16 connections per download (was 8); saved defaults of 8 or 16 move to 16 once, custom values are kept
+- YouTube Downloader player: the "Up next" list shows each video's own picture (falls back to a frame of the file), made one at a time at low priority so playback stays smooth
+
 ## v0.28.0
 - Download sheet description: two lines with a blue "See more" at the end (only when the text is longer); it opens the whole description and turns into "See less" with the arrow pointing up
 - The two dropdown arrows (audio row and More options) are thin light-grey chevrons that turn over when opened

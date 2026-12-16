@@ -423,6 +423,33 @@ async function hlsInfo(tabId, url, referer) {
   }), manifestBody ? 60_000 : 10 * 60_000);
 }
 
+/** YouTube's own player data for one video (title, sizes, heights) in well under a second: the same answer the Android app's reader uses. */
+function quickYt(id) {
+  return cached(`qyt|${id}`, async () => {
+    const ac = new AbortController();
+    const to = setTimeout(() => ac.abort(), 4000);
+    try {
+      const r = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
+        method: 'POST', signal: ac.signal,
+        headers: { 'content-type': 'application/json', 'x-youtube-client-name': '28', 'x-youtube-client-version': '1.60.19' },
+        body: JSON.stringify({ context: { client: { clientName: 'ANDROID_VR', clientVersion: '1.60.19', deviceMake: 'Oculus', deviceModel: 'Quest 3', osName: 'Android', osVersion: '12L', androidSdkVersion: 32, hl: 'en', gl: 'US' } }, videoId: id, contentCheckOk: true, racyCheckOk: true }),
+      });
+      if (!r.ok) return { error: 'quick ' + r.status };
+      const pr = await r.json();
+      const sd = pr.streamingData;
+      if (!pr.videoDetails || !sd) return { error: 'quick: no data' };
+      const row = (f, mux) => ({ h: f.height || 0, fps: f.fps || 0, size: Number(f.contentLength) || 0, mime: f.mimeType || '', br: f.bitrate || 0, mux });
+      const fm = [...(sd.formats || []).map((f) => row(f, true)), ...(sd.adaptiveFormats || []).filter((f) => f.height).map((f) => row(f, false))];
+      const au = (sd.adaptiveFormats || []).filter((f) => /^audio/.test(f.mimeType || '')).map((f) => row(f, false));
+      if (!fm.length) return { error: 'quick: no formats' };
+      return { id, title: pr.videoDetails.title, author: pr.videoDetails.author, duration: Number(pr.videoDetails.lengthSeconds) || 0, thumb: `https://i.ytimg.com/vi/${id}/mqdefault.jpg`, fm, au };
+    } catch (e) {
+      return { error: String(e && e.message || e) };
+    } finally { clearTimeout(to); }
+  }, 5 * 60_000);
+}
+const ytIdOf = (u) => { try { const x = new URL(u); return x.searchParams.get('v') || (/^\/(shorts|live|embed)\/([\w-]{6,})/.exec(x.pathname) || [])[2] || (x.hostname === 'youtu.be' ? x.pathname.slice(1, 12) : ''); } catch { return ''; } };
+
 async function siteInfo(url, referer) {
   referer = referer || url;
   return cached(`site|${url}|${referer}`, async () => {
@@ -636,7 +663,11 @@ ext.runtime.onMessage.addListener((msg, sender, reply) => {
       case 'prefetch': {
         // Warm the cache while the user is still looking at the video, so the list opens instantly.
         const u = msg.url || (tab && tab.url);
-        if (u && isSite(u)) siteInfo(u, u).catch(() => {});
+        if (u && isSite(u)) {
+          siteInfo(u, u).catch(() => {});
+          const yid = ytIdOf(u);
+          if (yid) quickYt(yid).catch(() => {});
+        }
         return { ok: true };
       }
       case 'download-many': {
@@ -646,6 +677,8 @@ ext.runtime.onMessage.addListener((msg, sender, reply) => {
       }
       case 'download':
         return await send(msg.item, tab);
+      case 'quick-yt':
+        return await quickYt(msg.id);
       case 'probe-site':
         return await siteInfo(msg.url, msg.referer || msg.url);
       case 'probe':

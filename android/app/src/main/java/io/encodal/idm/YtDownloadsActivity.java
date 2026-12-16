@@ -956,16 +956,16 @@ public class YtDownloadsActivity extends Activity {
 
     /** Opens the YouTube-style player with every finished video as the "Up next" list, starting at the chosen one. */
     private void playQueue(Item first) {
-        ArrayList<String> uris = new ArrayList<>(), names = new ArrayList<>(), mimes = new ArrayList<>(), chans = new ArrayList<>();
+        ArrayList<String> uris = new ArrayList<>(), names = new ArrayList<>(), mimes = new ArrayList<>(), chans = new ArrayList<>(), thumbs = new ArrayList<>();
         int at = 0;
         for (Unit u : units()) for (Item x : u.eps) {
             if (x.state != Item.DONE || x.uri == null || x.uri.isEmpty() || x.mime == null || !x.mime.startsWith("video")) continue;
             if (x.id == first.id) at = uris.size();
-            uris.add(x.uri); names.add(x.name); mimes.add(x.mime); chans.add(x.chan == null ? "" : x.chan);
+            uris.add(x.uri); names.add(x.name); mimes.add(x.mime); chans.add(x.chan == null ? "" : x.chan); thumbs.add(x.thumb == null ? "" : x.thumb);
         }
         if (uris.isEmpty()) return;
         startActivity(new Intent(this, YtPlayerActivity.class).putStringArrayListExtra("uris", uris).putStringArrayListExtra("names", names)
-                .putStringArrayListExtra("mimes", mimes).putStringArrayListExtra("chans", chans).putExtra("index", at));
+                .putStringArrayListExtra("mimes", mimes).putStringArrayListExtra("chans", chans).putStringArrayListExtra("thumbs", thumbs).putExtra("index", at));
     }
 
     /** Plays every finished episode of the given rows as one queue. */
@@ -974,11 +974,11 @@ public class YtDownloadsActivity extends Activity {
         for (Unit u : list) for (Item it : u.eps) if (it.state == Item.DONE && it.uri != null && !it.uri.isEmpty()) items.add(it);
         if (items.isEmpty()) return;
         if (shuffle) Collections.shuffle(items);
-        ArrayList<String> uris = new ArrayList<>(), names = new ArrayList<>(), mimes = new ArrayList<>(), chans = new ArrayList<>();
+        ArrayList<String> uris = new ArrayList<>(), names = new ArrayList<>(), mimes = new ArrayList<>(), chans = new ArrayList<>(), thumbs = new ArrayList<>();
         boolean vid = true;
-        for (Item it : items) { uris.add(it.uri); names.add(it.name); mimes.add(it.mime); chans.add(it.chan == null ? "" : it.chan); if (it.mime == null || !it.mime.startsWith("video")) vid = false; }
+        for (Item it : items) { uris.add(it.uri); names.add(it.name); mimes.add(it.mime); chans.add(it.chan == null ? "" : it.chan); thumbs.add(it.thumb == null ? "" : it.thumb); if (it.mime == null || !it.mime.startsWith("video")) vid = false; }
         startActivity(new Intent(this, YtPlayerActivity.class).putStringArrayListExtra("uris", uris).putStringArrayListExtra("names", names)
-                .putStringArrayListExtra("mimes", mimes).putStringArrayListExtra("chans", chans).putExtra("index", 0));
+                .putStringArrayListExtra("mimes", mimes).putStringArrayListExtra("chans", chans).putStringArrayListExtra("thumbs", thumbs).putExtra("index", 0));
     }
 
     private void open(Unit u) {

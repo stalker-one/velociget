@@ -36,7 +36,7 @@ class DownloadManager extends EventEmitter {
       this.settings.excludedSites = [...new Set([...(saved.excludedSites || []), ...d.excludedSites])];
       this.settings.fileTypesVersion = d.fileTypesVersion;
       if (saved.maxConcurrent === 3) this.settings.maxConcurrent = d.maxConcurrent; // old default -> bulk saves run in parallel
-      if (saved.maxConnections === 16) this.settings.maxConnections = d.maxConnections; // old default -> requested 8-connection default
+      if (saved.maxConnections === 8 || saved.maxConnections === 16 || !saved.maxConnections) this.settings.maxConnections = d.maxConnections; // old defaults -> 16 connections (faster)
     }
     // Keep a stable API token across runs.
     if (!saved.apiToken) this._saveSettings();
@@ -83,7 +83,7 @@ class DownloadManager extends EventEmitter {
 
   setSettings(patch) {
     const next = { ...this.settings, ...patch };
-    next.maxConnections = clamp(Math.round(next.maxConnections) || 8, 1, 32);
+    next.maxConnections = clamp(Math.round(next.maxConnections) || 16, 1, 32);
     next.maxConcurrent = clamp(Math.round(next.maxConcurrent) || 3, 1, 16);
     next.speedLimit = Math.max(0, Math.round(next.speedLimit) || 0);
     this.settings = next;

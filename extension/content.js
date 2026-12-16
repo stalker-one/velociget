@@ -43,6 +43,10 @@
       .note{padding:8px 10px;color:#5b6b80;line-height:1.35}
       .ft{padding:6px 10px;background:#f6f8fb;border-top:1px solid #dbe2ec;color:#5b6b80;font-size:11px}
       .ft a{color:#245ab0;cursor:pointer;text-decoration:underline}
+      .thumbrow{display:flex;gap:9px;padding:8px 10px;border-bottom:1px solid #dbe2ec;background:#fafbfd;align-items:center}
+      .thumbrow img{width:96px;height:54px;object-fit:cover;border-radius:3px;background:#dfe6f0;flex:none}
+      .thumbrow div{min-width:0;font-weight:600;color:#25364d;line-height:1.3;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+      .thumbrow small{display:block;font-weight:400;color:#5b6b80;margin-top:2px}
       .toast{display:none;margin-top:4px;max-width:340px;background:#1f2937;color:#fff;padding:7px 10px;border-radius:4px;box-shadow:0 3px 10px rgba(0,0,0,.4)}
       .toast.err{background:#9b1c1c}
     </style>
@@ -133,7 +137,7 @@
     if (warmedUrls.size > 60) warmedUrls.delete(warmedUrls.values().next().value);
     send({ type: 'prefetch', url });
   };
-  const showFor = (v, forMs = 0, url = '') => {
+  const showFor = (v, forMs = 0, url = '', quiet = false) => {
     // The list opens instantly: the engine starts looking at the video the moment the pointer is on it.
     if (!enabled || dismissed.has(v)) return;
     const prevKey = showFor.key || '';
@@ -143,7 +147,7 @@
     const key = hoverUrl + '|' + (tt ? tt.id : '');
     showFor.key = key;
     // Another video under the pointer: drop the old list; after a short dwell this video's own qualities open by themselves.
-    if (isSiteHost && key !== '|' && key !== prevKey) {
+    if (isSiteHost && !quiet && key !== '|' && key !== prevKey) {
       if (panelOpen) closePanel();
       clearTimeout(showFor.dwell);
       showFor.dwell = setTimeout(() => { if (showFor.key === key && !panelOpen && host.style.display === 'block') { autoOpened = true; open(); } }, 450);
@@ -159,7 +163,7 @@
   };
   const autoHide = (ms = 2600) => {
     clearTimeout(hideTimer);
-    hideTimer = setTimeout(() => { if (!panelOpen) hide(); }, ms);
+    hideTimer = setTimeout(() => { if (!panelOpen && !(current && !dismissed.has(current) && current.isConnected && place(current))) hide(); }, ms);
   };
   const closePanel = () => { panel.style.display = 'none'; panelOpen = false; };
 
@@ -189,6 +193,26 @@
     const thumb = a.querySelector('img, yt-image, video') || a;
     if (thumb.getBoundingClientRect().width >= MIN_W) showFor(thumb, 2600, url);
   }, { passive: true, capture: true });
+  // The button is always there on a video worth downloading (not only under the pointer): follow the biggest visible one.
+  const autoScan = () => {
+    if (!enabled || panelOpen) return;
+    let best = null, area = 0;
+    for (const v of document.querySelectorAll('video')) {
+      if (dismissed.has(v)) continue;
+      const r = v.getBoundingClientRect();
+      if (r.width < MIN_W || r.height < MIN_H || r.bottom < 60 || r.top > innerHeight - 60 || r.right < 0 || r.left > innerWidth) continue;
+      const vis = Math.min(r.bottom, innerHeight) - Math.max(r.top, 0);
+      const a = r.width * Math.max(0, vis);
+      if (a > area) { area = a; best = v; }
+    }
+    if (!best) { if (host.style.display === 'block' && !(current && place(current))) hide(); return; }
+    if (best !== current || host.style.display !== 'block') showFor(best, 0, '', true);
+    else place(best);
+  };
+  setInterval(autoScan, 1200);
+  [150, 600].forEach((ms) => setTimeout(autoScan, ms));
+  for (const ev of ['loadeddata', 'playing', 'loadedmetadata']) document.addEventListener(ev, () => setTimeout(autoScan, 80), true);
+  addEventListener('scroll', () => { clearTimeout(autoScan.t); autoScan.t = setTimeout(autoScan, 250); }, { passive: true });
   host.addEventListener('mouseenter', () => clearTimeout(hideTimer));
   host.addEventListener('mouseleave', () => autoHide(1200));
   document.addEventListener('play', (e) => { if (e.target instanceof HTMLVideoElement) showFor(e.target, 4000); }, true);
@@ -206,9 +230,23 @@
   const mb = (n) => (n ? (n >= 1073741824 ? (n / 1073741824).toFixed(2) + ' GB' : n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB') : '');
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
+  let thumbMeta = null;
   const baseSetRows = (rows, header, footerHtml) => {
     $('hd').textContent = header || 'Choose quality';
     list.innerHTML = '';
+    if (thumbMeta && thumbMeta.url) {
+      const t = document.createElement('div');
+      t.className = 'thumbrow';
+      const im = document.createElement('img');
+      im.referrerPolicy = 'no-referrer';
+      im.src = thumbMeta.url;
+      im.onerror = () => im.remove();
+      const tx = document.createElement('div');
+      tx.textContent = (thumbMeta.title || document.title || '').slice(0, 120);
+      if (thumbMeta.dur) { const sm = document.createElement('small'); sm.textContent = clock(thumbMeta.dur); tx.appendChild(sm); }
+      t.append(im, tx);
+      list.appendChild(t);
+    }
     for (const r of rows) {
       const d = document.createElement('div');
       d.className = 'row' + (r.off ? ' off' : '');
@@ -531,6 +569,29 @@
     return (id && ttItems.get(id)) || null;
   };
 
+  // ---- YouTube: the page's own player data gives every quality and its size at once ---------------------------------
+  const ytData = new Map();
+  document.addEventListener('__vg_yt', (e) => {
+    try { const d = JSON.parse(e.detail); if (d && d.id) { ytData.set(d.id, d); if (ytData.size > 40) ytData.delete(ytData.keys().next().value); } } catch { /* ignore */ }
+  });
+  const ytIdFrom = (u) => { const m = /[?&]v=([\w-]{6,})/.exec(u || ''); return m ? m[1] : ''; };
+  const quickRows = (d, pageUrl) => {
+    const bestAu = (d.au || []).reduce((a, f) => (f.size > (a ? a.size : 0) ? f : a), null);
+    const by = new Map();
+    for (const f of d.fm || []) {
+      if (!f.h || /av01|vp0?9/.test(f.mime) && by.has(f.h) && !f.size) continue;
+      const total = (f.size || 0) + (f.mux || !bestAu ? 0 : bestAu.size);
+      const cur = by.get(f.h);
+      if (!cur || (f.fps || 0) > (cur.fps || 0) || ((f.fps || 0) === (cur.fps || 0) && total > cur.total)) by.set(f.h, { h: f.h, fps: f.fps, total });
+    }
+    const rows = [...by.values()].sort((a, b) => b.h - a.h).map((o) => ({
+      html: `<b>MP4 ${o.h}p${o.fps > 30 ? ' ' + Math.round(o.fps) : ''}${o.h >= 720 ? '<span class="tag">HD</span>' : ''}</b><span>${mb(o.total)}</span>`,
+      onClick: () => addToApp({ kind: 'ytdlp', url: pageUrl, referer: pageUrl, ytdlp: { height: o.h, fps: o.fps }, title: d.title }),
+    }));
+    if (bestAu) rows.push({ html: `<b>Audio only</b><span>${mb(bestAu.size)}</span>`, onClick: () => addToApp({ kind: 'ytdlp', url: pageUrl, referer: pageUrl, ytdlp: { audio: true }, title: d.title }) });
+    return rows;
+  };
+
   // ---- main action ---------------------------------------------------------------
   let busy = false;
   let openTok = 0;
@@ -541,6 +602,11 @@
     busy = true;
     try {
       const pageUrl = (isSiteHost && hoverUrl) || location.href;
+      // the picture of what is being downloaded, shown with the list
+      const yid = ytIdFrom(pageUrl);
+      const og = (document.querySelector('meta[property="og:image"]') || {}).content || '';
+      thumbMeta = yid ? { url: `https://i.ytimg.com/vi/${yid}/mqdefault.jpg`, title: (ytData.get(yid) || {}).title || '', dur: (ytData.get(yid) || {}).duration || 0 }
+        : { url: (current && current.poster) || og || '', title: document.title, dur: current && isFinite(current.duration) ? current.duration : 0 };
       // TikTok: list that video's own files straight from the feed data: no page is fetched, so there is nothing to wait for.
       const tt = ttFor(current);
       if (tt && tt.variants.length) {
@@ -571,11 +637,26 @@
       const ytLike = /(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$/i.test(location.hostname);
       if (isSiteHost && (ytLike || (hoverUrl && hoverUrl !== location.href) || permaUrl(location.href) || !files().length)) {
         setRows([{ html: 'Looking for downloadable qualities…', note: true }], 'IDM By Encodal');
-        const info = await send({ type: 'probe-site', url: pageUrl });
+        // YouTube: answer at once from the page's own player data (or one quick request), then swap in the exact list from the engine.
+        let quick = false;
+        const exact = send({ type: 'probe-site', url: pageUrl });
+        if (yid) {
+          let d = ytData.get(yid);
+          if (!d || !(d.fm || []).length) d = await Promise.race([send({ type: 'quick-yt', id: yid }), exact.then(() => null), new Promise((r) => setTimeout(() => r(null), 2500))]);
+          if (d && !d.error && (d.fm || []).length && my === openTok) {
+            thumbMeta = { url: d.thumb || thumbMeta.url, title: d.title, dur: d.duration };
+            setRows(quickRows(d, pageUrl), 'Choose quality', 'Checking exact sizes…');
+            quick = true;
+          }
+        }
+        const info = await exact;
         if (info && !info.error && info.options && (info.options.length || info.audio)) {
+          if (quick && (!panelOpen || my !== openTok)) return; // already chosen or closed
           const foot = info.hasFfmpeg ? '' : 'Higher qualities need ffmpeg. <a>Open IDM By Encodal</a> → Options → Site videos.';
+          if (info.title) thumbMeta = { url: thumbMeta.url, title: info.title, dur: info.duration || thumbMeta.dur };
           return setRows(siteRows(info, pageUrl, pageUrl), ((info.title || 'Choose quality').slice(0, 52) + (info.duration ? '  ·  ' + clock(info.duration) : '')), foot);
         }
+        if (quick) { if (panelOpen && my === openTok) { $('ft').hidden = true; } return; }
         if (ytLike || !files().length) return setRows([{ html: esc((info && info.error) || 'No video found on this page.'), note: true }], 'IDM By Encodal');
         // the extractor could not read the page (slow or blocked network): fall back to the files the player already loaded
       }

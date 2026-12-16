@@ -20,9 +20,17 @@ window.fitWindow = function () {
   requestAnimationFrame(() => {
     const prev = pad.style.flex;
     pad.style.flex = 'none';
-    const h = pad.offsetHeight;
+    const h = Math.ceil(pad.getBoundingClientRect().height) + 4;   // a little spare: scaled screens round down
     pad.style.flex = prev;
     api.resizeWindow(h);
   });
 };
-window.addEventListener('load', () => { window.fitWindow(); setTimeout(window.fitWindow, 250); });
+window.addEventListener('load', () => {
+  window.fitWindow();
+  setTimeout(window.fitWindow, 250);
+  // refit whenever the text wraps differently (long paths, fonts arriving late, hidden details)
+  let ft;
+  const refit = () => { clearTimeout(ft); ft = setTimeout(window.fitWindow, 40); };
+  if (window.ResizeObserver) { const ro = new ResizeObserver(refit); document.querySelectorAll('.pad > *').forEach((el) => ro.observe(el)); }
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(refit);
+});

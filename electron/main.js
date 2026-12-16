@@ -258,7 +258,7 @@ function onCompleted(id) {
   const rec = t.rec;
   closeDialog('progress', id);
   const s = manager.getSettings();
-  if (s.showCompleteDialog) openDialog('complete', id, [460, 210]);
+  if (s.showCompleteDialog) openDialog('complete', id, [520, 260]);
   else if (s.notifyOnComplete && Notification.isSupported()) {
     const n = new Notification({ title: 'Download complete', body: rec.fileName, icon: ICON });
     n.on('click', () => shell.showItemInFolder(rec.savePath));
@@ -476,7 +476,8 @@ function registerIpc() {
   ipcMain.handle('win:resize', (e, height) => {
     const w = BrowserWindow.fromWebContents(e.sender);
     if (!w || w.isDestroyed() || w === win) return;
-    const hh = Math.max(120, Math.min(900, Math.round(height)));
+    const wa = require('electron').screen.getDisplayNearestPoint(w.getBounds()).workArea;
+    const hh = Math.max(120, Math.min(Math.max(300, wa.height - 80), Math.round(height)));
     const was = w.isResizable();
     w.setResizable(true); // some Windows builds ignore size changes on fixed-size windows
     w.setContentSize(w.getContentSize()[0], hh);
