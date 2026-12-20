@@ -140,7 +140,7 @@ public class YtDownloadsActivity extends Activity {
 
     /** Line icons drawn in code so the page needs no image files. */
     static final class Icon extends View {
-        static final int BACK = 0, SEARCH = 1, GEAR = 2, GRID = 3, LIST = 4, SORT = 5, PLAY = 6, SHUFFLE = 7, CLOSE = 8, TRASH = 9, ALL = 10, MORE = 11, CHECK = 12;
+        static final int BACK = 0, SEARCH = 1, GEAR = 2, GRID = 3, LIST = 4, SORT = 5, PLAY = 6, SHUFFLE = 7, CLOSE = 8, TRASH = 9, ALL = 10, MORE = 11, CHECK = 12, SHARE = 13, GALLERY = 14;
         private final int kind;
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final int color;
@@ -192,6 +192,22 @@ public class YtDownloadsActivity extends Activity {
                     c.drawLine(.15f * s, .28f * s, .85f * s, .28f * s, p);
                     c.drawLine(.15f * s, .5f * s, .65f * s, .5f * s, p);
                     c.drawLine(.15f * s, .72f * s, .45f * s, .72f * s, p);
+                    break;
+                case SHARE:
+                    p.setStyle(Paint.Style.FILL);
+                    c.drawCircle(.25f * s, .5f * s, .09f * s, p);
+                    c.drawCircle(.75f * s, .25f * s, .09f * s, p);
+                    c.drawCircle(.75f * s, .75f * s, .09f * s, p);
+                    p.setStyle(Paint.Style.STROKE);
+                    c.drawLine(.25f * s, .5f * s, .75f * s, .25f * s, p);
+                    c.drawLine(.25f * s, .5f * s, .75f * s, .75f * s, p);
+                    break;
+                case GALLERY:
+                    c.drawRoundRect(new RectF(.14f * s, .2f * s, .86f * s, .8f * s), .08f * s, .08f * s, p);
+                    p.setStyle(Paint.Style.FILL);
+                    c.drawCircle(.34f * s, .38f * s, .06f * s, p);
+                    pa.moveTo(.16f * s, .78f * s); pa.lineTo(.42f * s, .52f * s); pa.lineTo(.58f * s, .68f * s); pa.lineTo(.68f * s, .58f * s); pa.lineTo(.84f * s, .78f * s); pa.close();
+                    c.drawPath(pa, p);
                     break;
                 case PLAY:
                     p.setStyle(Paint.Style.FILL);
@@ -352,6 +368,8 @@ public class YtDownloadsActivity extends Activity {
         selTitle.setPadding(dp(6), 0, 0, 0);
         barSelect.addView(selTitle, new LinearLayout.LayoutParams(0, -2, 1));
         barSelect.addView(iconBtn(Icon.ALL, v -> selectAll()));
+        barSelect.addView(iconBtn(Icon.GALLERY, v -> gallerySelected()));
+        barSelect.addView(iconBtn(Icon.SHARE, v -> shareSelected()));
         barSelect.addView(iconBtn(Icon.TRASH, v -> deleteSelected()));
         bars.addView(barSelect, new FrameLayout.LayoutParams(-1, dp(56)));
         root.addView(bars, new LinearLayout.LayoutParams(-1, dp(56)));
@@ -714,6 +732,38 @@ public class YtDownloadsActivity extends Activity {
         adapter.notifyDataSetChanged();
     }
 
+    private List<Item> chosenItems() {
+        List<Item> l = new ArrayList<>();
+        for (Unit u : visible) if (sel.contains(u.key())) for (Item it : u.eps) if (it.state == Item.DONE) l.add(it);
+        return l;
+    }
+
+    private void shareSelected() {
+        List<Item> l = chosenItems();
+        ArrayList<Uri> us = new ArrayList<>();
+        for (Item it : l) { Uri u = Gallery.shareUri(this, it); if (u != null) us.add(u); }
+        if (us.isEmpty()) { android.widget.Toast.makeText(this, "Select finished downloads to share", android.widget.Toast.LENGTH_SHORT).show(); return; }
+        try {
+            Intent i = us.size() == 1 ? new Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, us.get(0)) : new Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, us);
+            startActivity(Intent.createChooser(i.setType("*/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share"));
+        } catch (Exception ignored) { }
+    }
+
+    private void gallerySelected() { saveToGallery(chosenItems()); endSelect(); }
+
+    /** Copies finished downloads into the phone's Gallery (Movies / Music) in the background. */
+    private void saveToGallery(final List<Item> l) {
+        if (l.isEmpty()) { android.widget.Toast.makeText(this, "Select finished downloads first", android.widget.Toast.LENGTH_SHORT).show(); return; }
+        android.widget.Toast.makeText(this, "Saving to Gallery…", android.widget.Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            int n = Gallery.saveCopies(getApplicationContext(), l);
+            int total = 0;
+            for (Item it : l) if (Gallery.inGallery(it)) total++;
+            final String msg = n > 0 ? "Saved " + n + (n == 1 ? " video" : " videos") + " to Gallery" : total > 0 ? "Already in Gallery" : "Could not save to Gallery";
+            runOnUiThread(() -> android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show());
+        }).start();
+    }
+
     private void deleteSelected() {
         final List<Unit> chosen = new ArrayList<>();
         for (Unit u : visible) if (sel.contains(u.key())) chosen.add(u);
@@ -817,8 +867,8 @@ public class YtDownloadsActivity extends Activity {
         final boolean done = u.allDone();
         final String[] opts;
         if (u.group()) opts = done ? new String[]{"Open", "Play all episodes", "Details", "Select", "Delete playlist"} : new String[]{"Open", "Details", "Select", "Delete playlist"};
-        else if (done && !u.first().priv) opts = new String[]{"Open", "Share", "Details", "Rename", "Select", "Delete from downloads"};
-        else if (done) opts = new String[]{"Play", "Details", "Rename", "Select", "Delete from downloads"};
+        else if (done && !u.first().priv) opts = new String[]{"Open", "Share", "Save to Gallery", "Details", "Rename", "Select", "Delete from downloads"};
+        else if (done) opts = new String[]{"Play", "Share", "Save to Gallery", "Details", "Rename", "Select", "Delete from downloads"};
         else opts = new String[]{u.first().active() ? "Pause" : "Resume", "Details", "Select", "Cancel download"};
         sheet(u.name(), opts, w -> {
             String o = opts[w];
@@ -826,9 +876,10 @@ public class YtDownloadsActivity extends Activity {
             else if (o.equals("Share")) {
                 try {
                     Item s = u.first();
-                    startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType(s.mime).putExtra(Intent.EXTRA_STREAM, Uri.parse(s.uri)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share"));
+                    startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType(s.mime).putExtra(Intent.EXTRA_STREAM, Gallery.shareUri(this, s)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share"));
                 } catch (Exception ignored) { }
             }
+            else if (o.equals("Save to Gallery")) saveToGallery(new ArrayList<>(u.eps));
             else if (o.equals("Play all episodes")) playUnits(Collections.singletonList(u), false);
             else if (o.equals("Pause") || o.equals("Resume")) pauseOrResume(u.first());
             else if (o.equals("Details")) details(u);

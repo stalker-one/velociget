@@ -76,4 +76,51 @@ final class Gallery {
             MediaScannerConnection.scanFile(c, paths, null, null);
         } catch (Throwable ignored) { }
     }
+
+    /** A shareable address for a finished download (content address as it is, or the app's file provider for a private file). */
+    static Uri shareUri(Context c, Item it) {
+        try {
+            Uri u = Uri.parse(it.uri);
+            if ("file".equals(u.getScheme())) return androidx.core.content.FileProvider.getUriForFile(c, c.getPackageName() + ".files", new File(u.getPath()));
+            return u;
+        } catch (Throwable e) { return null; }
+    }
+
+    static boolean inGallery(Item it) {
+        String u = it.uri == null ? "" : it.uri;
+        return u.contains("/external/video/") || u.contains("/external/audio/") || u.contains("/external/images/");
+    }
+
+    /** Copies finished downloads into Movies / Music so Gallery and other media apps list them. Returns how many were copied (blocking: call off the main thread). */
+    static int saveCopies(Context c, java.util.List<Item> items) {
+        int n = 0;
+        for (Item it : items) {
+            if (it.state != Item.DONE || it.uri == null || it.uri.isEmpty() || inGallery(it)) continue;
+            Uri dest = null;
+            try {
+                Object[] tg = target(c, it.mime, true);
+                ContentValues v = new ContentValues();
+                v.put(MediaStore.MediaColumns.DISPLAY_NAME, it.name);
+                v.put(MediaStore.MediaColumns.MIME_TYPE, it.mime);
+                v.put(MediaStore.MediaColumns.RELATIVE_PATH, (String) tg[1]);
+                v.put(MediaStore.MediaColumns.IS_PENDING, 1);
+                dest = c.getContentResolver().insert((Uri) tg[0], v);
+                if (dest == null) continue;
+                Uri src = Uri.parse(it.uri);
+                try (java.io.InputStream in = "file".equals(src.getScheme()) ? new java.io.FileInputStream(new File(src.getPath())) : c.getContentResolver().openInputStream(src);
+                     java.io.OutputStream out = c.getContentResolver().openOutputStream(dest)) {
+                    byte[] b = new byte[256 * 1024];
+                    int r;
+                    while ((r = in.read(b)) > 0) out.write(b, 0, r);
+                }
+                ContentValues d = new ContentValues();
+                d.put(MediaStore.MediaColumns.IS_PENDING, 0);
+                c.getContentResolver().update(dest, d, null, null);
+                n++;
+            } catch (Throwable e) {
+                if (dest != null) { try { c.getContentResolver().delete(dest, null, null); } catch (Throwable ignored) { } }
+            }
+        }
+        return n;
+    }
 }

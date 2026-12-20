@@ -1,3 +1,7 @@
+## v0.35.0
+- Player: the next video now plays on the same player and decoder instead of building a new one for every video, which is what left the previous picture frozen while the sound kept playing
+- YouTube Downloader: Share and Save to Gallery in the menu of every finished download (private downloads can be shared too); in select mode two new buttons share the selected videos or save them all to Gallery at once
+
 ## v0.34.0
 - Player: moving to the next video no longer leaves the last picture of the previous one on screen; the old decoder is released fully before the next video starts, a stall first restarts on the phone's own decoder and only the second time falls back to FFmpeg software decoding (which was the cause of the stuck / laggy picture while the sound kept playing)
 - Files: the Downloads count on the home screen matches the list (hidden marker files and missing files are no longer counted)

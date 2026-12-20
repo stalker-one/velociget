@@ -101,7 +101,12 @@ public class PlayerView extends SurfaceView {
     /** Plays a file or stream. Returns false if the engine could not start. */
     public boolean playMedia(Uri u, Map<String, String> h, int startMs, Runnable ready, Runnable error) {
         try {
-            release();
+            // moving on to the next video keeps the same player and its decoder (a fresh one for every video is what left the old picture frozen on screen)
+            final boolean reuse = ex != null && !internalRestart && !swVideo;
+            wd.removeCallbacks(watch);
+            if (reuse) { setAlpha(0f); try { ex.stop(); ex.clearMediaItems(); } catch (Throwable t) { release(); } }
+            else release();
+            final boolean fresh = ex == null;
             lastUri = u; lastH = h; lastPos = -1; stuckMs = 0; nudges = 0;
             if (!internalRestart) { restartsLeft = 2; swVideo = false; }
             readyCb = ready; errorCb = error; readyFired = false; subtitleUri = null;
@@ -120,67 +125,69 @@ public class PlayerView extends SurfaceView {
             DefaultMediaSourceFactory msf = new DefaultMediaSourceFactory(df, new androidx.media3.extractor.DefaultExtractorsFactory()
                     .setMp4ExtractorFlags(androidx.media3.extractor.mp4.Mp4Extractor.FLAG_WORKAROUND_IGNORE_EDIT_LISTS));
 
-            // software decoders (FFmpeg) are used whenever the phone has no hardware decoder for a track
-            DefaultRenderersFactory rf = new io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory(c)
-                    .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
-                    .setEnableDecoderFallback(true)
-                    .forceEnableMediaCodecAsynchronousQueueing()
-                    .setMediaCodecSelector((mime, secure, tunneling) -> {
-                        // the phone's AAC decoder (c2.android.aac.decoder) hangs on MP4A-LATM / HE-AAC from HLS downloads: FFmpeg decodes AAC instead
-                        if ("audio/mp4a-latm".equals(mime)) return java.util.Collections.<androidx.media3.exoplayer.mediacodec.MediaCodecInfo>emptyList();
-                        // after a hardware stall the video is decoded in software too
-                        if (swVideo && mime != null && mime.startsWith("video/")) return java.util.Collections.<androidx.media3.exoplayer.mediacodec.MediaCodecInfo>emptyList();
-                        return androidx.media3.exoplayer.mediacodec.MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneling);
-                    });
+            if (fresh) {
+                // software decoders (FFmpeg) are used whenever the phone has no hardware decoder for a track
+                DefaultRenderersFactory rf = new io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory(c)
+                        .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+                        .setEnableDecoderFallback(true)
+                        .forceEnableMediaCodecAsynchronousQueueing()
+                        .setMediaCodecSelector((mime, secure, tunneling) -> {
+                            // the phone's AAC decoder (c2.android.aac.decoder) hangs on MP4A-LATM / HE-AAC from HLS downloads: FFmpeg decodes AAC instead
+                            if ("audio/mp4a-latm".equals(mime)) return java.util.Collections.<androidx.media3.exoplayer.mediacodec.MediaCodecInfo>emptyList();
+                            // after a hardware stall the video is decoded in software too
+                            if (swVideo && mime != null && mime.startsWith("video/")) return java.util.Collections.<androidx.media3.exoplayer.mediacodec.MediaCodecInfo>emptyList();
+                            return androidx.media3.exoplayer.mediacodec.MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneling);
+                        });
 
-            DefaultLoadControl lc = new DefaultLoadControl.Builder()
-                    .setBufferDurationsMs(20000, 90000, 800, 2000).setBackBuffer(30000, true).setPrioritizeTimeOverSizeThresholds(true).build();
+                DefaultLoadControl lc = new DefaultLoadControl.Builder()
+                        .setBufferDurationsMs(20000, 90000, 800, 2000).setBackBuffer(30000, true).setPrioritizeTimeOverSizeThresholds(true).build();
 
-            ex = new ExoPlayer.Builder(c).setRenderersFactory(rf).setMediaSourceFactory(msf).setLoadControl(lc)
-                    .setHandleAudioBecomingNoisy(true).build();
-            vDec = ""; aDec = "";
-            ex.addAnalyticsListener(new androidx.media3.exoplayer.analytics.AnalyticsListener() {
-                @Override public void onVideoDecoderInitialized(androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime t, String name, long initAt, long initDur) { vDec = name; }
-                @Override public void onAudioDecoderInitialized(androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime t, String name, long initAt, long initDur) { aDec = name; }
-            });
-            ex.setVideoSurfaceView(this);
-            ex.setSeekParameters(androidx.media3.exoplayer.SeekParameters.CLOSEST_SYNC);
-            ex.setVideoScalingMode(androidx.media3.common.C.VIDEO_SCALING_MODE_SCALE_TO_FIT);
-            ex.addListener(new Player.Listener() {
-                @Override public void onPlaybackStateChanged(int s) {
-                    if (s == Player.STATE_READY) wd.postDelayed(() -> setAlpha(1f), 900); // audio-only files show nothing anyway
-                    if (s == Player.STATE_READY && !readyFired) {
-                        readyFired = true;
-                        VideoSize vs = ex.getVideoSize();
-                        applySize(vs);
-                        if (readyCb != null) readyCb.run();
-                    } else if (s == Player.STATE_ENDED && endCb != null) endCb.run();
-                }
-                @Override public void onVideoSizeChanged(VideoSize vs) { applySize(vs); }
-                @Override public void onRenderedFirstFrame() { setAlpha(1f); }
-                @Override public void onCues(androidx.media3.common.text.CueGroup cg) {
-                    if (cueCb == null) return;
-                    StringBuilder sb = new StringBuilder();
-                    for (androidx.media3.common.text.Cue c : cg.cues) if (c.text != null) { if (sb.length() > 0) sb.append('\n'); sb.append(c.text); }
-                    cueCb.accept(sb);
-                }
-                @Override public void onPlayerError(PlaybackException e) {
-                    lastError = e.getErrorCodeName() + (e.getCause() != null ? " · " + e.getCause().getClass().getSimpleName() + ": " + e.getCause().getMessage() : "");
-                    // a hardware decoder that refuses a file (4K / 1440p H.264 / HEVC, or still busy after the previous video): try once more with FFmpeg
-                    if (!swVideo && restartsLeft > 0 && lastUri != null) {
-                        restartsLeft--;
-                        final Uri u2 = lastUri; final Map<String, String> h2 = lastH; final Runnable r2 = readyCb, e2 = errorCb;
-                        final int at = Math.max(0, lastPos);
-                        wd.postDelayed(() -> {
-                            internalRestart = true;
-                            swVideo = true;
-                            try { playMedia(u2, h2, at, r2, e2); } finally { internalRestart = false; }
-                        }, 250);
-                        return;
+                ex = new ExoPlayer.Builder(c).setRenderersFactory(rf).setMediaSourceFactory(msf).setLoadControl(lc)
+                        .setHandleAudioBecomingNoisy(true).build();
+                vDec = ""; aDec = "";
+                ex.addAnalyticsListener(new androidx.media3.exoplayer.analytics.AnalyticsListener() {
+                    @Override public void onVideoDecoderInitialized(androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime t, String name, long initAt, long initDur) { vDec = name; }
+                    @Override public void onAudioDecoderInitialized(androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime t, String name, long initAt, long initDur) { aDec = name; }
+                });
+                ex.setVideoSurfaceView(this);
+                ex.setSeekParameters(androidx.media3.exoplayer.SeekParameters.CLOSEST_SYNC);
+                ex.setVideoScalingMode(androidx.media3.common.C.VIDEO_SCALING_MODE_SCALE_TO_FIT);
+                ex.addListener(new Player.Listener() {
+                    @Override public void onPlaybackStateChanged(int s) {
+                        if (s == Player.STATE_READY) wd.postDelayed(() -> setAlpha(1f), 900); // audio-only files show nothing anyway
+                        if (s == Player.STATE_READY && !readyFired) {
+                            readyFired = true;
+                            VideoSize vs = ex.getVideoSize();
+                            applySize(vs);
+                            if (readyCb != null) readyCb.run();
+                        } else if (s == Player.STATE_ENDED && endCb != null) endCb.run();
                     }
-                    if (errorCb != null) errorCb.run();
-                }
-            });
+                    @Override public void onVideoSizeChanged(VideoSize vs) { applySize(vs); }
+                    @Override public void onRenderedFirstFrame() { setAlpha(1f); }
+                    @Override public void onCues(androidx.media3.common.text.CueGroup cg) {
+                        if (cueCb == null) return;
+                        StringBuilder sb = new StringBuilder();
+                        for (androidx.media3.common.text.Cue c : cg.cues) if (c.text != null) { if (sb.length() > 0) sb.append('\n'); sb.append(c.text); }
+                        cueCb.accept(sb);
+                    }
+                    @Override public void onPlayerError(PlaybackException e) {
+                        lastError = e.getErrorCodeName() + (e.getCause() != null ? " · " + e.getCause().getClass().getSimpleName() + ": " + e.getCause().getMessage() : "");
+                        // a hardware decoder that refuses a file (4K / 1440p H.264 / HEVC, or still busy after the previous video): try once more with FFmpeg
+                        if (!swVideo && restartsLeft > 0 && lastUri != null) {
+                            restartsLeft--;
+                            final Uri u2 = lastUri; final Map<String, String> h2 = lastH; final Runnable r2 = readyCb, e2 = errorCb;
+                            final int at = Math.max(0, lastPos);
+                            wd.postDelayed(() -> {
+                                internalRestart = true;
+                                swVideo = true;
+                                try { playMedia(u2, h2, at, r2, e2); } finally { internalRestart = false; }
+                            }, 250);
+                            return;
+                        }
+                        if (errorCb != null) errorCb.run();
+                    }
+                });
+            }
 
             MediaItem item = MediaItem.fromUri(u);
             if (audioSlave != null && !audioSlave.isEmpty()) {
@@ -188,7 +195,7 @@ public class PlayerView extends SurfaceView {
                 MediaSource a = new ProgressiveMediaSource.Factory(df).createMediaSource(MediaItem.fromUri(Uri.parse(audioSlave)));
                 ex.setMediaSource(new MergingMediaSource(v, a));
             } else {
-                ex.setMediaItem(item);
+                ex.setMediaSource(msf.createMediaSource(item)); // the source of this video, with its own headers
             }
             if (startMs > 0) ex.seekTo(startMs);
             ex.prepare();
