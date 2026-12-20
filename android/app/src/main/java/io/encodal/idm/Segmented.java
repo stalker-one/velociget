@@ -23,6 +23,25 @@ import java.util.regex.Pattern;
 final class Segmented {
     private static final String UA = "Mozilla/5.0 (Linux; Android 14) IDMByEncodal/0.1";
 
+    /** Identity of a download: the video and quality for YouTube streams (their addresses change every time), the address otherwise. */
+    static String dupKey(String url, String audio) {
+        try {
+            Uri u = Uri.parse(url == null ? "" : url);
+            String h = u.getHost() == null ? "" : u.getHost();
+            String id = u.getQueryParameter("id"), itag = u.getQueryParameter("itag");
+            if (h.endsWith("googlevideo.com") && id != null && itag != null) {
+                String a = "";
+                if (audio != null && !audio.isEmpty()) { Uri au = Uri.parse(audio); a = "+" + au.getQueryParameter("itag"); }
+                return "yt:" + id + ":" + itag + a;
+            }
+        } catch (Throwable ignored) { }
+        return "u:" + (url == null ? "" : url);
+    }
+
+    static boolean googlevideo(String url) {
+        try { String h = Uri.parse(url).getHost(); return h != null && h.endsWith("googlevideo.com"); } catch (Throwable e) { return false; }
+    }
+
     static HttpURLConnection open(String url, long from, long to, int redirects, String headers) throws Exception {
         for (int i = 0; i <= redirects; i++) {
             HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
@@ -100,6 +119,7 @@ final class Segmented {
         if (mime.startsWith("text/html")) throw new Exception("This link is a web page, not a file");
 
         int workers = (ranges && total > 1_000_000) ? Math.max(1, Math.min(32, it.connections)) : 1;
+        if (googlevideo(it.url)) workers = Math.min(workers, 3); // YouTube answers 403 when many connections pull one stream
         // many small pieces shared by the connections: when one connection is slow the others take over, so the end of the file does not wait for a straggler
         int n = workers > 1 ? (int) Math.max(workers, Math.min(64, total / (3L << 20))) : 1;
         it.resumable = ranges;
@@ -260,7 +280,11 @@ final class Segmented {
             try {
                 HttpURLConnection c = open(it.url, ranged ? pos : -1, ranged ? end : -1, 8, it.headers);
                 int code = c.getResponseCode();
-                if (ranged && code != 206) throw new Exception("The server stopped allowing ranges (" + code + ")");
+                if (ranged && code != 206) {
+                    c.disconnect();
+                    if (code == 403 && googlevideo(it.url) && attempts < 4) throw new java.io.IOException("retry"); // a busy moment on YouTube: wait and ask again
+                    throw new Exception("The server stopped allowing ranges (" + code + ")");
+                }
                 if (code != 200 && code != 206) throw new Exception("Server answered " + code);
                 long before = pos;
                 final long t0 = System.nanoTime();

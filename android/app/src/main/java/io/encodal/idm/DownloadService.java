@@ -42,6 +42,17 @@ public class DownloadService extends Service {
         startForeground(ID, progress("Starting…", 0, 0), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
 
         if (intent != null && ADD.equals(intent.getAction()) && intent.getStringExtra("url") != null) {
+            // the same video in the same quality is downloaded once: a second add shows the first one (a failed one is replaced)
+            String key = Segmented.dupKey(intent.getStringExtra("url"), intent.getStringExtra("audio"));
+            Item same = null;
+            synchronized (ITEMS) { for (Item x : ITEMS) if (key.equals(Segmented.dupKey(x.url, x.audioUrl))) { same = x; break; } }
+            if (same != null && same.state != Item.ERROR && same.state != Item.CANCELED) {
+                final boolean fin = same.state == Item.DONE;
+                new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> android.widget.Toast.makeText(getApplicationContext(), fin ? "Already downloaded" : "Already in your downloads", android.widget.Toast.LENGTH_SHORT).show());
+                synchronized (lock) { if (running.get() == 0) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); } }
+                return START_NOT_STICKY;
+            }
+            if (same != null) ITEMS.remove(same);
             Item it = new Item(Store.NEXT_ID.getAndIncrement(), intent.getStringExtra("url"));
             it.connections = intent.getIntExtra("connections", Prefs.conns(this));
             if (intent.getStringExtra("headers") != null) it.headers = intent.getStringExtra("headers");

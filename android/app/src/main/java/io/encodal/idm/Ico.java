@@ -96,13 +96,34 @@ class Ico extends TextView {
                 }
                 break;
             }
-            case LOCK: case UNLOCK:
+            case LOCK: case UNLOCK: {
+                // padlock: rounded body with a keyhole cut out, and a shackle that is closed (lock) or lifted open (unlock)
+                int sc = c.saveLayer(null, null);
                 p.setStyle(Paint.Style.FILL);
-                c.drawRoundRect(new RectF(cx - s * .7f, cy - s * .1f, cx + s * .7f, cy + s * .8f), s * .15f, s * .15f, p);
+                c.drawRoundRect(new RectF(cx - s * .72f, cy - s * .08f, cx + s * .72f, cy + s * .9f), s * .2f, s * .2f, p);
+                android.graphics.Xfermode old = p.getXfermode();
+                p.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR));
+                c.drawCircle(cx, cy + s * .3f, s * .13f, p);
+                c.drawRect(cx - s * .05f, cy + s * .3f, cx + s * .05f, cy + s * .6f, p);
+                p.setXfermode(old);
+                c.restoreToCount(sc);
                 p.setStyle(Paint.Style.STROKE);
-                if (kind == LOCK) c.drawArc(new RectF(cx - s * .45f, cy - s * .85f, cx + s * .45f, cy + s * .2f), 180, 180, false, p);
-                else c.drawArc(new RectF(cx - s * .2f, cy - s * .85f, cx + s * .7f, cy + s * .2f), 180, 180, false, p);
+                p.setStrokeCap(Paint.Cap.ROUND);
+                float r = s * .42f, top = cy - s * .42f;
+                path.reset();
+                if (kind == LOCK) {
+                    path.moveTo(cx - r, cy - s * .1f); path.lineTo(cx - r, top);
+                    path.arcTo(new RectF(cx - r, top - r, cx + r, top + r), 180, 180);
+                    path.lineTo(cx + r, cy - s * .1f);
+                } else {
+                    path.moveTo(cx - r, cy - s * .1f); path.lineTo(cx - r, top);
+                    path.arcTo(new RectF(cx - r, top - r, cx + r, top + r), 180, 180);
+                    path.lineTo(cx + r, top - s * .02f);
+                }
+                c.drawPath(path, p);
+                p.setStrokeCap(Paint.Cap.BUTT);
                 break;
+            }
             case FULL: {
                 float a = s * .85f, l = s * .45f;
                 for (int sx = -1; sx <= 1; sx += 2) for (int sy = -1; sy <= 1; sy += 2) {
@@ -439,14 +460,32 @@ class Ico extends TextView {
                 path.moveTo(cx + s * .25f, cy - s * .25f); path.lineTo(cx + s * .5f, cy); path.lineTo(cx + s * .25f, cy + s * .25f);
                 c.drawPath(path, p);
                 break;
-            case ROTATE:
-                // phone outline + circular arrow
-                c.drawRoundRect(new RectF(cx - s * .32f, cy - s * .2f, cx + s * .32f, cy + s * .78f), s * .12f, s * .12f, p);
-                c.drawArc(new RectF(cx - s * .85f, cy - s * .95f, cx + s * .55f, cy + s * .45f), 200, 110, false, p);
-                path.reset();
-                path.moveTo(cx + s * .38f, cy - s * .7f); path.lineTo(cx + s * .38f, cy - s * .35f); path.lineTo(cx + s * .05f, cy - s * .45f);
-                c.drawPath(path, p);
+            case ROTATE: {
+                // a tilted screen inside two curved arrows chasing each other
+                p.setStrokeCap(Paint.Cap.ROUND);
+                c.save();
+                c.rotate(-18, cx, cy);
+                c.drawRoundRect(new RectF(cx - s * .38f, cy - s * .58f, cx + s * .38f, cy + s * .58f), s * .12f, s * .12f, p);
+                c.drawLine(cx - s * .1f, cy + s * .4f, cx + s * .1f, cy + s * .4f, p);
+                c.restore();
+                RectF ring = new RectF(cx - s * .95f, cy - s * .95f, cx + s * .95f, cy + s * .95f);
+                c.drawArc(ring, 215, 80, false, p);
+                c.drawArc(ring, 35, 80, false, p);
+                // arrow heads at the end of each arc
+                for (int k = 0; k < 2; k++) {
+                    double a = Math.toRadians(k == 0 ? 295 : 115);
+                    float ex = cx + (float) Math.cos(a) * s * .95f, ey = cy + (float) Math.sin(a) * s * .95f;
+                    double t = a + Math.PI / 2; // direction of travel
+                    float tx = (float) Math.cos(t), ty = (float) Math.sin(t), nx = (float) Math.cos(a), ny = (float) Math.sin(a);
+                    path.reset();
+                    path.moveTo(ex - tx * s * .05f + nx * s * .26f, ey - ty * s * .05f + ny * s * .26f);
+                    path.lineTo(ex + tx * s * .28f, ey + ty * s * .28f);
+                    path.lineTo(ex - tx * s * .05f - nx * s * .26f, ey - ty * s * .05f - ny * s * .26f);
+                    c.drawPath(path, p);
+                }
+                p.setStrokeCap(Paint.Cap.BUTT);
                 break;
+            }
             default:
                 break;
         }

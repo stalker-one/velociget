@@ -1,3 +1,8 @@
+## v0.32.0
+- YouTube downloads failing with "The server stopped allowing ranges (403)": YouTube streams now use at most 3 connections (16 made YouTube refuse the download) and a 403 is retried before giving up
+- The same video in the same quality is downloaded once: adding it again shows "Already in your downloads" / "Already downloaded"; a failed one is replaced by the new try
+- IDM By Encodal player: new Lock / Unlock padlock icons and a new Rotate icon
+
 ## v0.31.0
 - Hold the picture in either player for 2x speed; slide up while holding for 3x; let go and it returns to normal
 - Each app keeps its own YouTube: IDM By Encodal opens YouTube links in itself and no longer hands them to YouTube Downloader, which opens them in itself
