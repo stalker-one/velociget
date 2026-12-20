@@ -692,6 +692,10 @@ public class DeviceFilesActivity extends Activity {
         r.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
         r.addView(chev(), new LinearLayout.LayoutParams(dp(18), dp(24)));
         r.setOnClickListener(v -> { openFolder = key; render(); });
+        r.setOnLongClickListener(v -> {
+            new AlertDialog.Builder(this).setTitle(name).setItems(new String[]{"Open", "Share this folder"}, (d, w) -> { if (w == 0) { openFolder = key; render(); } else shareGroup(key); }).show();
+            return true;
+        });
         content.addView(r, rowLp());
     }
 
@@ -836,6 +840,7 @@ public class DeviceFilesActivity extends Activity {
                 m.file = f;
                 m.path = f.getAbsolutePath();
                 boolean isDir = f.isDirectory();
+                if (isDir && query.isEmpty() && !hasAnyFile(f, 3)) continue; // folders with nothing inside stay hidden
                 m.size = isDir ? 0 : f.length();
                 m.date = f.lastModified();
                 m.mime = mimeOf(f.getName());
@@ -856,6 +861,18 @@ public class DeviceFilesActivity extends Activity {
                 fillDirs(dirs, sortedItems, () -> fill(files, sortedItems));
             });
         }).start();
+    }
+
+    /** True when the folder holds at least one file (looking a few levels down); unreadable folders count as non-empty so nothing real is hidden. */
+    private boolean hasAnyFile(File d, int depth) {
+        File[] fs = d.listFiles();
+        if (fs == null) return true;
+        for (File f : fs) {
+            if (f.getName().equals(".nomedia")) continue;
+            if (!f.isDirectory()) return true;
+            if (depth > 0 && hasAnyFile(f, depth - 1)) return true;
+        }
+        return false;
     }
 
     private void addCrumb(LinearLayout cl, String label, final File to, boolean last) {
@@ -994,16 +1011,90 @@ public class DeviceFilesActivity extends Activity {
 
     // ---------------------------------------------------------------- recycle bin
 
+    private TextView binPill(String text, int fill, int textColor, View.OnClickListener l) {
+        TextView t = tv(text, 13, textColor, true);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(dp(14), dp(9), dp(14), dp(9));
+        t.setBackground(rect(fill, 20, fill));
+        t.setOnClickListener(l);
+        return t;
+    }
+
     private void binList() {
         if (media.isEmpty()) { sub.setText("Deleted files stay here for 30 days"); empty("The recycle bin is empty."); return; }
-        sub.setText(media.size() + " items · kept for 30 days");
+        long total = 0, soon = Long.MAX_VALUE;
+        for (M m : media) { total += m.size; if (m.expires > 0) soon = Math.min(soon, m.expires); }
+        sub.setText(media.size() + " items · " + MainActivity.sizeText(total));
+        // summary card
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(16), dp(14), dp(16), dp(14));
+        card.setBackground(rect(CARD, 16, LINE));
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        Ico bi = new Ico(this, Ico.BIN);
+        bi.color(0xFFF87171);
+        top.addView(bi, new LinearLayout.LayoutParams(dp(34), dp(34)));
+        LinearLayout tt = new LinearLayout(this);
+        tt.setOrientation(LinearLayout.VERTICAL);
+        tt.setPadding(dp(12), 0, 0, 0);
+        tt.addView(tv(media.size() + (media.size() == 1 ? " item" : " items") + " · " + MainActivity.sizeText(total), 16, TXT, true));
+        long left = soon == Long.MAX_VALUE ? -1 : Math.max(0, (soon - System.currentTimeMillis()) / 86400000L);
+        tt.addView(tv(left >= 0 ? "Kept for 30 days · the oldest goes in " + left + (left == 1 ? " day" : " days") : "Kept for 30 days", 12, SUB, false));
+        top.addView(tt, new LinearLayout.LayoutParams(0, -2, 1));
+        card.addView(top);
+        LinearLayout btns = new LinearLayout(this);
+        btns.setPadding(0, dp(12), 0, 0);
+        TextView rest = binPill("Restore all", PRIMARY, Color.WHITE, v -> binRestore(new ArrayList<>(media)));
+        TextView empt = binPill("Empty bin", Nav.dark(this) ? 0xFF3B1D1D : 0xFFFEE2E2, 0xFFEF4444, v -> emptyBin());
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(0, -2, 1);
+        bl.rightMargin = dp(8);
+        btns.addView(rest, bl);
+        btns.addView(empt, new LinearLayout.LayoutParams(0, -2, 1));
+        card.addView(btns);
+        content.addView(card, rowLp());
         if (!allFiles()) {
             TextView n = tv("Items deleted without \"All files access\" are kept by Android itself.", 11, SUB, false);
-            n.setPadding(dp(4), 0, 0, dp(6));
+            n.setPadding(dp(4), dp(6), 0, dp(6));
             content.addView(n);
         }
-        List<M> l = sorted(media);
-        fill(l, l);
+        final List<M> l = sorted(media);
+        chunk(Math.min(l.size(), 3000), n -> binRow(l.get(n), l), n -> rowLp());
+    }
+
+    /** One deleted item: picture, name, size, days left, and its own Restore / Delete forever buttons. */
+    private View binRow(final M m, final List<M> all) {
+        boolean on = selected.containsKey(m.key());
+        LinearLayout r = row();
+        if (on) r.setBackground(rect(Nav.dark(this) ? 0xFF1E3A8A : 0xFFDBEAFE, 14, PRIMARY));
+        FrameLayout tf = new FrameLayout(this);
+        tf.addView(thumb(m, dp(54)), new FrameLayout.LayoutParams(-1, -1));
+        if (selMode) tf.addView(selBadge(on), new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.TOP | Gravity.START));
+        r.addView(tf, new LinearLayout.LayoutParams(dp(54), dp(54)));
+        LinearLayout tx = new LinearLayout(this);
+        tx.setOrientation(LinearLayout.VERTICAL);
+        tx.setPadding(dp(12), 0, dp(6), 0);
+        TextView n = tv(m.name, 14, TXT, true);
+        n.setMaxLines(2);
+        n.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        tx.addView(n);
+        long days = m.expires > 0 ? Math.max(0, (m.expires - System.currentTimeMillis()) / 86400000L) : -1;
+        TextView meta = tv(MainActivity.sizeText(m.size) + (days >= 0 ? " · " + days + (days == 1 ? " day left" : " days left") : ""), 11, days >= 0 && days <= 3 ? 0xFFEF4444 : SUB, false);
+        tx.addView(meta);
+        r.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
+        if (!selMode) {
+            Ico rs = new Ico(this, Ico.RESTORE);
+            rs.color(PRIMARY);
+            rs.setOnClickListener(v -> { List<M> one = new ArrayList<>(); one.add(m); binRestore(one); });
+            r.addView(rs, new LinearLayout.LayoutParams(dp(38), dp(44)));
+            Ico del = new Ico(this, Ico.TRASH);
+            del.color(0xFFEF4444);
+            del.setOnClickListener(v -> { List<M> one = new ArrayList<>(); one.add(m); binPurge(one); });
+            r.addView(del, new LinearLayout.LayoutParams(dp(38), dp(44)));
+        }
+        r.setOnClickListener(v -> { if (selMode) toggle(m); else actions(m, all); });
+        r.setOnLongClickListener(v -> { if (!selMode) startSelect(m); return true; });
+        return r;
     }
 
     private void binRestore(final List<M> items) {
@@ -1064,8 +1155,15 @@ public class DeviceFilesActivity extends Activity {
         String k = m.key();
         if (selected.containsKey(k)) selected.remove(k); else selected.put(k, m);
         if (selected.isEmpty()) { endSelect(); return; }
-        title.setText(selected.size() + " selected");
         render();
+        selTitle();
+    }
+
+    private void selTitle() {
+        long t = 0;
+        for (M x : selected.values()) t += x.size;
+        title.setText(selected.size() + " selected");
+        if (sub != null) sub.setText(MainActivity.sizeText(t) + " selected");
     }
 
     private void selectAll() {
@@ -1086,13 +1184,44 @@ public class DeviceFilesActivity extends Activity {
         selected.clear();
         if (!all) for (M m : src) selected.put(m.key(), m);
         if (selected.isEmpty()) { endSelect(); return; }
-        title.setText(selected.size() + " selected");
         render();
+        selTitle();
+    }
+
+    private void collectFiles(File d, List<File> out, int depth) {
+        File[] fs = d.listFiles();
+        if (fs == null) return;
+        for (File f : fs) {
+            if (f.getName().startsWith(".")) continue;
+            if (f.isDirectory()) { if (depth > 0) collectFiles(f, out, depth - 1); } else out.add(f);
+            if (out.size() >= 200) return;
+        }
+    }
+
+    private Uri fileUri(File f) {
+        M t = new M();
+        t.name = f.getName(); t.file = f; t.path = f.getAbsolutePath(); t.size = f.length();
+        t.mime = mimeOf(f.getName()); t.kind = kindFor(f.getName(), t.mime);
+        return contentUri(t);
+    }
+
+    /** Shares every file of one folder shown in the Videos / Images / Audio folder list. */
+    private void shareGroup(String key) {
+        List<M> in = new ArrayList<>();
+        for (M m : media) if ("*".equals(key) || key.equals(m.folder)) in.add(m);
+        if (in.size() > 200) in = in.subList(0, 200);
+        shareMany(in);
     }
 
     private void shareMany(List<M> items) {
         ArrayList<Uri> us = new ArrayList<>();
-        for (M m : items) { Uri u = contentUri(m); if (u != null && m.kind != K_DIR) us.add(u); }
+        for (M m : items) {
+            if (m.kind == K_DIR && m.file != null) {
+                List<File> fl = new ArrayList<>();
+                collectFiles(m.file, fl, 3);
+                for (File f : fl) { Uri u = fileUri(f); if (u != null) us.add(u); if (us.size() >= 200) break; }
+            } else { Uri u = contentUri(m); if (u != null && m.kind != K_DIR) us.add(u); }
+        }
         if (us.isEmpty()) { toast("Nothing here can be shared"); return; }
         Intent i = new Intent(us.size() == 1 ? Intent.ACTION_SEND : Intent.ACTION_SEND_MULTIPLE).setType("*/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         if (us.size() == 1) i.putExtra(Intent.EXTRA_STREAM, us.get(0)); else i.putParcelableArrayListExtra(Intent.EXTRA_STREAM, us);
@@ -1618,7 +1747,7 @@ public class DeviceFilesActivity extends Activity {
     private void actions(final M m, final List<M> playlist) {
         final List<String> names = new ArrayList<>();
         if (binMode) { names.add("Restore"); names.add("Delete forever"); names.add("Details"); }
-        else if (m.kind == K_DIR) { names.add("Open"); names.add("Select"); names.add("Details"); names.add("Move to recycle bin"); }
+        else if (m.kind == K_DIR) { names.add("Open"); names.add("Share folder"); names.add("Select"); names.add("Details"); names.add("Move to recycle bin"); }
         else { names.add("Open"); names.add("Open with…"); names.add("Share"); names.add("Select"); names.add("Details"); names.add("Move to recycle bin"); }
         new AlertDialog.Builder(this).setTitle(m.name).setItems(names.toArray(new String[0]), (d, w) -> {
             String a = names.get(w);
@@ -1626,7 +1755,7 @@ public class DeviceFilesActivity extends Activity {
             one.add(m);
             if (a.equals("Open")) open(m, playlist);
             else if (a.startsWith("Open with")) openWith(m);
-            else if (a.equals("Share")) shareMany(one);
+            else if (a.equals("Share") || a.equals("Share folder")) shareMany(one);
             else if (a.equals("Select")) startSelect(m);
             else if (a.equals("Restore")) binRestore(one);
             else if (a.equals("Delete forever")) binPurge(one);

@@ -231,6 +231,7 @@ final class Segmented {
                     ContentValues done = new ContentValues();
                     done.put(MediaStore.Downloads.IS_PENDING, 0);
                     cr.update(uri, done, null, null);
+                    if (!Gallery.on(ctx)) Gallery.apply(ctx);
                 }
                 try (ParcelFileDescriptor sp = cr.openFileDescriptor(uri, "r")) { if (sp != null && sp.getStatSize() > 0) it.total = sp.getStatSize(); } catch (Throwable ignored) { }
                 it.auxDone = 0;

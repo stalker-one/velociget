@@ -303,6 +303,7 @@ public class YtDownloadsActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Gallery.apply(this);
         applyTheme(this);
         gridMode = "grid".equals(Prefs.getStr(this, "yt_dl_mode", "list"));
         try { sort = Math.max(0, Math.min(SORTS.length - 1, Integer.parseInt(Prefs.getStr(this, "yt_dl_sort", "0")))); } catch (Exception e) { sort = 0; }

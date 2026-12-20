@@ -1,3 +1,10 @@
+## v0.31.0
+- Hold the picture in either player for 2x speed; slide up while holding for 3x; let go and it returns to normal
+- Each app keeps its own YouTube: IDM By Encodal opens YouTube links in itself and no longer hands them to YouTube Downloader, which opens them in itself
+- YouTube Downloader: new icon for the downloads list in the top bar; new setting "Show downloads in Gallery" (on = also in your phone's Gallery and media apps, off = only inside this app)
+- Files: share a whole folder (long-press a folder, or "Share folder" in its menu); folders with nothing inside are hidden in the folder browser
+- Recycle bin redesigned: summary card with Restore all / Empty bin, each item shows its days left with its own Restore and Delete buttons; selecting items shows the count and total size
+
 ## v0.30.0
 - Preview of a YouTube stream (play button in the download sheet) now plays: YouTube refused the player's open-ended request with "HTTP 403", so streams are now read in 8 MB pieces like yt-dlp does; this also fixes the endless 0:00 / 0:00 spinner and makes seeking work
 - The "Up next" row of a previewed stream shows the video's thumbnail

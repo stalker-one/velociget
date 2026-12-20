@@ -68,6 +68,7 @@ public class YtPlayerActivity extends Activity {
     private int pBG, pCARD, pTXT, pSUB;
     private int playToken, aspect, swipeSeekMs;
     private boolean locked, muted, bgOn;
+    private boolean holdFast; private float holdY0, holdRate = 2f;
     private long sleepAt;
     private TextView subView, aspectChip, muteChip, bgChip, sleepChip, unlockPill;
     private BroadcastReceiver rx;
@@ -423,6 +424,13 @@ public class YtPlayerActivity extends Activity {
                 startVol = am.getStreamVolume(AudioManager.STREAM_MUSIC);
                 return true;
             }
+            @Override public void onLongPress(MotionEvent e) {
+                // hold the picture: 2x speed, slide up while holding for 3x; letting go returns to the normal speed
+                if (locked || video == null || holdFast) return;
+                holdFast = true; holdY0 = e.getY(); holdRate = 2f;
+                video.setRate(2f);
+                say("▶▶ 2× speed  ·  slide up for 3×", 1200);
+            }
             @Override public boolean onSingleTapConfirmed(MotionEvent e) {
                 if (locked) { unlockPill.setVisibility(View.VISIBLE); h.removeCallbacks(hideUnlock); h.postDelayed(hideUnlock, 2500); return true; }
                 showControls(!shown);
@@ -466,6 +474,16 @@ public class YtPlayerActivity extends Activity {
         scrim.setOnTouchListener((v, e) -> {
             boolean r = gd.onTouchEvent(e);
             int ac = e.getActionMasked();
+            if (holdFast) {
+                if (ac == MotionEvent.ACTION_MOVE) {
+                    float want = holdY0 - e.getY() > dp(60) ? 3f : 2f;
+                    if (want != holdRate) { holdRate = want; video.setRate(want); say("▶▶ " + (int) want + "× speed", 1200); }
+                } else if (ac == MotionEvent.ACTION_UP || ac == MotionEvent.ACTION_CANCEL) {
+                    holdFast = false;
+                    video.setRate(speed);
+                }
+                return true;
+            }
             if ((ac == MotionEvent.ACTION_UP || ac == MotionEvent.ACTION_CANCEL) && swipeSeekMs != 0 && video != null) {
                 int t = Math.max(0, Math.min(video.getDuration(), video.getCurrentPosition() + swipeSeekMs));
                 swipeSeekMs = 0;

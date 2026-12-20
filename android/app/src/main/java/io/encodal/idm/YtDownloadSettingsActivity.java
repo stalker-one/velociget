@@ -149,6 +149,23 @@ public class YtDownloadSettingsActivity extends Activity {
         bgRow.setOnClickListener(v -> bsw.toggle());
         page.addView(bgRow);
 
+        LinearLayout gal = new LinearLayout(this);
+        gal.setGravity(Gravity.CENTER_VERTICAL);
+        gal.setPadding(dp(16), dp(12), dp(16), dp(12));
+        LinearLayout gt = new LinearLayout(this);
+        gt.setOrientation(LinearLayout.VERTICAL);
+        gt.addView(text("Show downloads in Gallery", 17, YtDownloadsActivity.WHITE, false));
+        TextView gs = text("On: downloaded videos also appear in your phone's Gallery and music apps. Off: they show only in this app", 13, YtDownloadsActivity.GREYT, false);
+        gs.setPadding(0, dp(2), 0, 0);
+        gt.addView(gs);
+        gal.addView(gt, new LinearLayout.LayoutParams(0, -2, 1));
+        final Switch gsw = new Switch(this);
+        gsw.setChecked(Gallery.on(this));
+        gsw.setOnCheckedChangeListener((v, on) -> { Prefs.putBool(this, Gallery.KEY, on); Gallery.apply(this); });
+        gal.addView(gsw);
+        gal.setOnClickListener(v -> gsw.toggle());
+        page.addView(gal);
+
         section("App updates");
         String ver = "";
         try { ver = "Version " + getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignored) { }

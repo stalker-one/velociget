@@ -130,6 +130,7 @@ public class PreviewActivity extends Activity {
     private int plIdx;
     private TextView titleView;
     private boolean muted, locked, shown = true, fullscreen, seeking;
+    private boolean holdFast; private float holdY0, holdRate = 2f;
     private float speed = 1f;
     private int swipeSeekMs;
     private final Handler progress = new Handler(Looper.getMainLooper());
@@ -697,6 +698,14 @@ public class PreviewActivity extends Activity {
                 return true;
             }
 
+            @Override public void onLongPress(MotionEvent e) {
+                // hold the picture: 2x speed, slide up while holding for 3x; letting go returns to the normal speed
+                if (locked || video == null || holdFast) return;
+                holdFast = true; holdY0 = e.getY(); holdRate = 2f;
+                video.setRate(2f);
+                toast("▶▶ 2× speed  ·  slide up for 3×");
+            }
+
             @Override public boolean onSingleTapConfirmed(MotionEvent e) { showControls(!shown); return true; }
 
             @Override public boolean onDoubleTap(MotionEvent e) {
@@ -737,6 +746,17 @@ public class PreviewActivity extends Activity {
         });
         touch.setOnTouchListener((v, e) -> {
             boolean r = gd.onTouchEvent(e);
+            if (holdFast) {
+                int ac = e.getActionMasked();
+                if (ac == MotionEvent.ACTION_MOVE) {
+                    float want = holdY0 - e.getY() > dp(60) ? 3f : 2f;
+                    if (want != holdRate) { holdRate = want; video.setRate(want); toast("▶▶ " + (int) want + "× speed"); }
+                } else if (ac == MotionEvent.ACTION_UP || ac == MotionEvent.ACTION_CANCEL) {
+                    holdFast = false;
+                    video.setRate(speed);
+                }
+                return true;
+            }
             if (e.getAction() == MotionEvent.ACTION_UP || e.getAction() == MotionEvent.ACTION_CANCEL) {
                 finishSwipe();
             }

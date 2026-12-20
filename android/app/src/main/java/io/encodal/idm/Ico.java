@@ -258,16 +258,18 @@ class Ico extends TextView {
                 }
                 break;
             }
-            case DLIST:
-                // a list (three lines) with a down arrow: "my downloads"
-                c.drawLine(cx - s * .1f, cy - s * .6f, cx + s * .9f, cy - s * .6f, p);
-                c.drawLine(cx - s * .1f, cy, cx + s * .9f, cy, p);
-                c.drawLine(cx - s * .1f, cy + s * .6f, cx + s * .9f, cy + s * .6f, p);
-                c.drawLine(cx - s * .6f, cy - s * .7f, cx - s * .6f, cy + s * .5f, p);
+            case DLIST: {
+                // "my downloads": a stack of two videos with a play button
+                android.graphics.RectF back = new android.graphics.RectF(cx - s * .55f, cy - s * .95f, cx + s * .95f, cy - s * .55f);
+                c.drawLine(cx - s * .55f, cy - s * .8f, cx + s * .95f, cy - s * .8f, p);
+                c.drawLine(cx - s * .3f, cy - s * .95f, cx + s * .7f, cy - s * .95f, p);
+                android.graphics.RectF fr = new android.graphics.RectF(cx - s * .95f, cy - s * .5f, cx + s * .95f, cy + s * .9f);
+                c.drawRoundRect(fr, s * .22f, s * .22f, p);
                 path.reset();
-                path.moveTo(cx - s * .9f, cy + s * .15f); path.lineTo(cx - s * .6f, cy + s * .55f); path.lineTo(cx - s * .3f, cy + s * .15f);
+                path.moveTo(cx - s * .22f, cy - s * .05f); path.lineTo(cx + s * .38f, cy + s * .2f); path.lineTo(cx - s * .22f, cy + s * .45f); path.close();
                 c.drawPath(path, p);
                 break;
+            }
             case HOME:
                 path.reset();
                 path.moveTo(cx - s * .95f, cy + s * .05f); path.lineTo(cx, cy - s * .8f); path.lineTo(cx + s * .95f, cy + s * .05f);
