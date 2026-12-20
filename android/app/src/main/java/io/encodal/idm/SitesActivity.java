@@ -124,25 +124,61 @@ public class SitesActivity extends Activity {
         if (c != null) { got.on(c); return; }
         POOL.execute(() -> {
             try {
-                java.io.File dir = new java.io.File(a.getCacheDir(), "sites");
-                dir.mkdirs();
-                java.io.File f = new java.io.File(dir, host + ".png");
-                if (!f.exists() || f.length() < 300) {
-                    String[] urls = {"https://www.google.com/s2/favicons?domain=" + host + "&sz=128", "https://icons.duckduckgo.com/ip3/" + host + ".ico"};
-                    for (String u : urls) {
-                        try (java.io.InputStream in = new java.net.URL(u).openStream(); java.io.FileOutputStream out = new java.io.FileOutputStream(f)) {
-                            byte[] buf = new byte[8192];
-                            int n;
-                            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-                        } catch (Exception e) { f.delete(); continue; }
-                        if (f.length() > 300) break;
-                    }
-                }
-                final android.graphics.Bitmap bm = android.graphics.BitmapFactory.decodeFile(f.getPath());
-                if (bm == null || bm.getWidth() < 32) { f.delete(); return; }
+                final android.graphics.Bitmap bm = logoBitmap(a, host);
+                if (bm == null) return;
                 LOGOS.put(host, bm);
                 a.runOnUiThread(() -> got.on(bm));
             } catch (Exception ignored) { }
+        });
+    }
+
+    /** The saved logo of a site (kept in the app's own storage so it also shows offline); fetched when missing and the phone is online. */
+    static android.graphics.Bitmap logoBitmap(Context a, String host) {
+        try {
+            java.io.File dir = new java.io.File(a.getFilesDir(), "sites");
+            dir.mkdirs();
+            java.io.File f = new java.io.File(dir, host + ".png");
+            if (!f.exists() || f.length() < 300) {
+                java.io.File old = new java.io.File(new java.io.File(a.getCacheDir(), "sites"), host + ".png");
+                if (old.exists() && old.length() > 300) { java.io.FileInputStream in = new java.io.FileInputStream(old); java.io.FileOutputStream out = new java.io.FileOutputStream(f); byte[] b = new byte[8192]; int n; while ((n = in.read(b)) > 0) out.write(b, 0, n); in.close(); out.close(); }
+            }
+            if (!f.exists() || f.length() < 300) {
+                String[] urls = {"https://www.google.com/s2/favicons?domain=" + host + "&sz=128", "https://icons.duckduckgo.com/ip3/" + host + ".ico"};
+                for (String u : urls) {
+                    java.net.URLConnection cn = new java.net.URL(u).openConnection();
+                    cn.setConnectTimeout(6000); cn.setReadTimeout(8000);
+                    try (java.io.InputStream in = cn.getInputStream(); java.io.FileOutputStream out = new java.io.FileOutputStream(f)) {
+                        byte[] buf = new byte[8192];
+                        int n;
+                        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                    } catch (Exception e) { f.delete(); continue; }
+                    if (f.length() > 300) break;
+                }
+            }
+            android.graphics.Bitmap bm = android.graphics.BitmapFactory.decodeFile(f.getPath());
+            if (bm == null || bm.getWidth() < 32) { f.delete(); return null; }
+            return bm;
+        } catch (Exception e) { return null; }
+    }
+
+    private static boolean warmed;
+
+    /** While the phone is online, saves the logo of every site once, so the real logos are there when it is offline. */
+    static synchronized void warmLogos(final Context ctx) {
+        if (warmed) return;
+        warmed = true;
+        final Context c = ctx.getApplicationContext();
+        POOL.execute(() -> {
+            try {
+                android.net.ConnectivityManager cm = (android.net.ConnectivityManager) c.getSystemService(Context.CONNECTIVITY_SERVICE);
+                android.net.Network n = cm.getActiveNetwork();
+                android.net.NetworkCapabilities nc = n == null ? null : cm.getNetworkCapabilities(n);
+                if (nc == null || !nc.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)) { warmed = false; return; }
+                for (Site st : all(c)) {
+                    String host = android.net.Uri.parse(st.url).getHost();
+                    if (host != null && !LOGOS.containsKey(host)) { android.graphics.Bitmap b = logoBitmap(c, host); if (b != null) LOGOS.put(host, b); }
+                }
+            } catch (Throwable ignored) { }
         });
     }
 

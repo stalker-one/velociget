@@ -336,7 +336,7 @@ public class DeviceFilesActivity extends Activity {
                     if (hasDur) m.dur = c.getLong(7);
                     m.uri = ContentUris.withAppendedId(base, c.getLong(0));
                     m.kind = t == VIDEO ? K_VIDEO : t == IMAGE ? K_IMAGE : t == AUDIO ? K_AUDIO : kindFor(m.name, m.mime);
-                    if (isGone(m)) continue;
+                    if (m.name.startsWith(".") || isGone(m)) continue;
                     if (!m.path.isEmpty() && allFiles() && !new File(m.path).exists()) continue;
                     list.add(m);
                 }
@@ -383,8 +383,18 @@ public class DeviceFilesActivity extends Activity {
             long[] cnt = new long[8], sz = new long[8];
             int[] ts = {DOWNLOADS, VIDEO, IMAGE, AUDIO, DOCS, APKS};
             for (int t : ts) {
-                try (Cursor c = getContentResolver().query(baseUri(t), new String[]{"_size"}, selFor(t), argsFor(t), null)) {
-                    while (c != null && c.moveToNext()) { cnt[t]++; sz[t] += c.getLong(0); }
+                // counted exactly like the list is: items in the recycle bin or no longer on disk are not counted
+                try (Cursor c = getContentResolver().query(baseUri(t), new String[]{"_size", "_id", "_display_name", "_data"}, selFor(t), argsFor(t), null)) {
+                    while (c != null && c.moveToNext()) {
+                        M m = new M();
+                        m.size = c.getLong(0);
+                        m.uri = ContentUris.withAppendedId(baseUri(t), c.getLong(1));
+                        m.name = c.getString(2) == null ? "" : c.getString(2);
+                        m.path = c.getString(3) == null ? "" : c.getString(3);
+                        if (m.name.startsWith(".") || isGone(m)) continue;
+                        if (!m.path.isEmpty() && allFiles() && !new File(m.path).exists()) continue;
+                        cnt[t]++; sz[t] += m.size;
+                    }
                 } catch (Exception ignored) { }
             }
             List<M> recent = new ArrayList<>();
@@ -946,12 +956,17 @@ public class DeviceFilesActivity extends Activity {
 
     private View dirTile(final M m) {
         final String when = m.date > 0 ? DateFormat.getDateInstance(DateFormat.MEDIUM).format(new Date(m.date)) : "";
-        final View t = folderTile(icoBox(Ico.FOLDER, 0xFFF59E0B), m.name, when, v -> { if (selMode) toggle(m); else { dir = m.file; query = ""; render(); } }, v -> { startSelect(m); return true; });
+        final boolean on = selMode && selected.containsKey(m.key());
+        FrameLayout ib = new FrameLayout(this);
+        ib.addView(icoBox(Ico.FOLDER, 0xFFF59E0B), new FrameLayout.LayoutParams(-1, -1));
+        if (selMode) ib.addView(selBadge(on), new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.TOP | Gravity.START));
+        final View t = folderTile(ib, m.name, when, v -> { if (selMode) toggle(m); else { dir = m.file; query = ""; render(); } }, v -> { startSelect(m); return true; });
         pool.execute(() -> {
             String[] ch = m.file.list();
             final String txt = (ch == null ? 0 : ch.length) + " items" + (when.isEmpty() ? "" : " · " + when);
             runOnUiThread(() -> ((TextView) t.getTag()).setText(txt));
         });
+        if (on) t.setBackground(rect(Nav.dark(this) ? 0xFF1E3A8A : 0xFFDBEAFE, 14, PRIMARY));
         return t;
     }
 
@@ -973,7 +988,12 @@ public class DeviceFilesActivity extends Activity {
 
     private View dirRow(final M m, final List<M> playlist) {
         LinearLayout r = row();
-        r.addView(icoBox(Ico.FOLDER, 0xFFF59E0B), new LinearLayout.LayoutParams(dp(54), dp(54)));
+        boolean on = selMode && selected.containsKey(m.key());
+        if (on) r.setBackground(rect(Nav.dark(this) ? 0xFF1E3A8A : 0xFFDBEAFE, 14, PRIMARY));
+        FrameLayout ib = new FrameLayout(this);
+        ib.addView(icoBox(Ico.FOLDER, 0xFFF59E0B), new FrameLayout.LayoutParams(-1, -1));
+        if (selMode) ib.addView(selBadge(on), new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.TOP | Gravity.START));
+        r.addView(ib, new LinearLayout.LayoutParams(dp(54), dp(54)));
         LinearLayout tx = new LinearLayout(this);
         tx.setOrientation(LinearLayout.VERTICAL);
         tx.setPadding(dp(12), 0, dp(6), 0);

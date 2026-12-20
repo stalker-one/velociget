@@ -96,6 +96,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle b) {
+        SitesActivity.warmLogos(this);
         super.onCreate(b);
         // a YouTube link shared or opened here goes straight to the YouTube Downloader app, without showing this app at all
         if (getClass() == MainActivity.class && !getResources().getBoolean(R.bool.is_youtube)) {

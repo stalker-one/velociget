@@ -1,3 +1,12 @@
+## v0.34.0
+- Player: moving to the next video no longer leaves the last picture of the previous one on screen; the old decoder is released fully before the next video starts, a stall first restarts on the phone's own decoder and only the second time falls back to FFmpeg software decoding (which was the cause of the stuck / laggy picture while the sound kept playing)
+- Files: the Downloads count on the home screen matches the list (hidden marker files and missing files are no longer counted)
+- Files: selected folders are clearly marked (check mark and blue highlight) in the Folders list and grid
+- Sites: the real logos of all sites are saved on the phone while it is online, so they also show offline
+- YouTube Downloader: with "Show downloads in Gallery" on, downloads from the YouTube screen are saved in Movies / Music (they used to stay private inside the app, which is why they never reached Gallery)
+- YouTube downloads: a connection that YouTube slows to a crawl is dropped and re-opened at once instead of crawling for hours
+- 2160p files whose video your phone cannot decode still play only the sound: that needs a hardware decoder for that format
+
 ## v0.33.0
 - IDM By Encodal Files: "Share folder" works (every folder and file can now be handed to another app; before, files Android had not indexed were refused with "Nothing here can be shared")
 - YouTube Downloader: with "Show downloads in Gallery" on, videos are saved into Movies / <folder> (music into Music, pictures into Pictures) where Gallery apps list them; Gallery apps skip the Downloads folder, which is why nothing showed before

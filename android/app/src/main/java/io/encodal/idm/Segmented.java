@@ -139,7 +139,8 @@ final class Segmented {
             if (it.auxTotal > 0 && total > 0) it.total = total + it.auxTotal;
         }
 
-        if (it.priv) {
+        // YouTube Downloader with "save in Gallery" on saves into the phone's media folders instead of keeping the file private to the app
+        if (it.priv && !(it.gallery && ctx.getResources().getBoolean(R.bool.is_youtube))) {
             java.io.File dir = ctx.getExternalFilesDir("YouTube");
             if (dir == null) dir = new java.io.File(ctx.getFilesDir(), "YouTube");
             dir.mkdirs();
@@ -278,6 +279,7 @@ final class Segmented {
         final byte[] buf = new byte[64 * 1024];
         final int segs = Math.max(1, workers);
         while (!it.stop && (!ranged || pos <= end)) {
+            final long startPos = pos;
             try {
                 HttpURLConnection c = open(it.url, ranged ? pos : -1, ranged ? end : -1, 8, it.headers);
                 int code = c.getResponseCode();
@@ -290,6 +292,8 @@ final class Segmented {
                 long before = pos;
                 final long t0 = System.nanoTime();
                 long sent = 0;
+                final boolean yt = googlevideo(it.url);
+                long winT = System.nanoTime(), winB = 0;
                 try (InputStream in = c.getInputStream()) {
                     int r;
                     while (!it.stop && (r = in.read(buf)) > 0) {
@@ -298,6 +302,14 @@ final class Segmented {
                         it.segPos.set(idx, pos);
                         if (!ranged) it.singleDone = pos;
                         sent += r;
+                        if (yt) { // YouTube sometimes slows one connection to a crawl: drop it and ask again, a fresh connection is fast
+                            winB += r;
+                            long el = System.nanoTime() - winT;
+                            if (el >= 6_000_000_000L) {
+                                if (winB * 1_000_000_000L / el < 25_000) throw new java.io.IOException("slow connection");
+                                winT = System.nanoTime(); winB = 0;
+                            }
+                        }
                         long cap = Prefs.limitBps / segs;
                         if (cap > 0) {
                             long aheadMs = (sent * 1000L / cap) - (System.nanoTime() - t0) / 1000000L;
@@ -313,6 +325,7 @@ final class Segmented {
                 throw new Exception("Connection ended early");
             } catch (Exception e) {
                 if (it.stop) return;
+                if (pos > startPos) attempts = 0;
                 if (++attempts > 6) throw e;
                 if (!ranged) { pos = 0; it.segPos.set(idx, 0); it.singleDone = 0; ch.truncate(0); }
                 Thread.sleep(1200L * attempts);

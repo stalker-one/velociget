@@ -61,7 +61,7 @@ public class PlayerView extends SurfaceView {
                     boolean want = ex.getPlayWhenReady() && (st == Player.STATE_READY || (local && st == Player.STATE_BUFFERING));
                     if (want && pos == lastPos) stuckMs += 600; else stuckMs = 0;
                     lastPos = pos;
-                    if (stuckMs >= (st == Player.STATE_READY ? 1800 : 4000)) {
+                    if (stuckMs >= (st == Player.STATE_READY ? 3000 : 5000)) {
                         stuckMs = 0;
                         nudges++;
                         if (nudges <= 2) {
@@ -70,7 +70,7 @@ public class PlayerView extends SurfaceView {
                             restartsLeft--;
                             nudges = 0;
                             internalRestart = true;
-                            swVideo = true;
+                            swVideo = restartsLeft == 0; // first a clean restart on the phone's own decoder, FFmpeg software decoding only as the last step
                             try { playMedia(lastUri, lastH, pos, readyCb, errorCb); } finally { internalRestart = false; }
                             return;
                         }
@@ -103,7 +103,7 @@ public class PlayerView extends SurfaceView {
         try {
             release();
             lastUri = u; lastH = h; lastPos = -1; stuckMs = 0; nudges = 0;
-            if (!internalRestart) { restartsLeft = 1; swVideo = false; }
+            if (!internalRestart) { restartsLeft = 2; swVideo = false; }
             readyCb = ready; errorCb = error; readyFired = false; subtitleUri = null;
             Context c = getContext().getApplicationContext();
 
@@ -148,6 +148,7 @@ public class PlayerView extends SurfaceView {
             ex.setVideoScalingMode(androidx.media3.common.C.VIDEO_SCALING_MODE_SCALE_TO_FIT);
             ex.addListener(new Player.Listener() {
                 @Override public void onPlaybackStateChanged(int s) {
+                    if (s == Player.STATE_READY) wd.postDelayed(() -> setAlpha(1f), 900); // audio-only files show nothing anyway
                     if (s == Player.STATE_READY && !readyFired) {
                         readyFired = true;
                         VideoSize vs = ex.getVideoSize();
@@ -156,6 +157,7 @@ public class PlayerView extends SurfaceView {
                     } else if (s == Player.STATE_ENDED && endCb != null) endCb.run();
                 }
                 @Override public void onVideoSizeChanged(VideoSize vs) { applySize(vs); }
+                @Override public void onRenderedFirstFrame() { setAlpha(1f); }
                 @Override public void onCues(androidx.media3.common.text.CueGroup cg) {
                     if (cueCb == null) return;
                     StringBuilder sb = new StringBuilder();
@@ -328,7 +330,11 @@ public class PlayerView extends SurfaceView {
     private void release() {
         wd.removeCallbacks(watch);
         try {
-            if (ex != null) { ex.clearVideoSurface(); ex.release(); }
+            if (ex != null) {
+                setAlpha(0f); // the last picture of the previous video must not stay on screen while the next one loads
+                ex.clearVideoSurface(); ex.stop(); ex.release();
+                try { Thread.sleep(60); } catch (InterruptedException ignored) { } // let the phone's decoder let go of the surface
+            }
         } catch (Throwable ignored) { }
         ex = null;
     }
