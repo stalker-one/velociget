@@ -20,6 +20,18 @@ final class Gallery {
 
     static boolean on(Context c) { return Prefs.getBool(c, KEY, true); }
 
+    /** Where a new file goes: YouTube Downloader puts videos / music / pictures into Movies / Music / Pictures when "save in Gallery" is on (Gallery apps do not list the Downloads folder). */
+    static Object[] target(Context c, String mime, boolean gallery) {
+        String m = mime == null ? "" : mime;
+        String f = Prefs.folder(c);
+        if (gallery && c.getResources().getBoolean(R.bool.is_youtube) && Build.VERSION.SDK_INT >= 29) {
+            if (m.startsWith("video/")) return new Object[]{MediaStore.Video.Media.EXTERNAL_CONTENT_URI, Environment.DIRECTORY_MOVIES + "/" + f};
+            if (m.startsWith("audio/")) return new Object[]{MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, Environment.DIRECTORY_MUSIC + "/" + f};
+            if (m.startsWith("image/")) return new Object[]{MediaStore.Images.Media.EXTERNAL_CONTENT_URI, Environment.DIRECTORY_PICTURES + "/" + f};
+        }
+        return new Object[]{MediaStore.Downloads.EXTERNAL_CONTENT_URI, Environment.DIRECTORY_DOWNLOADS + "/" + f};
+    }
+
     /** Makes the download folder match the setting (runs in the background; safe to call often). */
     static void apply(final Context ctx) {
         final Context c = ctx.getApplicationContext();

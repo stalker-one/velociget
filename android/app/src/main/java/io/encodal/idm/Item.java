@@ -19,6 +19,7 @@ final class Item {
     volatile int connections = 8;
     volatile boolean resumable;
     volatile boolean hls;
+    volatile boolean gallery = true; // YouTube Downloader: save into the phone's Gallery folders
     volatile String uri = "";
     volatile String audioUrl = "";
     volatile String audioHeaders = "";
@@ -68,7 +69,7 @@ final class Item {
             JSONObject o = new JSONObject();
             o.put("id", id).put("url", url).put("name", name).put("mime", mime).put("total", total)
                     .put("state", state).put("error", error).put("conns", connections).put("resumable", resumable).put("hls", hls)
-                    .put("uri", uri).put("headers", headers).put("audioUrl", audioUrl).put("audioHeaders", audioHeaders).put("created", created).put("finished", finishedAt).put("list", list).put("lthumb", listThumb).put("ep", ep).put("thumb", thumb).put("priv", priv).put("chan", chan).put("diag", diag);
+                    .put("uri", uri).put("headers", headers).put("audioUrl", audioUrl).put("audioHeaders", audioHeaders).put("created", created).put("finished", finishedAt).put("list", list).put("lthumb", listThumb).put("ep", ep).put("thumb", thumb).put("priv", priv).put("gal", gallery).put("chan", chan).put("diag", diag);
             if (segStart != null && segPos != null) {
                 JSONArray a = new JSONArray(), b = new JSONArray(), c = new JSONArray();
                 for (int i = 0; i < segStart.length; i++) { a.put(segStart[i]); b.put(segEnd[i]); c.put(segPos.get(i)); }
@@ -91,6 +92,7 @@ final class Item {
             it.connections = o.optInt("conns", 8);
             it.resumable = o.optBoolean("resumable");
             it.hls = o.optBoolean("hls");
+            it.gallery = o.optBoolean("gal", true);
             it.uri = o.optString("uri");
             it.headers = o.optString("headers");
             it.audioUrl = o.optString("audioUrl");

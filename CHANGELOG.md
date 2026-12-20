@@ -1,3 +1,9 @@
+## v0.33.0
+- IDM By Encodal Files: "Share folder" works (every folder and file can now be handed to another app; before, files Android had not indexed were refused with "Nothing here can be shared")
+- YouTube Downloader: with "Show downloads in Gallery" on, videos are saved into Movies / <folder> (music into Music, pictures into Pictures) where Gallery apps list them; Gallery apps skip the Downloads folder, which is why nothing showed before
+- YouTube Downloader: the download sheet has a "Save in Gallery" switch for each download (it also sets the default in Settings)
+- Videos downloaded before this update stay in Downloads
+
 ## v0.32.0
 - YouTube downloads failing with "The server stopped allowing ranges (403)": YouTube streams now use at most 3 connections (16 made YouTube refuse the download) and a 403 is retried before giving up
 - The same video in the same quality is downloaded once: adding it again shows "Already in your downloads" / "Already downloaded"; a failed one is replaced by the new try

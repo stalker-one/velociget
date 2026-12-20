@@ -60,6 +60,7 @@ public class DownloadService extends Service {
             it.hls = intent.getBooleanExtra("hls", false);
             if (intent.getStringExtra("thumb") != null) it.thumb = intent.getStringExtra("thumb");
             it.priv = intent.getBooleanExtra("priv", false);
+            it.gallery = intent.getBooleanExtra("gallery", Gallery.on(this));
             if (intent.getStringExtra("chan") != null) it.chan = intent.getStringExtra("chan");
             if (intent.getStringExtra("list") != null) { it.list = intent.getStringExtra("list"); it.listThumb = String.valueOf(intent.getStringExtra("lthumb")); it.ep = intent.getIntExtra("ep", 0); }
             if (intent.getStringExtra("audio") != null) it.audioUrl = intent.getStringExtra("audio");

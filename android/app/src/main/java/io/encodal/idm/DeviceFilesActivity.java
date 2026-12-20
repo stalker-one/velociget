@@ -1202,7 +1202,13 @@ public class DeviceFilesActivity extends Activity {
         M t = new M();
         t.name = f.getName(); t.file = f; t.path = f.getAbsolutePath(); t.size = f.length();
         t.mime = mimeOf(f.getName()); t.kind = kindFor(f.getName(), t.mime);
-        return contentUri(t);
+        Uri u = contentUri(t);
+        return u != null ? u : providerUri(f);
+    }
+
+    /** Any file the app can read can be shared through the app's own file provider. */
+    private Uri providerUri(File f) {
+        try { return androidx.core.content.FileProvider.getUriForFile(this, getPackageName() + ".files", f); } catch (Exception e) { return null; }
     }
 
     /** Shares every file of one folder shown in the Videos / Images / Audio folder list. */
@@ -1220,7 +1226,7 @@ public class DeviceFilesActivity extends Activity {
                 List<File> fl = new ArrayList<>();
                 collectFiles(m.file, fl, 3);
                 for (File f : fl) { Uri u = fileUri(f); if (u != null) us.add(u); if (us.size() >= 200) break; }
-            } else { Uri u = contentUri(m); if (u != null && m.kind != K_DIR) us.add(u); }
+            } else if (m.kind != K_DIR) { Uri u = contentUri(m); if (u == null && m.file != null) u = providerUri(m.file); if (u != null) us.add(u); }
         }
         if (us.isEmpty()) { toast("Nothing here can be shared"); return; }
         Intent i = new Intent(us.size() == 1 ? Intent.ACTION_SEND : Intent.ACTION_SEND_MULTIPLE).setType("*/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);

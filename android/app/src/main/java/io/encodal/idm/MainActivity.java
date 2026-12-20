@@ -742,6 +742,7 @@ public class MainActivity extends Activity {
         if (!curThumb.isEmpty()) s.putExtra("thumb", curThumb);
         if (!curChan.isEmpty()) s.putExtra("chan", curChan);
         if (privDl) s.putExtra("priv", true);
+        if (ytApp()) s.putExtra("gallery", saveGal);
         startForegroundService(s);
     }
 
@@ -1185,6 +1186,7 @@ public class MainActivity extends Activity {
     private boolean sheetAudOpen;
     private Runnable sheetRedraw, sheetPlay;
     private LinearLayout sheetBottom, sheetDyn;
+    private boolean saveGal = true;
     private ScrollView sheetScroll;
 
     private android.widget.FrameLayout circleBtn(int fill, int kind, int icoColor, View.OnClickListener l) {
@@ -1491,6 +1493,20 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(1));
         lp.topMargin = dp(6);
         sheetBottom.addView(line, lp);
+        if (ytApp()) {
+            // where this download is saved: also in the phone's Gallery, or only inside the app
+            saveGal = Gallery.on(this);
+            LinearLayout gr = new LinearLayout(this);
+            gr.setGravity(Gravity.CENTER_VERTICAL);
+            gr.setPadding(0, dp(8), 0, 0);
+            gr.addView(text("Save in Gallery", 13, TXT, true), new LinearLayout.LayoutParams(0, -2, 1));
+            final android.widget.Switch gsw = new android.widget.Switch(this);
+            gsw.setChecked(saveGal);
+            gsw.setOnCheckedChangeListener((b, on) -> { saveGal = on; Prefs.putBool(this, Gallery.KEY, on); });
+            gr.addView(gsw);
+            gr.setOnClickListener(v -> gsw.toggle());
+            sheetBottom.addView(gr);
+        }
         LinearLayout r = new LinearLayout(this);
         r.setGravity(Gravity.CENTER_VERTICAL);
         r.setPadding(0, dp(8), 0, 0);

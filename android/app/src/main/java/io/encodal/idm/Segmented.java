@@ -153,9 +153,10 @@ final class Segmented {
             ContentValues v = new ContentValues();
             v.put(MediaStore.Downloads.DISPLAY_NAME, name);
             v.put(MediaStore.Downloads.MIME_TYPE, mime);
-            v.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + Prefs.folder(ctx));
+            Object[] tg = Gallery.target(ctx, mime, it.gallery);
+            v.put(MediaStore.Downloads.RELATIVE_PATH, (String) tg[1]);
             v.put(MediaStore.Downloads.IS_PENDING, 1);
-            Uri out = ctx.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+            Uri out = ctx.getContentResolver().insert((Uri) tg[0], v);
             if (out == null) throw new Exception("Cannot create the file in Downloads");
             it.uri = out.toString();
         }
