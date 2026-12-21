@@ -1,3 +1,9 @@
+## Windows app / extension (next build)
+- Extension: the YouTube quality list now appears at once (it was being cancelled by the slow page check, which is why only the "sign-in check" message showed); thumbnails for YouTube and pages with a poster appear immediately
+- Extension: Auto-capture is on by default
+- Extension: Images & links opens a viewer for images, videos, audio, PDFs and text files; slide with the arrow buttons, arrow keys, swipe or trackpad; any file can be downloaded from it
+- Windows app: checks for a newer version a few seconds after start (and every 6 hours) and shows an Update available window
+
 ## v0.35.0
 - Player: the next video now plays on the same player and decoder instead of building a new one for every video, which is what left the previous picture frozen while the sound kept playing
 - YouTube Downloader: Share and Save to Gallery in the menu of every finished download (private downloads can be shared too); in select mode two new buttons share the selected videos or save them all to Gallery at once

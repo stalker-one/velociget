@@ -34,7 +34,7 @@ const likelyPlayerFragmentThreshold = (durations) => {
   $('#focus').onclick = async () => { await send({ type: 'focus' }); window.close(); };
   $('#assets').onclick = () => { ext.tabs.create({ url: ext.runtime.getURL('grabber/grabber.html?tab=' + tab.id) }); window.close(); };
   $('#more').onclick = () => { ext.tabs.create({ url: ext.runtime.getURL('grabber/grabber.html?cat=net&tab=' + tab.id) }); window.close(); };
-  $('#cap').checked = !!settings.captureEnabled;
+  $('#cap').checked = settings.captureEnabled !== false;
   $('#cap').onchange = (e) => ext.storage.local.set({ captureOff: !e.target.checked });
   pingP.then((ping) => {
     alive = !!ping.ok;

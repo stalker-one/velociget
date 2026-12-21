@@ -145,16 +145,18 @@ function render() {
     const on = selected.has(it.url);
     if (tab === 'image') {
       el.className = 'img' + (on ? ' sel' : '');
-      el.innerHTML = `<input type="checkbox" ${on ? 'checked' : ''}><div class="pic"><img loading="lazy" decoding="async" referrerpolicy="no-referrer" src="${esc(it.url)}" alt=""></div><div class="meta"><b title="${esc(it.url)}">${esc(nameOf(it.url))}</b><span class="dim">${it.w ? it.w + ' × ' + it.h : '…'}</span></div>`;
+      el.innerHTML = `<input type="checkbox" ${on ? 'checked' : ''}><button class="pv" title="Preview">⤢</button><div class="pic"><img loading="lazy" decoding="async" referrerpolicy="no-referrer" src="${esc(it.url)}" alt=""></div><div class="meta"><b title="${esc(it.url)}">${esc(nameOf(it.url))}</b><span class="dim">${it.w ? it.w + ' × ' + it.h : '…'}</span></div>`;
       const img = el.querySelector('img');
       img.onload = () => { dims.set(it.url, [img.naturalWidth, img.naturalHeight]); el.querySelector('.dim').textContent = `${img.naturalWidth} × ${img.naturalHeight}`; };
       img.onerror = () => { el.querySelector('.pic').textContent = 'No preview'; el.querySelector('.dim').textContent = (extOf(it.url) || '').toUpperCase(); };
     } else {
       const catName = (CATS.find((c) => c.id === it.cat) || {}).name || '';
       el.className = 'row' + (on ? ' sel' : '');
-      el.innerHTML = `<input type="checkbox" ${on ? 'checked' : ''}><div class="n"><b>${esc(it.text || nameOf(it.url))}</b><small>${esc(it.url)}</small></div>${tab === 'all' ? `<span class="tag cat">${esc(catName)}</span>` : ''}<span class="tag">${esc(extOf(it.url) || it.kind || 'file')}</span>`;
+      el.innerHTML = `<input type="checkbox" ${on ? 'checked' : ''}><div class="n"><b>${esc(it.text || nameOf(it.url))}</b><small>${esc(it.url)}</small></div>${tab === 'all' ? `<span class="tag cat">${esc(catName)}</span>` : ''}<span class="tag">${esc(extOf(it.url) || it.kind || 'file')}</span><button class="pv" title="Preview">Preview</button>`;
     }
+    el.ondblclick = () => openViewer(it.url);
     el.onclick = (e) => {
+      if (e.target.closest('.pv')) { openViewer(it.url); return; }
       const v = e.target.tagName === 'INPUT' ? e.target.checked : !selected.has(it.url);
       if (v) selected.add(it.url); else selected.delete(it.url);
       el.classList.toggle('sel', v);
@@ -195,4 +197,48 @@ $('#go').onclick = async () => {
   selected.clear();
   render();
 };
+
+// ---- viewer: image / video / audio / pdf / any file, slide with arrows, keys or swipe ----
+let vi = 0, vlist = [];
+function openViewer(url) {
+  vlist = visible();
+  vi = Math.max(0, vlist.findIndex((x) => x.url === url));
+  let v = $('#viewer');
+  if (!v) {
+    v = document.createElement('div'); v.id = 'viewer';
+    v.innerHTML = '<button class="vx" title="Close (Esc)">✕</button><button class="vp" title="Previous (←)">‹</button><button class="vn" title="Next (→)">›</button><div class="vb"></div><div class="vc"><span class="vt"></span><a class="vo" target="_blank" rel="noreferrer">Open</a><button class="vd">Download</button></div>';
+    document.body.appendChild(v);
+    v.querySelector('.vx').onclick = closeViewer;
+    v.querySelector('.vp').onclick = () => step(-1);
+    v.querySelector('.vn').onclick = () => step(1);
+    v.querySelector('.vd').onclick = async () => { const r = await send({ type: 'download-many', tabId, urls: [vlist[vi].url] }); toast(r.error ? 'Failed: ' + r.error : 'Sent to IDM By Encodal'); };
+    v.onclick = (e) => { if (e.target === v || e.target.classList.contains('vb')) closeViewer(); };
+    let sx = null;
+    v.addEventListener('pointerdown', (e) => { sx = e.clientX; });
+    v.addEventListener('pointerup', (e) => { if (sx != null && e.target.tagName !== 'VIDEO' && e.target.tagName !== 'AUDIO' && Math.abs(e.clientX - sx) > 60) step(e.clientX < sx ? 1 : -1); sx = null; });
+    v.addEventListener('wheel', (e) => { if (Math.abs(e.deltaX) > 40) step(e.deltaX > 0 ? 1 : -1); }, { passive: true });
+  }
+  v.hidden = false;
+  showViewer();
+}
+function closeViewer() { const v = $('#viewer'); if (v) { v.hidden = true; v.querySelector('.vb').innerHTML = ''; } }
+function step(d) { if (!vlist.length) return; vi = (vi + d + vlist.length) % vlist.length; showViewer(); }
+function showViewer() {
+  const v = $('#viewer'), it = vlist[vi], b = v.querySelector('.vb'), u = esc(it.url);
+  const e = extOf(it.url);
+  const kind = it.cat === 'image' || EXT_CAT[e] === 'image' ? 'image' : it.cat === 'video' || EXT_CAT[e] === 'video' ? 'video' : it.cat === 'audio' || EXT_CAT[e] === 'audio' ? 'audio' : e === 'pdf' ? 'pdf' : ['txt', 'csv', 'json', 'xml', 'md', 'log', 'html', 'htm', 'css', 'js'].includes(e) ? 'frame' : 'none';
+  b.innerHTML = kind === 'image' ? `<img src="${u}" referrerpolicy="no-referrer" alt="">`
+    : kind === 'video' ? (/\.(m3u8|mpd)(\?|$)/i.test(it.url) ? '<div class="vno">Streaming playlists cannot be previewed here. Download it to play it in the app.</div>' : `<video src="${u}" controls autoplay playsinline></video>`)
+    : kind === 'audio' ? `<audio src="${u}" controls autoplay></audio>`
+    : kind === 'pdf' || kind === 'frame' ? `<iframe src="${u}" referrerpolicy="no-referrer"></iframe>`
+    : `<div class="vno">No preview for this file type.<br>Use Download to send it to IDM By Encodal, or Open to look at it in the browser.</div>`;
+  const m = b.querySelector('img,video,audio,iframe');
+  if (m) m.onerror = () => { b.innerHTML = '<div class="vno">This file cannot be previewed here (the site may block it). Use Download.</div>'; };
+  v.querySelector('.vt').textContent = `${vi + 1} / ${vlist.length}  ·  ${it.text || nameOf(it.url)}`;
+  v.querySelector('.vo').href = it.url;
+}
+document.addEventListener('keydown', (e) => {
+  const v = $('#viewer'); if (!v || v.hidden) return;
+  if (e.key === 'Escape') closeViewer(); else if (e.key === 'ArrowRight') step(1); else if (e.key === 'ArrowLeft') step(-1);
+});
 load();

@@ -641,7 +641,7 @@
         const exact = send({ type: 'probe-site', url: pageUrl });
         if (yid) {
           let d = ytData.get(yid);
-          if (!d || !(d.fm || []).length) d = await Promise.race([send({ type: 'quick-yt', id: yid }), exact.then(() => null), new Promise((r) => setTimeout(() => r(null), 2500))]);
+          if (!d || !(d.fm || []).length) d = await Promise.race([send({ type: 'quick-yt', id: yid }), new Promise((r) => setTimeout(() => r(null), 4000))]);
           if (d && !d.error && (d.fm || []).length && my === openTok) {
             thumbMeta = { url: d.thumb || thumbMeta.url, title: d.title, dur: d.duration };
             setRows(quickRows(d, pageUrl), 'Choose quality', 'Checking exact sizes…');

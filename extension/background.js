@@ -638,7 +638,10 @@ ext.runtime.onMessage.addListener((msg, sender, reply) => {
         const e = msg.entry;
         const meta = tabMeta.get(tab.id) || {};
         let img = '';
+        const yv = ytIdOf(e.url || tab.url || '');
+        if (yv && /youtu/i.test(e.url || tab.url || '')) return { img: `https://i.ytimg.com/vi/${yv}/mqdefault.jpg` };
         if (e.kind === 'site' || e.kind === 'dash') {
+          if (meta.og || meta.poster) return { img: meta.og || meta.poster };
           const info = await siteInfo(e.url, tab.url);
           img = (info && info.thumbnail) || '';
         }

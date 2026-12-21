@@ -734,3 +734,25 @@ api.onUpdate((list) => { downloads = list; selection = new Set([...selection].fi
   renderHead();
   renderAll();
 })();
+
+// ---- update check: asks once a few seconds after start, then every 6 hours ----------------------------------------------------
+async function checkForUpdate(manual) {
+  const r = await api.checkUpdate();
+  if (!r || !r.ok || !r.newer) return;
+  if (!manual && localStorage.getItem('skipUpdate') === r.latest) return;
+  if (document.getElementById('dlgUpdate')) return;
+  const d = document.createElement('dialog');
+  d.id = 'dlgUpdate';
+  d.innerHTML = `<h3>Update available</h3><p>IDM By Encodal <b>${esc(r.latest)}</b> is ready (you have ${esc(r.current)}).</p><p class="hint">Download the new installer from the releases page and run it. Your downloads and settings are kept.</p><div class="row" style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button type="button" data-a="skip">Skip this version</button><button type="button" data-a="later">Later</button><button type="button" data-a="go" class="primary">Download update</button></div>`;
+  d.onclick = (e) => {
+    const a = e.target.dataset && e.target.dataset.a;
+    if (!a) return;
+    if (a === 'go') api.openLink('https://github.com/stalker-one/velociget/releases');
+    if (a === 'skip') localStorage.setItem('skipUpdate', r.latest);
+    d.close(); d.remove();
+  };
+  document.body.appendChild(d);
+  d.showModal();
+}
+setTimeout(() => checkForUpdate(false), 4000);
+setInterval(() => checkForUpdate(false), 6 * 3600_000);

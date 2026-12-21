@@ -43,6 +43,8 @@ contextBridge.exposeInMainWorld('api', {
   appInfo: call('app:info'),
   openExtensionFolder: call('app:openExtensionFolder'),
   copy: call('app:copy'),
+  checkUpdate: call('app:checkUpdate'),
+  openLink: call('app:openLink'),
   onUpdate: on('dm:update'),
   onAddUrl: on('ui:add-url'),
 });

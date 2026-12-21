@@ -471,6 +471,18 @@ function registerIpc() {
     const s = manager.getSettings();
     return { pairingCode: `${s.apiPort}:${s.apiToken}`, extensionDir: extensionDir(), version: app.getVersion(), platform: process.platform };
   });
+  h('app:checkUpdate', async () => {
+    try {
+      const r = await fetch('https://raw.githubusercontent.com/stalker-one/velociget/main/package.json', { signal: AbortSignal.timeout(8000), headers: { 'cache-control': 'no-cache' } });
+      if (!r.ok) return { ok: false };
+      const latest = String((await r.json()).version || '');
+      const n = (v) => v.split('.').map((x) => parseInt(x, 10) || 0);
+      const a = n(latest), b = n(app.getVersion());
+      const newer = a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+      return { ok: true, current: app.getVersion(), latest, newer: newer > 0 };
+    } catch { return { ok: false }; }
+  });
+  h('app:openLink', (u) => (/^https:\/\/(idm-by-encodal\.vercel\.app|github\.com\/stalker-one)\//.test(String(u)) ? shell.openExternal(String(u)) : null));
   h('app:openExtensionFolder', () => shell.openPath(extensionDir()));
   h('app:copy', (text) => clipboard.writeText(String(text)));
   ipcMain.handle('win:resize', (e, height) => {
