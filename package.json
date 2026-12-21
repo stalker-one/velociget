@@ -1,7 +1,7 @@
 {
   "name": "idm-by-encodal",
   "productName": "IDM By Encodal",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "author": "Encodal",
   "description": "Multi-connection download manager with browser integration (Windows)",
   "main": "electron/main.js",

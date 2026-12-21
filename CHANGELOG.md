@@ -1,3 +1,6 @@
+## Windows app (0.2.2)
+- YouTube: the list of qualities now comes from YouTube's player service first (under a second, no sign-in needed) and downloads use those addresses; yt-dlp is only the fallback. This removes the "YouTube asked for a sign-in check" message in the app's Link details, the extension's Download this video panel and the popup
+
 ## Windows app / extension (0.2.1)
 - Extension popup: the YouTube quality list is shown at once from YouTube's own player data; the exact list from the engine replaces it later, and when the engine is refused (sign-in check) the quick list stays instead of "Not available"
 - Windows app: Options → General has a version line and a "Check for updates" button; a newer version opens the update window, whose button downloads the new installer directly

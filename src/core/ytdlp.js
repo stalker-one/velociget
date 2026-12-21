@@ -388,6 +388,63 @@ async function dropRefused(info, signal) {
   for (const [f, ok] of results) if (ok === false) { f.url = ''; f._refused = true; }
 }
 
+/**
+ * Fallback for YouTube when yt-dlp is refused (sign-in check / bot check): ask YouTube's player service the way its own
+ * VR app does. That answer needs no sign-in and hands out plain, ready-to-fetch addresses. It is turned into the same
+ * shape as yt-dlp's own answer, so the list and the download work exactly as they do with yt-dlp.
+ */
+async function innertubeInfo(url, signal) {
+  const m = /[?&]v=([\w-]{6,})|youtu\.be\/([\w-]{6,})|\/(?:shorts|live|embed)\/([\w-]{6,})/.exec(url || '');
+  const id = m && (m[1] || m[2] || m[3]);
+  if (!id || typeof fetch !== 'function') return null;
+  const clients = [
+    { clientName: 'ANDROID_VR', clientVersion: '1.60.19', deviceMake: 'Oculus', deviceModel: 'Quest 3', osName: 'Android', osVersion: '12L', androidSdkVersion: 32, num: '28', ua: 'com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip' },
+    { clientName: 'ANDROID', clientVersion: '19.44.38', osName: 'Android', osVersion: '11', androidSdkVersion: 30, num: '3', ua: 'com.google.android.youtube/19.44.38 (Linux; U; Android 11) gzip' },
+  ];
+  for (const c of clients) {
+    const ac = new AbortController();
+    const t = setTimeout(() => ac.abort(), 8000);
+    const onAbort = () => ac.abort();
+    if (signal) signal.addEventListener('abort', onAbort, { once: true });
+    try {
+      const { num, ua, ...client } = c;
+      const r = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
+        method: 'POST', signal: ac.signal,
+        headers: { 'content-type': 'application/json', 'user-agent': ua, 'x-youtube-client-name': num, 'x-youtube-client-version': c.clientVersion },
+        body: JSON.stringify({ context: { client: { ...client, hl: 'en', gl: 'US' } }, videoId: id, contentCheckOk: true, racyCheckOk: true }),
+      });
+      if (!r.ok) continue;
+      const pr = await r.json();
+      const sd = pr && pr.streamingData;
+      if (!pr || !pr.videoDetails || !sd) continue;
+      const all = [...(sd.formats || []), ...(sd.adaptiveFormats || [])].filter((f) => f.url);
+      const formats = all.map((f) => {
+        const mime = String(f.mimeType || '');
+        const codecs = (/codecs="([^"]+)"/.exec(mime) || [])[1] || '';
+        const parts = codecs.split(',').map((x) => x.trim());
+        const isAudio = /^audio/.test(mime);
+        const isVideo = /^video/.test(mime);
+        const ext = /webm/.test(mime) ? 'webm' : isAudio ? 'm4a' : 'mp4';
+        return {
+          format_id: String(f.itag), url: f.url, ext, protocol: 'https',
+          vcodec: isAudio ? 'none' : (isVideo ? parts[0] : parts[0]) || 'avc1',
+          acodec: isVideo && !/mp4a|opus|vorbis/.test(parts[1] || '') ? 'none' : isAudio ? parts[0] || 'mp4a' : parts[1] || 'mp4a',
+          height: f.height || 0, width: f.width || 0, fps: f.fps || 0,
+          filesize: Number(f.contentLength) || 0, tbr: (f.bitrate || 0) / 1000, abr: isAudio ? (f.bitrate || 0) / 1000 : 0,
+          format_note: f.qualityLabel || '',
+        };
+      }).filter((f) => f.vcodec !== 'none' || f.acodec !== 'none');
+      if (!formats.length) continue;
+      const vd = pr.videoDetails;
+      return {
+        id, title: vd.title || '', duration: Number(vd.lengthSeconds) || 0, uploader: vd.author || '',
+        thumbnail: `https://i.ytimg.com/vi/${id}/maxresdefault.jpg`, formats,
+      };
+    } catch { /* try the next client */ } finally { clearTimeout(t); signal && signal.removeEventListener('abort', onAbort); }
+  }
+  return null;
+}
+
 /** List the downloadable qualities of a page. `env` = { settings, binDir }. */
 async function probe(env, spec, signal) {
   const bin = tools.findYtdlp(env.settings, env.binDir);
@@ -395,6 +452,21 @@ async function probe(env, spec, signal) {
   const key = spec.url + '|' + (spec.cookieList ? spec.cookieList.length : 0);
   const hit = probeCache.get(key);
   if (hit && Date.now() - hit.at < PROBE_TTL) return hit.value;
+
+  // YouTube: the player service answers in under a second and needs no sign-in; yt-dlp (slow, often refused) is the fallback.
+  if (SITE_HOSTS_YT.test(spec.url || '')) {
+    const it = await innertubeInfo(spec.url, signal).catch(() => null);
+    if (it) {
+      await dropRefused(it, signal).catch(() => {});
+      const ffm = tools.findFfmpeg(env.settings, env.binDir);
+      const value = { ...summarize(it, !!ffm), mode: 'innertube' };
+      if (value.options.length) {
+        probeCache.set(key, { at: Date.now(), value });
+        probeLast.set(spec.url, value);
+        return value;
+      }
+    }
+  }
 
   const tmp = await fsp.mkdtemp(path.join(os.tmpdir(), 'vg-probe-'));
   try {
@@ -434,6 +506,19 @@ async function probe(env, spec, signal) {
       }
     }
     const logFile = await writeLog(env, logs);
+    if (yt && (res.r.code !== 0 || empty(res))) {
+      const it = await innertubeInfo(spec.url, signal);
+      if (it) {
+        await dropRefused(it, signal).catch(() => {});
+        const ffm = tools.findFfmpeg(env.settings, env.binDir);
+        const value = { ...summarize(it, !!ffm), mode: 'innertube' };
+        if (value.options.length || value.audio) {
+          probeCache.set(key, { at: Date.now(), value });
+          probeLast.set(spec.url, value);
+          return value;
+        }
+      }
+    }
     if (res.r.code !== 0) throw new Error(explainError(res.r.err, res.r.code, { jsRuntime: res.jsRuntime, logFile }));
     const value = res.value;
     if (!value.options.length && !value.audio) {
