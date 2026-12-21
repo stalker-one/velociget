@@ -482,7 +482,7 @@ function registerIpc() {
       return { ok: true, current: app.getVersion(), latest, newer: newer > 0 };
     } catch { return { ok: false }; }
   });
-  h('app:openLink', (u) => (/^https:\/\/(idm-by-encodal\.vercel\.app|github\.com\/stalker-one)\//.test(String(u)) ? shell.openExternal(String(u)) : null));
+  h('app:openLink', (u) => (/^https:\/\/github\.com\/stalker-one\//.test(String(u)) ? shell.openExternal(String(u)) : null));
   h('app:openExtensionFolder', () => shell.openPath(extensionDir()));
   h('app:copy', (text) => clipboard.writeText(String(text)));
   ipcMain.handle('win:resize', (e, height) => {

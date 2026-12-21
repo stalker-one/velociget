@@ -173,7 +173,13 @@ const likelyPlayerFragmentThreshold = (durations) => {
     // show what is already known at once (cached probe or the sniffed size), richer details follow
     if (entry.pre && entry.pre.options && entry.pre.options.length) { apply(s, { options: entry.pre.options }, !!entry.pre.full); if (entry.pre.full) requestAnimationFrame(() => queueConsolidate()); }
     if (entry.pre && entry.pre.full) return; // the answer was already complete
+    if (entry.kind === 'site' && /(^|\.)(youtube\.com|youtu\.be)\//i.test((entry.url || '').replace(/^https?:\/\//, '') + '/')) {
+      // YouTube: the list from YouTube's own player data shows at once; the exact one replaces it when the engine answers
+      send({ type: 'quick-opts', url: entry.url }).then((q) => { if (q && !q.error && !s.exactDone) apply(s, q, false); });
+    }
     send({ type: 'enrich', tabId: tab.id, entry, details: false }).then((r) => {
+      if (r.error && s.options && s.options.length) { s.exactDone = true; return; } // keep the quick list; downloading still goes through the app
+      s.exactDone = true;
       apply(s, r, !!(entry.pre && entry.pre.options && entry.pre.options.length));
       if (!r.error && entry.kind === 'files') {
         pending++;

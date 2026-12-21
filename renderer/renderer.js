@@ -738,6 +738,8 @@ api.onUpdate((list) => { downloads = list; selection = new Set([...selection].fi
 // ---- update check: asks once a few seconds after start, then every 6 hours ----------------------------------------------------
 async function checkForUpdate(manual) {
   const r = await api.checkUpdate();
+  const info = document.getElementById('verInfo');
+  if (manual && info) info.textContent = !r || !r.ok ? 'Could not reach the update server. Check your internet connection.' : r.newer ? `Version ${r.latest} is available (you have ${r.current}).` : `You have the newest version (${r.current}).`;
   if (!r || !r.ok || !r.newer) return;
   if (!manual && localStorage.getItem('skipUpdate') === r.latest) return;
   if (document.getElementById('dlgUpdate')) return;
@@ -747,7 +749,7 @@ async function checkForUpdate(manual) {
   d.onclick = (e) => {
     const a = e.target.dataset && e.target.dataset.a;
     if (!a) return;
-    if (a === 'go') api.openLink('https://github.com/stalker-one/velociget/releases');
+    if (a === 'go') api.openLink('https://github.com/stalker-one/velociget/releases/download/v0.1.0/IDM-By-Encodal-Setup.exe');
     if (a === 'skip') localStorage.setItem('skipUpdate', r.latest);
     d.close(); d.remove();
   };
@@ -756,3 +758,6 @@ async function checkForUpdate(manual) {
 }
 setTimeout(() => checkForUpdate(false), 4000);
 setInterval(() => checkForUpdate(false), 6 * 3600_000);
+
+document.getElementById('checkUpd').onclick = async (e) => { e.target.disabled = true; document.getElementById('verInfo').textContent = 'Checking…'; await checkForUpdate(true); e.target.disabled = false; };
+api.appInfo().then((i) => { const el = document.getElementById('verInfo'); if (el) el.textContent = `IDM By Encodal ${i.version}`; });

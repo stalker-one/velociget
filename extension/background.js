@@ -680,6 +680,28 @@ ext.runtime.onMessage.addListener((msg, sender, reply) => {
       }
       case 'download':
         return await send(msg.item, tab);
+      case 'quick-opts': {
+        const yid = ytIdOf(msg.url || '');
+        if (!yid) return { error: 'no id' };
+        const d = await quickYt(yid);
+        if (!d || d.error || !(d.fm || []).length) return { error: (d && d.error) || 'none' };
+        const bestAu = (d.au || []).reduce((a, f) => (f.size > (a ? a.size : 0) ? f : a), null);
+        const by = new Map();
+        for (const f of d.fm) {
+          if (!f.h) continue;
+          const total = (f.size || 0) + (f.mux || !bestAu ? 0 : bestAu.size);
+          const cur = by.get(f.h);
+          if (!cur || (f.fps || 0) > (cur.fps || 0) || ((f.fps || 0) === (cur.fps || 0) && total > cur.total)) by.set(f.h, { h: f.h, fps: f.fps, total });
+        }
+        const options = [...by.values()].sort((a, b) => b.h - a.h).map((o) => ({
+          key: 'q' + o.h + (o.fps > 30 ? 'f' : ''), height: o.h, size: o.total, provisional: true,
+          label: `${o.h}p${o.fps > 30 ? Math.round(o.fps) : ''}${o.h >= 720 ? ' HD' : ''}`,
+          detail: [d.duration ? clockDur(d.duration) : '', 'MP4', fmtSize(o.total)].filter(Boolean).join(' · '),
+          req: { kind: 'ytdlp', url: msg.url, referer: msg.url, ytdlp: { height: o.h, fps: o.fps }, title: d.title },
+        }));
+        if (bestAu) options.push({ key: 'audio', height: 0, label: 'Audio only', detail: fmtSize(bestAu.size), size: bestAu.size, req: { kind: 'ytdlp', url: msg.url, referer: msg.url, ytdlp: { audio: true }, title: d.title } });
+        return { title: d.title, options };
+      }
       case 'quick-yt':
         return await quickYt(msg.id);
       case 'probe-site':

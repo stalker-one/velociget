@@ -1,3 +1,7 @@
+## Windows app / extension (0.2.1)
+- Extension popup: the YouTube quality list is shown at once from YouTube's own player data; the exact list from the engine replaces it later, and when the engine is refused (sign-in check) the quick list stays instead of "Not available"
+- Windows app: Options → General has a version line and a "Check for updates" button; a newer version opens the update window, whose button downloads the new installer directly
+
 ## Windows app / extension (next build)
 - Extension: the YouTube quality list now appears at once (it was being cancelled by the slow page check, which is why only the "sign-in check" message showed); thumbnails for YouTube and pages with a poster appear immediately
 - Extension: Auto-capture is on by default
