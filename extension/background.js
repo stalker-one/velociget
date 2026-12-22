@@ -454,8 +454,10 @@ async function siteInfo(url, referer) {
   referer = referer || url;
   return cached(`site|${url}|${referer}`, async () => {
     const jar = [...(await cookieList(url)), ...(referer !== url ? await cookieList(referer) : [])];
-    return api('/api/probe-media', { kind: 'site', url, referer, userAgent: navigator.userAgent, cookieList: jar });
-  });
+    let r = await api('/api/probe-media', { kind: 'site', url, referer, userAgent: navigator.userAgent, cookieList: jar });
+    if (r && r.error && /sign-in check|not a bot/i.test(r.error)) { await new Promise((x) => setTimeout(x, 600)); r = await api('/api/probe-media', { kind: 'site', url, referer, userAgent: navigator.userAgent, cookieList: jar }); }
+    return r;
+  }, 60_000);
 }
 
 async function fileInfo(url, referer, details) {

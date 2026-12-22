@@ -1,3 +1,7 @@
+## Windows app / extension (0.2.4)
+- YouTube: the same page is never looked up twice at once (hovering many videos no longer piles up slow look-ups); one more player type is tried when the first is refused; the extension asks once more if the first answer is the sign-in check
+- Extension and app: the quality list for a video is reused for 60 s / 30 min, so the second open is instant
+
 ## Windows app (0.2.3)
 - YouTube: the quality list no longer waits for a check of every address, and the player service is asked up to twice per client, so the "sign-in check" message and the long wait are much rarer
 - Link details: description, tags, views and caption (subtitle) tracks now fill in for YouTube links too

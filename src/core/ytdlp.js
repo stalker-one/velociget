@@ -399,9 +399,10 @@ async function innertubeInfo(url, signal) {
   if (!id || typeof fetch !== 'function') return null;
   const clients = [
     { clientName: 'ANDROID_VR', clientVersion: '1.60.19', deviceMake: 'Oculus', deviceModel: 'Quest 3', osName: 'Android', osVersion: '12L', androidSdkVersion: 32, num: '28', ua: 'com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip' },
+    { clientName: 'IOS', clientVersion: '20.10.4', deviceMake: 'Apple', deviceModel: 'iPhone16,2', osName: 'iPhone', osVersion: '18.3.2.22D82', num: '5', ua: 'com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)' },
     { clientName: 'ANDROID', clientVersion: '19.44.38', osName: 'Android', osVersion: '11', androidSdkVersion: 30, num: '3', ua: 'com.google.android.youtube/19.44.38 (Linux; U; Android 11) gzip' },
   ];
-  for (const c of [...clients, ...clients]) {
+  for (const c of [clients[0], ...clients, clients[0]]) {
     const ac = new AbortController();
     const t = setTimeout(() => ac.abort(), 6000);
     const onAbort = () => ac.abort();
@@ -456,7 +457,16 @@ async function innertubeInfo(url, signal) {
 }
 
 /** List the downloadable qualities of a page. `env` = { settings, binDir }. */
-async function probe(env, spec, signal) {
+const probeFlight = new Map();
+function probe(env, spec, signal) {
+  // one look-up per page at a time: hovering and prefetching must not start the same slow work again
+  const k = spec.url + '|' + (spec.cookieList ? spec.cookieList.length : 0);
+  if (probeFlight.has(k)) return probeFlight.get(k);
+  const pr = probeRun(env, spec, signal).finally(() => probeFlight.delete(k));
+  probeFlight.set(k, pr);
+  return pr;
+}
+async function probeRun(env, spec, signal) {
   const bin = tools.findYtdlp(env.settings, env.binDir);
   if (!bin) throw new FatalError('The site video engine (yt-dlp) is not installed. Install it from Options → Site videos.', 'NO_YTDLP');
   const key = spec.url + '|' + (spec.cookieList ? spec.cookieList.length : 0);
