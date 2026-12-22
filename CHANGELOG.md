@@ -1,3 +1,7 @@
+## Windows app (0.2.3)
+- YouTube: the quality list no longer waits for a check of every address, and the player service is asked up to twice per client, so the "sign-in check" message and the long wait are much rarer
+- Link details: description, tags, views and caption (subtitle) tracks now fill in for YouTube links too
+
 ## Windows app (0.2.2)
 - YouTube: the list of qualities now comes from YouTube's player service first (under a second, no sign-in needed) and downloads use those addresses; yt-dlp is only the fallback. This removes the "YouTube asked for a sign-in check" message in the app's Link details, the extension's Download this video panel and the popup
 

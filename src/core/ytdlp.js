@@ -401,9 +401,9 @@ async function innertubeInfo(url, signal) {
     { clientName: 'ANDROID_VR', clientVersion: '1.60.19', deviceMake: 'Oculus', deviceModel: 'Quest 3', osName: 'Android', osVersion: '12L', androidSdkVersion: 32, num: '28', ua: 'com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip' },
     { clientName: 'ANDROID', clientVersion: '19.44.38', osName: 'Android', osVersion: '11', androidSdkVersion: 30, num: '3', ua: 'com.google.android.youtube/19.44.38 (Linux; U; Android 11) gzip' },
   ];
-  for (const c of clients) {
+  for (const c of [...clients, ...clients]) {
     const ac = new AbortController();
-    const t = setTimeout(() => ac.abort(), 8000);
+    const t = setTimeout(() => ac.abort(), 6000);
     const onAbort = () => ac.abort();
     if (signal) signal.addEventListener('abort', onAbort, { once: true });
     try {
@@ -436,8 +436,18 @@ async function innertubeInfo(url, signal) {
       }).filter((f) => f.vcodec !== 'none' || f.acodec !== 'none');
       if (!formats.length) continue;
       const vd = pr.videoDetails;
+      const subtitles = {}, auto = {};
+      const tracks = (((pr.captions || {}).playerCaptionsTracklistRenderer || {}).captionTracks) || [];
+      for (const t of tracks) {
+        if (!t.baseUrl || !t.languageCode) continue;
+        const nm = (t.name && (t.name.simpleText || (t.name.runs || []).map((r) => r.text).join(''))) || t.languageCode;
+        const u = t.baseUrl.replace(/&fmt=[^&]*/, '') + '&fmt=vtt';
+        (t.kind === 'asr' ? auto : subtitles)[t.languageCode] = [{ ext: 'vtt', url: u, name: nm }];
+      }
       return {
         id, title: vd.title || '', duration: Number(vd.lengthSeconds) || 0, uploader: vd.author || '',
+        description: vd.shortDescription || '', view_count: Number(vd.viewCount) || 0, tags: vd.keywords || [], is_live: !!vd.isLive,
+        webpage_url: `https://www.youtube.com/watch?v=${id}`, extractor_key: 'Youtube', subtitles, automatic_captions: auto,
         thumbnail: `https://i.ytimg.com/vi/${id}/maxresdefault.jpg`, formats,
       };
     } catch { /* try the next client */ } finally { clearTimeout(t); signal && signal.removeEventListener('abort', onAbort); }
@@ -457,7 +467,6 @@ async function probe(env, spec, signal) {
   if (SITE_HOSTS_YT.test(spec.url || '')) {
     const it = await innertubeInfo(spec.url, signal).catch(() => null);
     if (it) {
-      await dropRefused(it, signal).catch(() => {});
       const ffm = tools.findFfmpeg(env.settings, env.binDir);
       const value = { ...summarize(it, !!ffm), mode: 'innertube' };
       if (value.options.length) {
