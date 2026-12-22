@@ -1,3 +1,7 @@
+## 0.36.0 (Android) / 0.2.5 (Windows)
+- YouTube "checking this network": when YouTube refuses every player type, the app now starts over once with a fresh visitor identity (as the YouTube app has) before giving up; the Windows app does the same after two refusals
+- MovieBox links from the new moviebox01.com mirror: more server addresses are tried, and the download look-up now sends the title path too
+
 ## Windows app / extension (0.2.4)
 - YouTube: the same page is never looked up twice at once (hovering many videos no longer piles up slow look-ups); one more player type is tried when the first is refused; the extension asks once more if the first answer is the sign-in check
 - Extension and app: the quality list for a video is reused for 60 s / 30 min, so the second open is instant

@@ -479,7 +479,7 @@ final class Extractor {
         String pageOrigin = u.getProtocol() + "://" + u.getHost();
         List<String> origins = new ArrayList<>();
         origins.add(pageOrigin);
-        for (String o : new String[]{"https://h5.aoneroom.com", "https://moviebox.ph", "https://themoviebox.xyz"}) if (!origins.contains(o)) origins.add(o);
+        for (String o : new String[]{"https://h5-api.aoneroom.com", "https://h5.aoneroom.com", "https://moviebox.ph", "https://themoviebox.xyz", "https://moviebox01.com", "https://api3.aoneroom.com"}) if (!origins.contains(o)) origins.add(o);
 
         String useOrigin = null, hdr = null;
         JSONObject detail = null;
@@ -491,7 +491,7 @@ final class Extractor {
             JSONObject d = mbApi(o, "/wefeed-h5-bff/web/subject/detail?detailPath=" + java.net.URLEncoder.encode(slug, "UTF-8"), h);
             if (d != null && d.optJSONObject("subject") != null) { useOrigin = o; hdr = h; detail = d; break; }
             if (!id.isEmpty() && useOrigin == null) {
-                JSONObject t = mbApi(o, "/wefeed-h5-bff/web/subject/download?subjectId=" + id + "&se=0&ep=0", h);
+                JSONObject t = mbApi(o, "/wefeed-h5-bff/web/subject/download?subjectId=" + id + "&se=0&ep=0&detailPath=" + slug, h);
                 if (t != null) { useOrigin = o; hdr = h; break; }
             }
         }
@@ -752,32 +752,15 @@ final class Extractor {
             {"WEB_EMBEDDED_PLAYER", "1.20241201.00.00", "56", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36", "", "", "", "0"},
             {"ANDROID", "19.44.38", "3", "com.google.android.youtube/19.44.38 (Linux; U; Android 14) gzip", "", "", "14", "34"},
         };
-        // ask all of them at the same time and keep the answer with the most picture qualities
-        final java.util.concurrent.ExecutorService px = java.util.concurrent.Executors.newFixedThreadPool(clients.length);
-        java.util.concurrent.ExecutorCompletionService<Object[]> cs = new java.util.concurrent.ExecutorCompletionService<>(px);
-        final String vid = id;
-        for (final String[] c : clients) cs.submit(() -> askClient(c, vid));
-        JSONObject j = null;
-        String hdr = "";
-        int bestScore = -1;
-        long firstAt = 0;
-        long t0 = System.currentTimeMillis();
-        try {
-            for (int done = 0; done < clients.length; done++) {
-                java.util.concurrent.Future<Object[]> fu = cs.poll(Math.max(50, 7000 - (System.currentTimeMillis() - t0)), java.util.concurrent.TimeUnit.MILLISECONDS);
-                if (fu == null) break;
-                Object[] res;
-                try { res = fu.get(); } catch (Exception e) { continue; }
-                if (res == null) continue;
-                int sc = (Integer) res[2];
-                if (j == null || sc > bestScore) { j = (JSONObject) res[0]; hdr = (String) res[1]; bestScore = sc; }
-                if (sc > 0 && firstAt == 0) firstAt = System.currentTimeMillis();
-                if (bestScore >= 6) break;
-                if (bestScore >= 3) break;
-                if (bestScore > 0 && System.currentTimeMillis() - firstAt > 400) break;
-            }
-        } catch (InterruptedException ignored) { }
-        px.shutdownNow();
+        // ask all of them at the same time and keep the answer with the most picture qualities; if YouTube refuses every one of
+        // them (it flags some networks), start over once with a brand-new visitor identity
+        Object[] best = askAll(clients, id, VISITOR);
+        if (best == null || (Integer) best[2] <= 0) {
+            Object[] again = askAll(clients, id, visitor(true));
+            if (again != null && (best == null || (Integer) again[2] > (Integer) best[2])) best = again;
+        }
+        JSONObject j = best == null ? null : (JSONObject) best[0];
+        String hdr = best == null ? "" : (String) best[1];
         if (j == null) throw new Exception("empty answer");
 
         JSONObject vd = j.optJSONObject("videoDetails");
@@ -839,17 +822,63 @@ final class Extractor {
         if (in.fmts.isEmpty()) in.note = "YouTube did not return downloadable streams for this video.";
     }
 
+    private static volatile String VISITOR = "";
+    private static volatile long VISITOR_AT = 0;
+
+    /** A visitor identity as the YouTube app has one; sessions that carry it are flagged far less often. */
+    private static String visitor(boolean fresh) {
+        long now = System.currentTimeMillis();
+        if (!fresh && !VISITOR.isEmpty() && now - VISITOR_AT < 20 * 60_000L) return VISITOR;
+        try {
+            Resp r = fetch("https://www.youtube.com/sw.js_data", "", true, false, null, 400_000);
+            if (r.body != null) {
+                Matcher m = Pattern.compile("\"(Cg[A-Za-z0-9_%=\\-]{10,})\"").matcher(new String(r.body, "UTF-8"));
+                if (m.find()) { VISITOR = m.group(1); VISITOR_AT = now; return VISITOR; }
+            }
+        } catch (Exception ignored) { }
+        return fresh ? "" : VISITOR;
+    }
+
+    private static Object[] askAll(String[][] clients, String id, String visitorData) {
+        final java.util.concurrent.ExecutorService px = java.util.concurrent.Executors.newFixedThreadPool(clients.length);
+        java.util.concurrent.ExecutorCompletionService<Object[]> cs = new java.util.concurrent.ExecutorCompletionService<>(px);
+        final String vid = id, vd = visitorData == null ? "" : visitorData;
+        for (final String[] c : clients) cs.submit(() -> askClient(c, vid, vd));
+        JSONObject j = null;
+        String hdr = "";
+        int bestScore = -1;
+        long firstAt = 0;
+        long t0 = System.currentTimeMillis();
+        try {
+            for (int done = 0; done < clients.length; done++) {
+                java.util.concurrent.Future<Object[]> fu = cs.poll(Math.max(50, 7000 - (System.currentTimeMillis() - t0)), java.util.concurrent.TimeUnit.MILLISECONDS);
+                if (fu == null) break;
+                Object[] res;
+                try { res = fu.get(); } catch (Exception e) { continue; }
+                if (res == null) continue;
+                int sc = (Integer) res[2];
+                if (j == null || sc > bestScore) { j = (JSONObject) res[0]; hdr = (String) res[1]; bestScore = sc; }
+                if (sc > 0 && firstAt == 0) firstAt = System.currentTimeMillis();
+                if (bestScore >= 3) break;
+                if (bestScore > 0 && System.currentTimeMillis() - firstAt > 400) break;
+            }
+        } catch (InterruptedException ignored) { }
+        px.shutdownNow();
+        return j == null ? null : new Object[]{j, hdr, Math.max(0, bestScore)};
+    }
+
     /** One question to the YouTube player service as one particular app. Returns {json, headers, score}; score = number of picture qualities with a direct link. */
-    private static Object[] askClient(String[] c, String id) {
+    private static Object[] askClient(String[] c, String id, String visitorData) {
         try {
             JSONObject client = new JSONObject().put("clientName", c[0]).put("clientVersion", c[1]).put("hl", "en");
+            if (!visitorData.isEmpty()) client.put("visitorData", visitorData);
             if (!c[4].isEmpty()) client.put("deviceMake", c[4]).put("deviceModel", c[5]);
             if (!c[0].startsWith("TV") && !c[0].startsWith("WEB")) client.put("osName", c[0].equals("IOS") ? "iOS" : "Android").put("osVersion", c[6]);
             if (!c[7].equals("0")) client.put("androidSdkVersion", Integer.parseInt(c[7]));
             JSONObject ctx = new JSONObject().put("client", client);
             if (c[0].contains("EMBEDDED")) ctx.put("thirdParty", new JSONObject().put("embedUrl", "https://www.youtube.com/watch?v=" + id));
             JSONObject body = new JSONObject().put("context", ctx).put("videoId", id).put("contentCheckOk", true).put("racyCheckOk", true);
-            String h = "User-Agent: " + c[3] + "\nX-YouTube-Client-Name: " + c[2] + "\nX-YouTube-Client-Version: " + c[1] + "\nOrigin: https://www.youtube.com";
+            String h = "User-Agent: " + c[3] + "\nX-YouTube-Client-Name: " + c[2] + "\nX-YouTube-Client-Version: " + c[1] + "\nOrigin: https://www.youtube.com" + (visitorData.isEmpty() ? "" : "\nX-Goog-Visitor-Id: " + visitorData);
             Resp r = fetch("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", h, true, false, body.toString());
             if (r.body == null) return null;
             JSONObject cand = new JSONObject(new String(r.body, "UTF-8"));

@@ -402,7 +402,13 @@ async function innertubeInfo(url, signal) {
     { clientName: 'IOS', clientVersion: '20.10.4', deviceMake: 'Apple', deviceModel: 'iPhone16,2', osName: 'iPhone', osVersion: '18.3.2.22D82', num: '5', ua: 'com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)' },
     { clientName: 'ANDROID', clientVersion: '19.44.38', osName: 'Android', osVersion: '11', androidSdkVersion: 30, num: '3', ua: 'com.google.android.youtube/19.44.38 (Linux; U; Android 11) gzip' },
   ];
+  let vis = '';
+  let fails = 0;
   for (const c of [clients[0], ...clients, clients[0]]) {
+    if (fails === 2 && !vis) {
+      // refused twice: YouTube may be flagging this session. Take a visitor identity like the YouTube app has and go on with it.
+      try { const vr = await fetch('https://www.youtube.com/sw.js_data', { signal: AbortSignal.timeout(4000) }); const vm = /"(Cg[A-Za-z0-9_%=-]{10,})"/.exec(await vr.text()); if (vm) vis = vm[1]; } catch { /* go on without */ }
+    }
     const ac = new AbortController();
     const t = setTimeout(() => ac.abort(), 6000);
     const onAbort = () => ac.abort();
@@ -411,13 +417,13 @@ async function innertubeInfo(url, signal) {
       const { num, ua, ...client } = c;
       const r = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
         method: 'POST', signal: ac.signal,
-        headers: { 'content-type': 'application/json', 'user-agent': ua, 'x-youtube-client-name': num, 'x-youtube-client-version': c.clientVersion },
-        body: JSON.stringify({ context: { client: { ...client, hl: 'en', gl: 'US' } }, videoId: id, contentCheckOk: true, racyCheckOk: true }),
+        headers: { 'content-type': 'application/json', ...(vis ? { 'x-goog-visitor-id': vis } : {}), 'user-agent': ua, 'x-youtube-client-name': num, 'x-youtube-client-version': c.clientVersion },
+        body: JSON.stringify({ context: { client: { ...client, hl: 'en', gl: 'US', ...(vis ? { visitorData: vis } : {}) } }, videoId: id, contentCheckOk: true, racyCheckOk: true }),
       });
-      if (!r.ok) continue;
+      if (!r.ok) { fails++; continue; }
       const pr = await r.json();
       const sd = pr && pr.streamingData;
-      if (!pr || !pr.videoDetails || !sd) continue;
+      if (!pr || !pr.videoDetails || !sd) { fails++; continue; }
       const all = [...(sd.formats || []), ...(sd.adaptiveFormats || [])].filter((f) => f.url);
       const formats = all.map((f) => {
         const mime = String(f.mimeType || '');
@@ -435,7 +441,7 @@ async function innertubeInfo(url, signal) {
           format_note: f.qualityLabel || '',
         };
       }).filter((f) => f.vcodec !== 'none' || f.acodec !== 'none');
-      if (!formats.length) continue;
+      if (!formats.length) { fails++; continue; }
       const vd = pr.videoDetails;
       const subtitles = {}, auto = {};
       const tracks = (((pr.captions || {}).playerCaptionsTracklistRenderer || {}).captionTracks) || [];
