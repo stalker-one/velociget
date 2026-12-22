@@ -759,6 +759,29 @@ final class Extractor {
             Object[] again = askAll(clients, id, visitor(true));
             if (again != null && (best == null || (Integer) again[2] > (Integer) best[2])) best = again;
         }
+        if ((best == null || (Integer) best[2] <= 0) && pageAsk != null) {
+            // last resort: the same question from inside the signed-in YouTube page
+            for (int k = 0; k < 2 && (best == null || (Integer) best[2] <= 0); k++) {
+                try {
+                    String[] c = clients[k];
+                    JSONObject client = new JSONObject().put("clientName", c[0]).put("clientVersion", c[1]).put("hl", "en");
+                    if (!c[4].isEmpty()) client.put("deviceMake", c[4]).put("deviceModel", c[5]);
+                    client.put("osName", c[0].equals("IOS") ? "iOS" : "Android").put("osVersion", c[6]);
+                    if (!c[7].equals("0")) client.put("androidSdkVersion", Integer.parseInt(c[7]));
+                    JSONObject body = new JSONObject().put("context", new JSONObject().put("client", client)).put("videoId", id).put("contentCheckOk", true).put("racyCheckOk", true);
+                    String raw = pageAsk.ask("https://m.youtube.com/youtubei/v1/player?prettyPrint=false", c[2], c[1], body.toString());
+                    if (raw == null || raw.isEmpty()) continue;
+                    JSONObject cand = new JSONObject(raw);
+                    JSONObject sd0 = cand.optJSONObject("streamingData");
+                    int n = 0;
+                    if (sd0 != null) for (String kk : new String[]{"formats", "adaptiveFormats"}) {
+                        JSONArray fa = sd0.optJSONArray(kk);
+                        for (int i = 0; fa != null && i < fa.length(); i++) if (!fa.getJSONObject(i).optString("url").isEmpty() && !fa.getJSONObject(i).optString("mimeType").startsWith("audio/")) n++;
+                    }
+                    if (n > 0) best = new Object[]{cand, "User-Agent: " + c[3] + "\nOrigin: https://www.youtube.com", n};
+                } catch (Exception ignored) { }
+            }
+        }
         JSONObject j = best == null ? null : (JSONObject) best[0];
         String hdr = best == null ? "" : (String) best[1];
         if (j == null) throw new Exception("empty answer");
@@ -821,6 +844,10 @@ final class Extractor {
         in.fmts.addAll(audRows);
         if (in.fmts.isEmpty()) in.note = "YouTube did not return downloadable streams for this video.";
     }
+
+    /** Set by the YouTube screen: asks YouTube's player service from inside the signed-in page. Returns the raw answer or null. */
+    interface PageAsk { String ask(String url, String clientName, String clientVersion, String body); }
+    static volatile PageAsk pageAsk;
 
     private static volatile String VISITOR = "";
     private static volatile long VISITOR_AT = 0;

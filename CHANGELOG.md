@@ -1,3 +1,7 @@
+## 0.37.0 (Android)
+- YouTube "checking this network": when YouTube refuses the app's own look-ups, the same question is now asked from inside the signed-in YouTube page you are watching (its cookies and visitor identity), which YouTube trusts
+- Open the video in the in-app YouTube screen first, then open Downloader, for this route to be available
+
 ## 0.36.0 (Android) / 0.2.5 (Windows)
 - YouTube "checking this network": when YouTube refuses every player type, the app now starts over once with a fresh visitor identity (as the YouTube app has) before giving up; the Windows app does the same after two refusals
 - MovieBox links from the new moviebox01.com mirror: more server addresses are tried, and the download look-up now sends the title path too

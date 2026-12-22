@@ -209,6 +209,28 @@ public class YouTubeActivity extends Activity {
                 });
             }
         }, "IDMYT");
+        // The page this screen shows is signed in and trusted by YouTube. When YouTube refuses the app's own look-ups, the same
+        // question is asked from inside this page, with its cookies and visitor identity.
+        wv.addJavascriptInterface(new Object() {
+            @JavascriptInterface
+            public void done(String key, String text) {
+                java.util.concurrent.CountDownLatch l = PAGE_WAIT.get(key);
+                if (l != null) { PAGE_ANS.put(key, text == null ? "" : text); l.countDown(); }
+            }
+        }, "IDMASK");
+        Extractor.pageAsk = (url, clientName, clientVersion, body) -> {
+            final String key = Long.toString(System.nanoTime());
+            final java.util.concurrent.CountDownLatch l = new java.util.concurrent.CountDownLatch(1);
+            PAGE_WAIT.put(key, l);
+            final String js = "(function(){try{var b=JSON.parse(" + org.json.JSONObject.quote(body) + ");"
+                    + "try{var vd=window.ytcfg&&ytcfg.get&&ytcfg.get('VISITOR_DATA');if(vd)b.context.client.visitorData=vd}catch(e){}"
+                    + "fetch(" + org.json.JSONObject.quote(url) + ",{method:'POST',credentials:'include',headers:{'Content-Type':'application/json','X-YouTube-Client-Name':" + org.json.JSONObject.quote(clientName)
+                    + ",'X-YouTube-Client-Version':" + org.json.JSONObject.quote(clientVersion) + "},body:JSON.stringify(b)}).then(function(r){return r.text()}).then(function(t){IDMASK.done('" + key + "',t)}).catch(function(e){IDMASK.done('" + key + "','')})}catch(e){IDMASK.done('" + key + "','')}})()";
+            runOnUiThread(() -> { try { wv.evaluateJavascript(js, null); } catch (Throwable t) { l.countDown(); } });
+            try { l.await(9, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException ignored) { }
+            PAGE_WAIT.remove(key);
+            return PAGE_ANS.remove(key);
+        };
         wv.postDelayed(pfLoop, 1500);
         wv.setWebChromeClient(new WebChromeClient() {
             @Override public boolean onCreateWindow(WebView view, boolean dialog, boolean userGesture, android.os.Message resultMsg) {
@@ -588,6 +610,8 @@ public class YouTubeActivity extends Activity {
         }
     };
 
+    private static final java.util.Map<String, java.util.concurrent.CountDownLatch> PAGE_WAIT = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.Map<String, String> PAGE_ANS = new java.util.concurrent.ConcurrentHashMap<>();
     private volatile boolean prefetching;
     private volatile String vidUrl = "", vidHdr = "", vidFor = "", vidAudio = "";
 
@@ -804,6 +828,7 @@ public class YouTubeActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        Extractor.pageAsk = null;
         try { if (netCb != null) ((android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE)).unregisterNetworkCallback(netCb); } catch (Exception ignored) { }
         try { unregisterReceiver(rx); } catch (Exception ignored) { }
         try { if (bgMp != null) bgMp.release(); } catch (Exception ignored) { }
