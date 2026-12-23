@@ -1,3 +1,7 @@
+## 0.38.0 (Android)
+- YouTube downloads that were paused (or left for a while) no longer fail with "The server stopped allowing ranges (403)": the app asks YouTube for fresh links to the same streams and carries on from where it stopped, not from zero. Tapping Resume on an already failed download does the same
+- The sound track of a YouTube download also keeps its place when paused and resumed
+
 ## 0.37.0 (Android)
 - YouTube "checking this network": when YouTube refuses the app's own look-ups, the same question is now asked from inside the signed-in YouTube page you are watching (its cookies and visitor identity), which YouTube trusts
 - Open the video in the in-app YouTube screen first, then open Downloader, for this route to be available

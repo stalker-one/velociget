@@ -133,7 +133,7 @@ public class MainActivity extends Activity {
     /** True in the YouTube overlay: only the download sheet shows, closing it returns to YouTube. */
     protected boolean sheetOnly = false;
     private boolean privDl;       // downloads from the YouTube shortcut stay inside the app
-    private String curThumb = "", curChan = "";
+    private String curThumb = "", curChan = "", curPage = "";
 
     @Override
     protected void onNewIntent(Intent i) {
@@ -742,6 +742,7 @@ public class MainActivity extends Activity {
         if (hls) s.putExtra("hls", true);
         if (!curThumb.isEmpty()) s.putExtra("thumb", curThumb);
         if (!curChan.isEmpty()) s.putExtra("chan", curChan);
+        if (!curPage.isEmpty() && url.contains("googlevideo.com")) s.putExtra("page", curPage);
         if (privDl) s.putExtra("priv", true);
         if (ytApp()) s.putExtra("gallery", saveGal);
         startForegroundService(s);
@@ -1068,6 +1069,7 @@ public class MainActivity extends Activity {
 
         curThumb = in.thumb == null ? "" : in.thumb;
         curChan = in.uploader == null ? "" : in.uploader;
+        curPage = in.url == null ? "" : in.url;
         if (!in.fmts.isEmpty()) {
             boolean vids = false;
             for (Extractor.Fmt f : in.fmts) if (f.video && !f.mime.startsWith("image/")) { vids = true; break; }
