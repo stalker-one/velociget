@@ -1,3 +1,9 @@
+## 0.40.0 (Android)
+- MovieBox: a pasted link no longer stops at the 5-minute trailer found on the page; when only small files are found the app now opens the page like Browse & grab does, plays it and lists the full files (every quality of the movie)
+- YouTube: when YouTube refuses all look-ups the app silently asks once more before showing the "checking this network" message
+- IDM By Encodal: new History button next to Link details. It lists links you opened, downloads you started, pages you visited in the browser and your searches; tap one to open it again, or clear all
+- (earlier today in 0.39.0: faster Files page, new recycle-bin restore icon)
+
 ## 0.39.0 (Android)
 - Files: the home page shows the last known counts at once and refreshes them quietly; the six categories are counted side by side and "still on disk" checks run on 8 threads, so Files and big lists open much faster
 - Recycle bin: new Restore icon (circular arrow with clock hands) and round Restore / Delete buttons on every row
