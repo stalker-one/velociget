@@ -1,3 +1,9 @@
+## 0.39.0 (Android)
+- Files: the home page shows the last known counts at once and refreshes them quietly; the six categories are counted side by side and "still on disk" checks run on 8 threads, so Files and big lists open much faster
+- Recycle bin: new Restore icon (circular arrow with clock hands) and round Restore / Delete buttons on every row
+- YouTube: when the built-in reader finds only a few qualities, the list is shown after about a second instead of waiting for yt-dlp
+- MovieBox: one more server and the right referer for the file addresses are tried (titles that only offer a trailer on the page still need Browse & grab)
+
 ## 0.38.0 (Android)
 - YouTube downloads that were paused (or left for a while) no longer fail with "The server stopped allowing ranges (403)": the app asks YouTube for fresh links to the same streams and carries on from where it stopped, not from zero. Tapping Resume on an already failed download does the same
 - The sound track of a YouTube download also keeps its place when paused and resumed

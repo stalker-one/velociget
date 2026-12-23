@@ -479,7 +479,7 @@ final class Extractor {
         String pageOrigin = u.getProtocol() + "://" + u.getHost();
         List<String> origins = new ArrayList<>();
         origins.add(pageOrigin);
-        for (String o : new String[]{"https://h5-api.aoneroom.com", "https://h5.aoneroom.com", "https://moviebox.ph", "https://themoviebox.xyz", "https://moviebox01.com", "https://api3.aoneroom.com"}) if (!origins.contains(o)) origins.add(o);
+        for (String o : new String[]{"https://h5-api.aoneroom.com", "https://h5.aoneroom.com", "https://moviebox.ph", "https://themoviebox.xyz", "https://moviebox01.com", "https://api3.aoneroom.com", "https://fmoviesunblocked.net"}) if (!origins.contains(o)) origins.add(o);
 
         String useOrigin = null, hdr = null;
         JSONObject detail = null;
@@ -530,7 +530,7 @@ final class Extractor {
         final boolean series = type == 2 && !(eps.size() == 1 && eps.get(0)[0] == 0);
         java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(6);
         List<java.util.concurrent.Future<List<Fmt>>> jobs = new ArrayList<>();
-        final String fileHdr = "Referer: " + useOrigin + "/\nUser-Agent: " + UA;
+        final String fileHdr = "Referer: " + (useOrigin.contains("aoneroom") || useOrigin.contains("fmovies") ? "https://fmoviesunblocked.net" : useOrigin) + "/\nUser-Agent: " + UA;
         for (final int[] ep : eps) {
             jobs.add(pool.submit(() -> {
                 List<Fmt> out = new ArrayList<>();

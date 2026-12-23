@@ -209,6 +209,25 @@ public class DeviceFilesActivity extends Activity {
 
     // ---------------------------------------------------------------- permissions
 
+    /** Drops files that are listed by the system but no longer on disk. Checked on several threads: one by one this is what made big folders slow to open. */
+    private static void keepExisting(List<M> list) {
+        if (list.size() < 40) { for (int i = list.size() - 1; i >= 0; i--) { M m = list.get(i); if (!m.path.isEmpty() && !new File(m.path).exists()) list.remove(i); } return; }
+        final boolean[] gone = new boolean[list.size()];
+        final java.util.concurrent.atomic.AtomicInteger next = new java.util.concurrent.atomic.AtomicInteger();
+        final List<M> src = new ArrayList<>(list);
+        Thread[] ts = new Thread[8];
+        for (int t = 0; t < ts.length; t++) {
+            ts[t] = new Thread(() -> {
+                int i;
+                while ((i = next.getAndIncrement()) < src.size()) { M m = src.get(i); gone[i] = !m.path.isEmpty() && !new File(m.path).exists(); }
+            });
+            ts[t].start();
+        }
+        for (Thread t : ts) { try { t.join(); } catch (InterruptedException ignored) { } }
+        list.clear();
+        for (int i = 0; i < src.size(); i++) if (!gone[i]) list.add(src.get(i));
+    }
+
     private boolean allFiles() {
         return Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager();
     }
@@ -307,7 +326,7 @@ public class DeviceFilesActivity extends Activity {
         if (content == null) return;
         final int g = ++gen;
         if (binMode) { loadBin(g); return; }
-        if (tab == HOME) { render(); dashLoad(g); return; }
+        if (tab == HOME) { if (!dReady) loadDashCache(); render(); dashLoad(g); return; }
         if (tab == FOLDERS) { render(); return; }
         if (!hasMedia()) { render(); return; }
         final int t = tab;
@@ -337,10 +356,10 @@ public class DeviceFilesActivity extends Activity {
                     m.uri = ContentUris.withAppendedId(base, c.getLong(0));
                     m.kind = t == VIDEO ? K_VIDEO : t == IMAGE ? K_IMAGE : t == AUDIO ? K_AUDIO : kindFor(m.name, m.mime);
                     if (m.name.startsWith(".") || isGone(m)) continue;
-                    if (!m.path.isEmpty() && allFiles() && !new File(m.path).exists()) continue;
                     list.add(m);
                 }
             } catch (Exception ignored) { }
+            if (allFiles()) keepExisting(list);
             runOnUiThread(() -> {
                 List<M> old = CACHED.get(t);
                 final boolean same = sameList(old, list);
@@ -377,26 +396,50 @@ public class DeviceFilesActivity extends Activity {
     private static List<M> D_RECENT = new ArrayList<>();
     private static boolean dReady;
 
+    private void loadDashCache() {
+        try {
+            android.content.SharedPreferences sp = getSharedPreferences("dash", MODE_PRIVATE);
+            if (!sp.contains("c0")) return;
+            for (int i = 0; i < 8; i++) { D_CNT[i] = sp.getLong("c" + i, 0); D_SZ[i] = sp.getLong("s" + i, 0); }
+            dReady = true;
+        } catch (Throwable ignored) { }
+    }
+
     private void dashLoad(final int g) {
         new Thread(() -> {
             if (!hasMedia()) return;
-            long[] cnt = new long[8], sz = new long[8];
-            int[] ts = {DOWNLOADS, VIDEO, IMAGE, AUDIO, DOCS, APKS};
-            for (int t : ts) {
-                // counted exactly like the list is: items in the recycle bin or no longer on disk are not counted
-                try (Cursor c = getContentResolver().query(baseUri(t), new String[]{"_size", "_id", "_display_name", "_data"}, selFor(t), argsFor(t), null)) {
-                    while (c != null && c.moveToNext()) {
-                        M m = new M();
-                        m.size = c.getLong(0);
-                        m.uri = ContentUris.withAppendedId(baseUri(t), c.getLong(1));
-                        m.name = c.getString(2) == null ? "" : c.getString(2);
-                        m.path = c.getString(3) == null ? "" : c.getString(3);
-                        if (m.name.startsWith(".") || isGone(m)) continue;
-                        if (!m.path.isEmpty() && allFiles() && !new File(m.path).exists()) continue;
-                        cnt[t]++; sz[t] += m.size;
-                    }
-                } catch (Exception ignored) { }
+            final long[] cnt = new long[8], sz = new long[8];
+            final int[] ts = {DOWNLOADS, VIDEO, IMAGE, AUDIO, DOCS, APKS};
+            Thread[] th = new Thread[ts.length];
+            for (int k = 0; k < ts.length; k++) {
+                final int t = ts[k];
+                th[k] = new Thread(() -> {
+                    List<M> rows = new ArrayList<>();
+                    // counted exactly like the list is: items in the recycle bin or no longer on disk are not counted
+                    try (Cursor c = getContentResolver().query(baseUri(t), new String[]{"_size", "_id", "_display_name", "_data"}, selFor(t), argsFor(t), null)) {
+                        while (c != null && c.moveToNext()) {
+                            M m = new M();
+                            m.size = c.getLong(0);
+                            m.uri = ContentUris.withAppendedId(baseUri(t), c.getLong(1));
+                            m.name = c.getString(2) == null ? "" : c.getString(2);
+                            m.path = c.getString(3) == null ? "" : c.getString(3);
+                            if (m.name.startsWith(".") || isGone(m)) continue;
+                            rows.add(m);
+                        }
+                    } catch (Exception ignored) { }
+                    if (allFiles()) keepExisting(rows);
+                    long n = 0, z = 0;
+                    for (M m : rows) { n++; z += m.size; }
+                    cnt[t] = n; sz[t] = z;
+                });
+                th[k].start();
             }
+            for (Thread x : th) { try { x.join(); } catch (InterruptedException ignored) { } }
+            try {
+                android.content.SharedPreferences.Editor ed = getSharedPreferences("dash", MODE_PRIVATE).edit();
+                for (int i = 0; i < 8; i++) ed.putLong("c" + i, cnt[i]).putLong("s" + i, sz[i]);
+                ed.apply();
+            } catch (Throwable ignored) { }
             List<M> recent = new ArrayList<>();
             try {
                 Bundle q = new Bundle();
@@ -1106,11 +1149,17 @@ public class DeviceFilesActivity extends Activity {
             Ico rs = new Ico(this, Ico.RESTORE);
             rs.color(PRIMARY);
             rs.setOnClickListener(v -> { List<M> one = new ArrayList<>(); one.add(m); binRestore(one); });
-            r.addView(rs, new LinearLayout.LayoutParams(dp(38), dp(44)));
+            rs.setPadding(dp(8), dp(8), dp(8), dp(8));
+            rs.setBackground(rect(Nav.dark(this) ? 0xFF1E3A8A : 0xFFDBEAFE, 20, 0));
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(dp(40), dp(40));
+            rlp.rightMargin = dp(8);
+            r.addView(rs, rlp);
             Ico del = new Ico(this, Ico.TRASH);
             del.color(0xFFEF4444);
             del.setOnClickListener(v -> { List<M> one = new ArrayList<>(); one.add(m); binPurge(one); });
-            r.addView(del, new LinearLayout.LayoutParams(dp(38), dp(44)));
+            del.setPadding(dp(8), dp(8), dp(8), dp(8));
+            del.setBackground(rect(Nav.dark(this) ? 0xFF3B1D1D : 0xFFFEE2E2, 20, 0));
+            r.addView(del, new LinearLayout.LayoutParams(dp(40), dp(40)));
         }
         r.setOnClickListener(v -> { if (selMode) toggle(m); else actions(m, all); });
         r.setOnLongClickListener(v -> { if (!selMode) startSelect(m); return true; });

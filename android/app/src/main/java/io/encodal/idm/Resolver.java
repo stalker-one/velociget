@@ -78,7 +78,7 @@ final class Resolver {
                 java.util.Set<String> hs = new java.util.HashSet<>();
                 for (Extractor.Fmt f : stRes.fmts) if (f.video && f.label != null && f.label.matches("^\\d+p.*")) hs.add(f.label.replaceAll("^(\\d+)p.*", "$1"));
                 boolean rich = !yt || (merged && hs.size() >= 3);   // YouTube: only answer at once when several qualities came back
-                if (pyDone || (rich && now - stAt > (yt ? 0 : 1500)) || now - stAt > 6000) { py.cancel(true); return stRes; }
+                if (pyDone || (rich && now - stAt > (yt ? 0 : 1500)) || now - stAt > (yt ? 1200 : 6000)) { py.cancel(true); return stRes; }
             }
             if (pyDone && stDone) break;
             if (now - t0 > 40000) break;
