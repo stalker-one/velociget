@@ -1,3 +1,6 @@
+## 0.42.0 (Android)
+- Preview player: when YouTube refuses a stream with HTTP 403 (an old or expired link), the app now asks for a fresh link to the same quality once and plays it, instead of showing "This video can't be played". Works for both Android apps' video previews.
+
 ## 0.41.0 (Android)
 - YouTube "checking this network": the app's look-ups for the phone and VR player types sent a browser-style Origin header, which makes YouTube treat them as web requests and flag them. They are now sent the way the real YouTube apps send them (no Origin, region added), and a newer VR player version is tried as well. The same plain request already worked in the Windows app on the same Wi-Fi
 

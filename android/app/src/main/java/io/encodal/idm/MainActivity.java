@@ -1728,11 +1728,11 @@ public class MainActivity extends Activity {
             n.add(title == null ? "" : title);
             startActivity(new Intent(this, YtPlayerActivity.class).putStringArrayListExtra("uris", u).putStringArrayListExtra("names", n)
                     .putStringArrayListExtra("thumbs", new java.util.ArrayList<>(java.util.Collections.singletonList(uri != null && uri.startsWith("http") && curThumb != null ? curThumb : "")))
-                    .putExtra("headers", headers == null ? "" : headers).putExtra("audio_uri", audio == null ? "" : audio));
+                    .putExtra("headers", headers == null ? "" : headers).putExtra("audio_uri", audio == null ? "" : audio).putExtra("page", curPage));
             return;
         }
         startActivity(new Intent(this, PreviewActivity.class).putExtra("audio_uri", audio == null ? "" : audio).putExtra("uri", uri).putExtra("headers", headers == null ? "" : headers)
-                .putExtra("mime", mime == null ? "" : mime).putExtra("title", title == null ? "" : title));
+                .putExtra("mime", mime == null ? "" : mime).putExtra("title", title == null ? "" : title).putExtra("page", curPage));
     }
 
     private void copy(String what, String text) {

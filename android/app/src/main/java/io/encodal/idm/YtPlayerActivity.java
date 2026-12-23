@@ -73,6 +73,7 @@ public class YtPlayerActivity extends Activity {
     private TextView subView, aspectChip, muteChip, bgChip, sleepChip, unlockPill;
     private BroadcastReceiver rx;
     private String curMode = "audio";
+    private boolean refreshedOnce;
     private boolean seeking, shown = true, full, loop, auto = true, userPaused, ended, inPip;
     private float speed = 1f;
     private final Handler h = new Handler(Looper.getMainLooper());
@@ -787,6 +788,24 @@ public class YtPlayerActivity extends Activity {
                 if (token != playToken) return;
                 spinner.setVisibility(View.GONE);
                 String why = pv.lastError();
+                final String pg = getIntent().getStringExtra("page");
+                if (!refreshedOnce && pg != null && !pg.isEmpty() && Segmented.googlevideo(src)) {
+                    refreshedOnce = true;
+                    spinner.setVisibility(View.VISIBLE);
+                    say("Getting a fresh link…", 4000);
+                    final String au0 = getIntent().getStringExtra("audio_uri");
+                    new Thread(() -> {
+                        final String[] fr = Segmented.freshLinks(pg, src, au0);
+                        runOnUiThread(() -> {
+                            if (token != playToken || isDestroyed()) return;
+                            if (fr == null) { spinner.setVisibility(View.GONE); say("This video can't be played" + (why.isEmpty() ? "" : "\n" + why), 7000); return; }
+                            uris.set(at, fr[0]);
+                            if (fr[1] != null) getIntent().putExtra("audio_uri", fr[1]);
+                            play(at);
+                        });
+                    }).start();
+                    return;
+                }
                 say("This video can't be played" + (why.isEmpty() ? "" : "\n" + why), 7000);
             });
             if (!ok) { spinner.setVisibility(View.GONE); say("Cannot start the player"); }

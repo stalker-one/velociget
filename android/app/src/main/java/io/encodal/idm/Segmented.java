@@ -77,6 +77,23 @@ final class Segmented {
         }
     }
 
+    /** Fresh links (same itags) for a page's stream pair, for the preview player. Returns {video, audio} (either may be null) or null. */
+    static String[] freshLinks(String page, String vUrl, String aUrl) {
+        try {
+            Extractor.Info in = Extractor.resolve(page);
+            String vi = itag(vUrl), ai = aUrl == null || aUrl.isEmpty() ? "" : itag(aUrl);
+            String nv = null, na = null;
+            for (Extractor.Fmt f : in.fmts) {
+                if (f.url != null && googlevideo(f.url) && !vi.isEmpty() && itag(f.url).equals(vi) && nv == null) nv = f.url;
+                if (!ai.isEmpty() && na == null) {
+                    if (f.audioUrl != null && !f.audioUrl.isEmpty() && itag(f.audioUrl).equals(ai)) na = f.audioUrl;
+                    else if (f.url != null && itag(f.url).equals(ai)) na = f.url;
+                }
+            }
+            return nv == null ? null : new String[]{nv, na};
+        } catch (Throwable e) { return null; }
+    }
+
     static HttpURLConnection open(String url, long from, long to, int redirects, String headers) throws Exception {
         for (int i = 0; i <= redirects; i++) {
             HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
