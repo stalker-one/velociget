@@ -1,3 +1,6 @@
+## 0.43.0 (Android)
+- Preview player: YouTube streams were still refused with HTTP 403 even with a fresh link. The preview asked for the stream with an extra "range=" address parameter; it now uses a normal Range header, the same request the downloader makes, which already worked.
+
 ## 0.42.0 (Android)
 - Preview player: when YouTube refuses a stream with HTTP 403 (an old or expired link), the app now asks for a fresh link to the same quality once and plays it, instead of showing "This video can't be played". Works for both Android apps' video previews.
 
