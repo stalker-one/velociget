@@ -747,6 +747,7 @@ final class Extractor {
         // (ANDROID_VR, IOS, TV, embedded, Android) and keep the first answer that really has streams
         String[][] clients = {
             {"ANDROID_VR", "1.60.19", "28", YT_UA, "Oculus", "Quest 3", "12L", "32"},
+            {"ANDROID_VR", "1.65.10", "28", "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip", "Oculus", "Quest 3", "12L", "32"},
             {"IOS", "19.45.4", "5", "com.google.ios.youtube/19.45.4 (iPhone16,2; U; CPU iOS 18_1_0 like Mac OS X;)", "Apple", "iPhone16,2", "18.1.0.22B83", "0"},
             {"TVHTML5_SIMPLY_EMBEDDED_PLAYER", "2.0", "85", "Mozilla/5.0 (PlayStation; PlayStation 4/12.00) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.4 Safari/605.1.15", "", "", "", "0"},
             {"WEB_EMBEDDED_PLAYER", "1.20241201.00.00", "56", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36", "", "", "", "0"},
@@ -897,7 +898,7 @@ final class Extractor {
     /** One question to the YouTube player service as one particular app. Returns {json, headers, score}; score = number of picture qualities with a direct link. */
     private static Object[] askClient(String[] c, String id, String visitorData) {
         try {
-            JSONObject client = new JSONObject().put("clientName", c[0]).put("clientVersion", c[1]).put("hl", "en");
+            JSONObject client = new JSONObject().put("clientName", c[0]).put("clientVersion", c[1]).put("hl", "en").put("gl", "US");
             if (!visitorData.isEmpty()) client.put("visitorData", visitorData);
             if (!c[4].isEmpty()) client.put("deviceMake", c[4]).put("deviceModel", c[5]);
             if (!c[0].startsWith("TV") && !c[0].startsWith("WEB")) client.put("osName", c[0].equals("IOS") ? "iOS" : "Android").put("osVersion", c[6]);
@@ -905,7 +906,7 @@ final class Extractor {
             JSONObject ctx = new JSONObject().put("client", client);
             if (c[0].contains("EMBEDDED")) ctx.put("thirdParty", new JSONObject().put("embedUrl", "https://www.youtube.com/watch?v=" + id));
             JSONObject body = new JSONObject().put("context", ctx).put("videoId", id).put("contentCheckOk", true).put("racyCheckOk", true);
-            String h = "User-Agent: " + c[3] + "\nX-YouTube-Client-Name: " + c[2] + "\nX-YouTube-Client-Version: " + c[1] + "\nOrigin: https://www.youtube.com" + (visitorData.isEmpty() ? "" : "\nX-Goog-Visitor-Id: " + visitorData);
+            String h = "User-Agent: " + c[3] + "\nX-YouTube-Client-Name: " + c[2] + "\nX-YouTube-Client-Version: " + c[1] + (c[0].contains("WEB") || c[0].startsWith("TV") ? "\nOrigin: https://www.youtube.com" : "") + (visitorData.isEmpty() ? "" : "\nX-Goog-Visitor-Id: " + visitorData);
             Resp r = fetch("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", h, true, false, body.toString());
             if (r.body == null) return null;
             JSONObject cand = new JSONObject(new String(r.body, "UTF-8"));

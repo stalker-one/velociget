@@ -1,3 +1,6 @@
+## 0.41.0 (Android)
+- YouTube "checking this network": the app's look-ups for the phone and VR player types sent a browser-style Origin header, which makes YouTube treat them as web requests and flag them. They are now sent the way the real YouTube apps send them (no Origin, region added), and a newer VR player version is tried as well. The same plain request already worked in the Windows app on the same Wi-Fi
+
 ## 0.40.0 (Android)
 - MovieBox: a pasted link no longer stops at the 5-minute trailer found on the page; when only small files are found the app now opens the page like Browse & grab does, plays it and lists the full files (every quality of the movie)
 - YouTube: when YouTube refuses all look-ups the app silently asks once more before showing the "checking this network" message
