@@ -869,40 +869,88 @@ final class Extractor {
         } catch (Throwable e) { return false; }
     }
 
+    private static String noOrigin(String h) {
+        if (h == null) return "";
+        StringBuilder b = new StringBuilder();
+        for (String ln : h.split("\n")) if (!ln.toLowerCase(java.util.Locale.US).startsWith("origin:")) b.append(b.length() > 0 ? "\n" : "").append(ln);
+        return b.toString();
+    }
+
+    private static int probeCode(String url, String headers, long from) {
+        try {
+            java.net.HttpURLConnection c = Segmented.open(url, from, from + 1023, 4, headers);
+            int code = c.getResponseCode();
+            if (code == 206 || code == 200) { try (java.io.InputStream is = c.getInputStream()) { is.read(new byte[256]); } }
+            c.disconnect();
+            return code;
+        } catch (Throwable e) { return 0; }
+    }
+
+    /**
+     * YouTube answers 403 to some stream links part-way through a file. Instead of guessing which way of asking works, test the real link
+     * at three places in the file (near the start, a quarter in, the end) in six ways (with a token made for the video, for the visitor
+     * identity or none; with or without the Origin header), keep the way that works everywhere and put the result into potNote.
+     */
     private static void applyPot(final Info in, JSONObject answer, final String id) {
         try {
             Fmt test = null;
-            for (Fmt f : in.fmts) if (f.url != null && Segmented.googlevideo(f.url) && f.url.contains("clen=")) { test = f; break; }
+            for (Fmt f : in.fmts) if (f.url != null && Segmented.googlevideo(f.url) && f.url.contains("clen=") && f.video) { test = f; break; }
+            if (test == null) for (Fmt f : in.fmts) if (f.url != null && Segmented.googlevideo(f.url) && f.url.contains("clen=")) { test = f; break; }
             if (test == null) return;
             Matcher m = Pattern.compile("[?&]clen=(\\d+)").matcher(test.url);
             long clen = m.find() ? Long.parseLong(m.group(1)) : 0;
-            if (clen < 1_800_000L) return;                       // too small to tell: leave it
+            if (clen < 4_000_000L) return;                       // too small to tell: leave it
             String vd = "";
             JSONObject rc = answer == null ? null : answer.optJSONObject("responseContext");
             if (rc != null) vd = rc.optString("visitorData");
             if (vd.isEmpty()) vd = VISITOR;
             final String vdf = vd;
             final Fmt t = test;
-            final long cl = clen;
-            // YouTube lets a plain link run for a while and then answers 403, so a token is attached whenever the server accepts one:
-            // try one made for the video and one made for the visitor identity, and keep the first the server does not refuse
-            java.util.concurrent.ExecutorService px = java.util.concurrent.Executors.newFixedThreadPool(2);
-            java.util.concurrent.Future<String[]> byVideo = px.submit(() -> {
-                String tok = PoToken.get(id, 6000);
-                return new String[]{tok, tok.isEmpty() ? "false" : String.valueOf(pastFirstMb(withPot(t.url, tok), t.headers, cl))};
-            });
-            java.util.concurrent.Future<String[]> byVisitor = px.submit(() -> {
-                String tok = PoToken.get(vdf, 6000);
-                return new String[]{tok, tok.isEmpty() ? "false" : String.valueOf(pastFirstMb(withPot(t.url, tok), t.headers, cl))};
-            });
-            String pick = "";
+            final long[] at = {1_600_000L, clen / 4, clen - 70_000L};
+            java.util.concurrent.ExecutorService px = java.util.concurrent.Executors.newFixedThreadPool(8);
+            java.util.concurrent.Future<String> fv = px.submit(() -> PoToken.get(id, 6000));
+            java.util.concurrent.Future<String> fs = px.submit(() -> PoToken.get(vdf, 6000));
+            String tokV, tokS;
+            try { tokV = fv.get(10, java.util.concurrent.TimeUnit.SECONDS); } catch (Exception e) { tokV = ""; }
+            try { tokS = fs.get(10, java.util.concurrent.TimeUnit.SECONDS); } catch (Exception e) { tokS = ""; }
+            final String[] names = {"video+O", "visitor+O", "video", "visitor", "plain+O", "plain"};
+            final String[] pots = {tokV, tokS, tokV, tokS, "", ""};
+            final boolean[] origin = {true, true, false, false, true, false};
+            final String hO = t.headers.contains("Origin:") ? t.headers : t.headers + "\nOrigin: https://www.youtube.com", hN = noOrigin(t.headers);
+            java.util.List<java.util.concurrent.Future<Integer>> fut = new ArrayList<>();
+            for (int v = 0; v < names.length; v++) {
+                for (int k = 0; k < at.length; k++) {
+                    final int vv = v;
+                    final long off = at[k];
+                    fut.add(px.submit(() -> (names[vv].startsWith("video") && pots[vv].isEmpty()) || (names[vv].startsWith("visitor") && pots[vv].isEmpty()) ? -1
+                            : probeCode(withPot(t.url, pots[vv]), origin[vv] ? hO : hN, off)));
+                }
+            }
+            int best = -1, bestOk = -1;
+            StringBuilder sum = new StringBuilder();
             try {
-                String[] b = byVideo.get(10, java.util.concurrent.TimeUnit.SECONDS), a = byVisitor.get(10, java.util.concurrent.TimeUnit.SECONDS);
-                pick = b[1].equals("true") ? b[0] : a[1].equals("true") ? a[0] : "";
-                potNote = pick.isEmpty() ? "no token accepted (" + PoToken.status() + ")" : (pick.equals(b[0]) ? "video token" : "visitor token");
+                for (int v = 0; v < names.length; v++) {
+                    int ok = 0;
+                    StringBuilder row = new StringBuilder();
+                    for (int k = 0; k < at.length; k++) {
+                        int code = fut.get(v * at.length + k).get(12, java.util.concurrent.TimeUnit.SECONDS);
+                        row.append(k > 0 ? "/" : "").append(code < 0 ? "-" : String.valueOf(code));
+                        if (code == 206 || code == 200) ok++;
+                    }
+                    sum.append(names[v]).append(' ').append(row).append("  ");
+                    if (ok > bestOk) { bestOk = ok; best = v; }
+                }
             } finally { px.shutdownNow(); }
-            if (pick.isEmpty()) return;
-            for (Fmt f : in.fmts) { f.url = withPot(f.url, pick); f.audioUrl = withPot(f.audioUrl, pick); }
+            potNote = sum.toString().trim();
+            if (best < 0 || bestOk <= 0) return;
+            final String pick = pots[best];
+            final String hdrPick = origin[best] ? hO : hN;
+            for (Fmt f : in.fmts) {
+                f.url = withPot(f.url, pick);
+                f.audioUrl = withPot(f.audioUrl, pick);
+                if (f.headers != null && !f.headers.isEmpty()) f.headers = hdrPick;
+                if (f.audioHeaders != null && !f.audioHeaders.isEmpty()) f.audioHeaders = hdrPick;
+            }
         } catch (Throwable ignored) { }
     }
 
