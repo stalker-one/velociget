@@ -1,3 +1,6 @@
+## 0.48.0 (Android)
+- YouTube: the quality list uses the newer look-up again (no Origin header, region added, extra VR player), which gets past "YouTube is checking this network". The stream links it returns are read the old way again, with the Origin header, so preview and download work as they did before 0.41. Everything else of 0.41 to 0.45 in the YouTube path stays out.
+
 ## 0.47.0 (Android)
 - Fixed "ZipImportError: bad local file header … yt-dlp-update.zip": the yt-dlp update the app downloads is a single-file program with a script line in front of its zip data, which Python cannot load, so the whole yt-dlp engine failed. The update is now repacked as a clean zip when downloaded, and a broken update file already on the phone is detected, deleted and replaced by the yt-dlp bundled in the app.
 
