@@ -1,3 +1,7 @@
+## 0.52.0 (Android)
+- YouTube 403 found: YouTube refuses any part of a stream that lies too far ahead (the 0.51 test on a 3 GB file: everything up to 96 MB served, everything from 128 MB refused, the same with or without token or Origin). Downloads now wait and ask again when a part is refused (up to 10 minutes, getting fresh links now and then), so they continue as YouTube allows instead of failing; the screen shows "Waiting for YouTube…". The preview asks for the stream with a Range header again (the range= parameter was refused even at byte 0) and also waits and retries.
+- The token page and the test of six ways of asking are no longer run when the quality list loads (faster list).
+
 ## 0.51.0 (Android)
 - YouTube 403 diagnosis: the 0.50 test showed every way of asking is served near the start and a quarter in, and refused at the end of the file. The test now checks 10 places up to 256 MB plus the end (plain, plain without Origin, with token), and download and preview errors now say at which position (MB) YouTube refused.
 

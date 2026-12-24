@@ -331,6 +331,8 @@ final class Segmented {
         int attempts = 0;
         final byte[] buf = new byte[64 * 1024];
         final int segs = Math.max(1, workers);
+        long stallSince = 0;
+        int stalls = 0;
         while (!it.stop && (!ranged || pos <= end)) {
             final long startPos = pos;
             try {
@@ -338,10 +340,22 @@ final class Segmented {
                 int code = c.getResponseCode();
                 if (ranged && code != 206) {
                     c.disconnect();
-                    if (code == 403 && googlevideo(it.url) && attempts < 5) { refresh(it); throw new java.io.IOException("retry"); } // expired link or a busy moment: get fresh links, wait and ask again
-                    throw new Exception("The server stopped allowing ranges (" + code + ") at " + (pos >> 20) + " of " + (it.total >> 20) + " MB" + (googlevideo(it.url) ? " · token: " + PoToken.status() + (Extractor.potNote.isEmpty() ? "" : ", " + Extractor.potNote) : ""));
+                    if (code == 403 && googlevideo(it.url)) {
+                        // YouTube refuses a part that lies too far ahead of the time already passed (a limit of roughly a minute of video);
+                        // it opens again as time goes on. Wait and ask again; every few tries also get fresh links in case the link expired.
+                        if (stallSince == 0) stallSince = System.currentTimeMillis();
+                        if (System.currentTimeMillis() - stallSince < 600_000L) {
+                            it.phase = "Waiting for YouTube…";
+                            if (++stalls % 6 == 0) refresh(it);
+                            for (int w = 0; w < 12 && !it.stop; w++) Thread.sleep(250);
+                            continue;
+                        }
+                    }
+                    throw new Exception("The server stopped allowing ranges (" + code + ") at " + (pos >> 20) + " of " + (it.total >> 20) + " MB");
                 }
                 if (code != 200 && code != 206) throw new Exception("Server answered " + code);
+                stallSince = 0;
+                if ("Waiting for YouTube…".equals(it.phase)) it.phase = "";
                 long before = pos;
                 final long t0 = System.nanoTime();
                 long sent = 0;

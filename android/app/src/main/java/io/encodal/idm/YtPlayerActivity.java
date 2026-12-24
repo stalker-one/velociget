@@ -798,7 +798,7 @@ public class YtPlayerActivity extends Activity {
                         final String[] fr = Segmented.freshLinks(pg, src, au0);
                         runOnUiThread(() -> {
                             if (token != playToken || isDestroyed()) return;
-                            if (fr == null) { spinner.setVisibility(View.GONE); say("This video can't be played" + (why.isEmpty() ? "" : "\n" + why) + "\ntoken: " + PoToken.status() + (Extractor.potNote.isEmpty() ? "" : ", " + Extractor.potNote), 7000); return; }
+                            if (fr == null) { spinner.setVisibility(View.GONE); say("This video can't be played" + (why.isEmpty() ? "" : "\n" + why), 7000); return; }
                             uris.set(at, fr[0]);
                             if (fr[1] != null) getIntent().putExtra("audio_uri", fr[1]);
                             play(at);
@@ -806,7 +806,7 @@ public class YtPlayerActivity extends Activity {
                     }).start();
                     return;
                 }
-                say("This video can't be played" + (why.isEmpty() ? "" : "\n" + why) + "\ntoken: " + PoToken.status() + (Extractor.potNote.isEmpty() ? "" : ", " + Extractor.potNote), 7000);
+                say("This video can't be played" + (why.isEmpty() ? "" : "\n" + why), 7000);
             });
             if (!ok) { spinner.setVisibility(View.GONE); say("Cannot start the player"); }
         }, 120);

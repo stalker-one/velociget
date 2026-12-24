@@ -846,7 +846,6 @@ final class Extractor {
         for (Fmt a : auds) if (seen.add(a.label + a.ext)) audRows.add(a);
         in.fmts.addAll(rows);
         in.fmts.addAll(audRows);
-        applyPot(in, j, id);
         if (in.fmts.isEmpty()) in.note = "YouTube did not return downloadable streams for this video.";
     }
 
