@@ -1,3 +1,7 @@
+## 0.56.0 (Android)
+- YouTube: download, quality look-up and preview use the exact request code of version 0.35 again (the version that downloaded and played long videos). The later YouTube experiments (link tests, waiting, token tries) are removed.
+- Kept: History, MovieBox fixes, yt-dlp update fix, no Preview button in the YouTube Downloader dialog.
+
 ## 0.55.0 (Android)
 - YouTube Downloader app: the quality dialog no longer has any Preview button (thumbnail play button, row play buttons, "Preview" link). It is only for downloading. The IDM By Encodal app is unchanged.
 

@@ -42,63 +42,6 @@ final class Segmented {
         try { String h = Uri.parse(url).getHost(); return h != null && h.endsWith("googlevideo.com"); } catch (Throwable e) { return false; }
     }
 
-    private static String itag(String url) {
-        Matcher m = Pattern.compile("[?&]itag=(\\d+)").matcher(url == null ? "" : url);
-        return m.find() ? m.group(1) : "";
-    }
-
-    /**
-     * YouTube's file links stop working after a while (and after a pause). Ask for fresh links to the same streams
-     * (same itag) and swap them in; the download then goes on from where it stopped. Returns true when the links are fresh.
-     */
-    static boolean refresh(Item it) {
-        if (it.page == null || it.page.isEmpty() || !googlevideo(it.url)) return false;
-        synchronized (it) {
-            if (System.currentTimeMillis() - it.refreshedAt < 15_000L) return true;   // another connection has just done it
-            try {
-                Extractor.STREAM.set(Boolean.TRUE);
-                Extractor.Info in;
-                try { in = Extractor.resolve(it.page); } finally { Extractor.STREAM.remove(); }
-                String vi = itag(it.url), ai = it.audioUrl.isEmpty() ? "" : itag(it.audioUrl);
-                String nv = null, na = null, nh = null, nah = null;
-                for (Extractor.Fmt f : in.fmts) {
-                    if (f.url != null && googlevideo(f.url) && !vi.isEmpty() && itag(f.url).equals(vi) && nv == null) { nv = f.url; nh = f.headers; }
-                    if (!ai.isEmpty() && na == null) {
-                        if (f.audioUrl != null && !f.audioUrl.isEmpty() && itag(f.audioUrl).equals(ai)) { na = f.audioUrl; nah = f.audioHeaders.isEmpty() ? f.headers : f.audioHeaders; }
-                        else if (f.url != null && itag(f.url).equals(ai)) { na = f.url; nah = f.headers; }
-                    }
-                }
-                if (nv == null) return false;
-                it.url = nv;
-                if (nh != null && !nh.isEmpty()) it.headers = nh;
-                if (na != null) { it.audioUrl = na; if (nah != null && !nah.isEmpty()) it.audioHeaders = nah; }
-                it.refreshedAt = System.currentTimeMillis();
-                return true;
-            } catch (Throwable e) {
-                return false;
-            }
-        }
-    }
-
-    /** Fresh links (same itags) for a page's stream pair, for the preview player. Returns {video, audio} (either may be null) or null. */
-    static String[] freshLinks(String page, String vUrl, String aUrl) {
-        try {
-            Extractor.STREAM.set(Boolean.TRUE);
-            Extractor.Info in;
-            try { in = Extractor.resolve(page); } finally { Extractor.STREAM.remove(); }
-            String vi = itag(vUrl), ai = aUrl == null || aUrl.isEmpty() ? "" : itag(aUrl);
-            String nv = null, na = null, nh = null;
-            for (Extractor.Fmt f : in.fmts) {
-                if (f.url != null && googlevideo(f.url) && !vi.isEmpty() && itag(f.url).equals(vi) && nv == null) { nv = f.url; nh = f.headers; }
-                if (!ai.isEmpty() && na == null) {
-                    if (f.audioUrl != null && !f.audioUrl.isEmpty() && itag(f.audioUrl).equals(ai)) na = f.audioUrl;
-                    else if (f.url != null && itag(f.url).equals(ai)) na = f.url;
-                }
-            }
-            return nv == null ? null : new String[]{nv, na, nh};
-        } catch (Throwable e) { return null; }
-    }
-
     static HttpURLConnection open(String url, long from, long to, int redirects, String headers) throws Exception {
         for (int i = 0; i <= redirects; i++) {
             HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
@@ -240,12 +183,6 @@ final class Segmented {
         it.error = "";
         it.state = Item.DOWNLOADING;
         try {
-            if (googlevideo(it.url) && it.page != null && !it.page.isEmpty()) {
-                // fresh links from the app type whose link is fastest (also after a pause: the old ones may have expired), then start or go on
-                it.phase = "Finding the fastest link…";
-                refresh(it);
-                it.phase = "";
-            }
             if (it.segStart == null || it.uri.isEmpty()) prepare(ctx, it);
             if (!it.resumable) {
                 // a server without ranges can only start over
@@ -341,7 +278,6 @@ final class Segmented {
         int attempts = 0;
         final byte[] buf = new byte[64 * 1024];
         final int segs = Math.max(1, workers);
-        long stallSince = 0, lastRef = 0;
         while (!it.stop && (!ranged || pos <= end)) {
             final long startPos = pos;
             try {
@@ -349,24 +285,10 @@ final class Segmented {
                 int code = c.getResponseCode();
                 if (ranged && code != 206) {
                     c.disconnect();
-                    if (code == 403 && googlevideo(it.url)) {
-                        // YouTube refuses a part that lies too far ahead of the time already passed (a limit of roughly a minute of video);
-                        // it opens again as time goes on. Wait and ask again; every few tries also get fresh links in case the link expired.
-                        if (stallSince == 0) stallSince = System.currentTimeMillis();
-                        if (System.currentTimeMillis() - stallSince < 600_000L) {
-                            it.phase = "Waiting for YouTube…";
-                            // a fresh link starts YouTube's clock again, so only get one when the wait is clearly not working (an expired link)
-                            long nowMs = System.currentTimeMillis();
-                            if (nowMs - stallSince > 120_000L && nowMs - lastRef > 120_000L) { lastRef = nowMs; refresh(it); }
-                            for (int w = 0; w < 12 && !it.stop; w++) Thread.sleep(250);
-                            continue;
-                        }
-                    }
-                    throw new Exception("The server stopped allowing ranges (" + code + ") at " + (pos >> 20) + " of " + (it.total >> 20) + " MB" + (googlevideo(it.url) && !Extractor.clientNote.isEmpty() ? " · " + Extractor.clientNote : ""));
+                    if (code == 403 && googlevideo(it.url) && attempts < 4) throw new java.io.IOException("retry"); // a busy moment on YouTube: wait and ask again
+                    throw new Exception("The server stopped allowing ranges (" + code + ")");
                 }
                 if (code != 200 && code != 206) throw new Exception("Server answered " + code);
-                stallSince = 0;
-                if ("Waiting for YouTube…".equals(it.phase)) it.phase = "";
                 long before = pos;
                 final long t0 = System.nanoTime();
                 long sent = 0;

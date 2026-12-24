@@ -15,7 +15,7 @@ import java.util.Map;
 
 /**
  * YouTube's servers refuse open-ended range requests (HTTP 403), which is what a normal player sends. This source asks for the stream in
- * pieces of 8 MB with a Range header, waiting and asking again when YouTube answers 403 for a piece that is too far ahead, so a stream plays and seeks like a file. Other hosts pass straight through.
+ * pieces of 8 MB with the "range" address parameter (the same way yt-dlp does), so a stream plays and seeks like a file. Other hosts pass straight through.
  */
 @UnstableApi
 final class YtChunked implements DataSource {
@@ -63,21 +63,8 @@ final class YtChunked implements DataSource {
 
     private void openPiece() throws IOException {
         long ask = end == C.LENGTH_UNSET ? CHUNK : Math.min(CHUNK, end - pos);
-        // a normal "Range" header (the "range=" address parameter is answered with 403 even at byte 0).
-        // YouTube also refuses reads that run too far ahead of the time already played: wait a moment and ask again instead of failing.
-        DataSpec piece = new DataSpec.Builder().setUri(base).setPosition(pos).setLength(ask).setFlags(spec.flags)
-                .setHttpRequestHeaders(spec.httpRequestHeaders).setKey(spec.key).build();
-        int tries = 0;
-        while (true) {
-            try {
-                upstream.open(piece);
-                break;
-            } catch (androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException e) {
-                try { upstream.close(); } catch (IOException ignored) { }
-                if (e.responseCode != 403 || ++tries > 45) throw e;
-                try { Thread.sleep(2000); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); throw new java.io.InterruptedIOException(); }
-            }
-        }
+        Uri u = base.buildUpon().appendQueryParameter("range", pos + "-" + (pos + ask - 1)).build();
+        upstream.open(new DataSpec.Builder().setUri(u).setFlags(spec.flags).setHttpRequestHeaders(spec.httpRequestHeaders).setKey(spec.key).build());
         chunkAsked = ask;
         chunkLeft = ask;
         opened = true;

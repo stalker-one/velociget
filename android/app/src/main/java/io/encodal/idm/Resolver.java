@@ -85,7 +85,7 @@ final class Resolver {
                 java.util.Set<String> hs = new java.util.HashSet<>();
                 for (Extractor.Fmt f : stRes.fmts) if (f.video && f.label != null && f.label.matches("^\\d+p.*")) hs.add(f.label.replaceAll("^(\\d+)p.*", "$1"));
                 boolean rich = !yt || (merged && hs.size() >= 3);   // YouTube: only answer at once when several qualities came back
-                if (pyDone || (rich && now - stAt > (yt ? 0 : 1500)) || now - stAt > (yt ? 1200 : 6000)) { py.cancel(true); return stRes; }
+                if (pyDone || (rich && now - stAt > (yt ? 0 : 1500)) || now - stAt > 6000) { py.cancel(true); return stRes; }
             }
             if (pyDone && stDone) break;
             if (mb && stDone && weak(stRes, mb) && pyDone) break;
@@ -94,15 +94,6 @@ final class Resolver {
         }
         py.cancel(true);
         st.cancel(true);
-
-        // YouTube refused everything once: ask again once with a new identity before the slow page route
-        if (yt && (stRes == null || stRes.fmts.isEmpty()) && (pyRes == null || pyRes.fmts.isEmpty())) {
-            try {
-                Thread.sleep(700);
-                Extractor.Info again = Extractor.resolve(url);
-                if (again != null && !again.fmts.isEmpty()) return again;
-            } catch (Exception ignored) { }
-        }
 
         // 3. open the page like a browser and watch which media it loads
         Extractor.Info in = WebSniffer.sniff(act, url, stRes);
