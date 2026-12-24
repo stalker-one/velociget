@@ -24,7 +24,7 @@ android {
     flavorDimensions 'app'
     productFlavors {
         idm { dimension 'app'; applicationId 'io.encodal.idm' }
-        youtube { dimension 'app'; applicationId 'io.encodal.youtube' }
+        youtube { dimension 'app'; applicationId 'io.encodal.youtube35' }
     }
 
     // One fixed key for every build, so a new APK installs over the old one (no "package conflict").

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">YouTube Downloader</string>
+    <string name="app_name">YouTube TEST 0.35</string>
     <string name="update_json">youtube-version.json</string>
     <string name="update_apk">IDM-YouTube.apk</string>
     <bool name="is_youtube">true</bool>
