@@ -1,3 +1,6 @@
+## 0.44.0 (Android)
+- YouTube preview and download stopping with HTTP 403 (download stuck part-way, preview fails at 0:00): YouTube now wants a "PO token" for links from its iPhone, Android and TV player types, so those links play a few MB and are then refused. The app took whichever player type answered first, often one of those. It now asks only the VR app and the embedded web player (their links need no token) and uses the others only if both are refused.
+
 ## 0.43.0 (Android)
 - Preview player: YouTube streams were still refused with HTTP 403 even with a fresh link. The preview asked for the stream with an extra "range=" address parameter; it now uses a normal Range header, the same request the downloader makes, which already worked.
 

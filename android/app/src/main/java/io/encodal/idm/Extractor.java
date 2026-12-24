@@ -755,10 +755,18 @@ final class Extractor {
         };
         // ask all of them at the same time and keep the answer with the most picture qualities; if YouTube refuses every one of
         // them (it flags some networks), start over once with a brand-new visitor identity
-        Object[] best = askAll(clients, id, VISITOR);
+        // IOS, ANDROID and TV links need a "PO token" now: they play for a few MB and then get HTTP 403. Only the VR app and the embedded
+        // web player give links that work without one, so those are asked first; the others are the last resort when those are refused.
+        String[][] good = {clients[0], clients[1], clients[4]};
+        String[][] rest = {clients[2], clients[3], clients[5]};
+        Object[] best = askAll(good, id, VISITOR);
         if (best == null || (Integer) best[2] <= 0) {
-            Object[] again = askAll(clients, id, visitor(true));
+            Object[] again = askAll(good, id, visitor(true));
             if (again != null && (best == null || (Integer) again[2] > (Integer) best[2])) best = again;
+        }
+        if (best == null || (Integer) best[2] <= 0) {
+            Object[] last = askAll(rest, id, VISITOR);
+            if (last != null && (best == null || (Integer) last[2] > (Integer) best[2])) best = last;
         }
         if ((best == null || (Integer) best[2] <= 0) && pageAsk != null) {
             // last resort: the same question from inside the signed-in YouTube page
