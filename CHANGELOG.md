@@ -1,3 +1,6 @@
+## 0.51.0 (Android)
+- YouTube 403 diagnosis: the 0.50 test showed every way of asking is served near the start and a quarter in, and refused at the end of the file. The test now checks 10 places up to 256 MB plus the end (plain, plain without Origin, with token), and download and preview errors now say at which position (MB) YouTube refused.
+
 ## 0.50.0 (Android)
 - YouTube 403: each new YouTube result now tests its real stream link at three places in the file (near the start, a quarter in, the end) in six ways (token for the video, token for the visitor, no token; with or without the Origin header) and uses the way that works at every place. The test result is shown at the end of any YouTube preview or download error, for example "video+O 206/206/206  plain 206/403/403".
 

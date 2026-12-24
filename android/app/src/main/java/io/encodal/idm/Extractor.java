@@ -906,43 +906,44 @@ final class Extractor {
             if (vd.isEmpty()) vd = VISITOR;
             final String vdf = vd;
             final Fmt t = test;
-            final long[] at = {1_600_000L, clen / 4, clen - 70_000L};
+            // places in the file to test: 2, 8, 16, 32, 48, 64, 96, 128, 192, 256 MB (when the file is that long) and the end
+            java.util.List<Long> offs = new ArrayList<>();
+            for (long mb : new long[]{2, 8, 16, 32, 48, 64, 96, 128, 192, 256}) if (mb * 1_048_576L < clen - 200_000L) offs.add(mb * 1_048_576L);
+            offs.add(clen - 70_000L);
             java.util.concurrent.ExecutorService px = java.util.concurrent.Executors.newFixedThreadPool(8);
             java.util.concurrent.Future<String> fv = px.submit(() -> PoToken.get(id, 6000));
-            java.util.concurrent.Future<String> fs = px.submit(() -> PoToken.get(vdf, 6000));
-            String tokV, tokS;
+            String tokV;
             try { tokV = fv.get(10, java.util.concurrent.TimeUnit.SECONDS); } catch (Exception e) { tokV = ""; }
-            try { tokS = fs.get(10, java.util.concurrent.TimeUnit.SECONDS); } catch (Exception e) { tokS = ""; }
-            final String[] names = {"video+O", "visitor+O", "video", "visitor", "plain+O", "plain"};
-            final String[] pots = {tokV, tokS, tokV, tokS, "", ""};
-            final boolean[] origin = {true, true, false, false, true, false};
+            final String[] names = {"plain+O", "plain", "token+O"};
+            final String[] pots = {"", "", tokV};
+            final boolean[] origin = {true, false, true};
             final String hO = t.headers.contains("Origin:") ? t.headers : t.headers + "\nOrigin: https://www.youtube.com", hN = noOrigin(t.headers);
             java.util.List<java.util.concurrent.Future<Integer>> fut = new ArrayList<>();
             for (int v = 0; v < names.length; v++) {
-                for (int k = 0; k < at.length; k++) {
+                for (final long off : offs) {
                     final int vv = v;
-                    final long off = at[k];
-                    fut.add(px.submit(() -> (names[vv].startsWith("video") && pots[vv].isEmpty()) || (names[vv].startsWith("visitor") && pots[vv].isEmpty()) ? -1
-                            : probeCode(withPot(t.url, pots[vv]), origin[vv] ? hO : hN, off)));
+                    fut.add(px.submit(() -> (vv == 2 && pots[vv].isEmpty()) ? -1 : probeCode(withPot(t.url, pots[vv]), origin[vv] ? hO : hN, off)));
                 }
             }
-            int best = -1, bestOk = -1;
+            int best = 0, bestOk = -1;
             StringBuilder sum = new StringBuilder();
+            sum.append(clen / 1_048_576L).append("MB ");
             try {
                 for (int v = 0; v < names.length; v++) {
                     int ok = 0;
                     StringBuilder row = new StringBuilder();
-                    for (int k = 0; k < at.length; k++) {
-                        int code = fut.get(v * at.length + k).get(12, java.util.concurrent.TimeUnit.SECONDS);
-                        row.append(k > 0 ? "/" : "").append(code < 0 ? "-" : String.valueOf(code));
+                    for (int k = 0; k < offs.size(); k++) {
+                        int code = fut.get(v * offs.size() + k).get(12, java.util.concurrent.TimeUnit.SECONDS);
+                        long mb = offs.get(k) / 1_048_576L;
+                        row.append(k > 0 ? " " : "").append(k == offs.size() - 1 ? "end" : String.valueOf(mb)).append(code == 206 || code == 200 ? "+" : code < 0 ? "-" : "=" + code);
                         if (code == 206 || code == 200) ok++;
                     }
-                    sum.append(names[v]).append(' ').append(row).append("  ");
+                    sum.append('\n').append(names[v]).append(": ").append(row);
                     if (ok > bestOk) { bestOk = ok; best = v; }
                 }
             } finally { px.shutdownNow(); }
-            potNote = sum.toString().trim();
-            if (best < 0 || bestOk <= 0) return;
+            potNote = sum.toString();
+            if (bestOk <= 0) return;
             final String pick = pots[best];
             final String hdrPick = origin[best] ? hO : hN;
             for (Fmt f : in.fmts) {
