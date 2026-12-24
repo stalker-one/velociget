@@ -47,6 +47,7 @@ final class Merger {
                 AUD_TOTAL.put(it.id, total);
             }
             final long[] savedPos = sp;
+            final long[] stall0 = new long[sp.length], lastRef = new long[sp.length];
             long already = 0;
             for (int q = 0; q < parts; q++) already += Math.max(0, savedPos[q] - q * seg);
             final java.io.RandomAccessFile raf = new java.io.RandomAccessFile(to, "rw");
@@ -66,7 +67,20 @@ final class Merger {
                             try {
                                 HttpURLConnection c = Segmented.open(it.audioUrl, pos, end, 8, it.audioHeaders);
                                 int code = c.getResponseCode();
-                                if (code != 206) { if (code == 403) Segmented.refresh(it); throw new Exception("Audio server answered " + code); }
+                                if (code != 206) {
+                                    c.disconnect();
+                                    if (code == 403) {   // too far ahead for YouTube's limit: wait and ask again (a fresh link would restart its clock)
+                                        long nowMs = System.currentTimeMillis();
+                                        if (stall0[pi] == 0) stall0[pi] = nowMs;
+                                        if (nowMs - stall0[pi] < 600_000L) {
+                                            if (nowMs - stall0[pi] > 120_000L && nowMs - lastRef[pi] > 120_000L) { lastRef[pi] = nowMs; Segmented.refresh(it); }
+                                            for (int w = 0; w < 12 && !it.stop; w++) Thread.sleep(250);
+                                            continue;
+                                        }
+                                    }
+                                    throw new Exception("Audio server answered " + code);
+                                }
+                                stall0[pi] = 0;
                                 try (InputStream in = c.getInputStream()) {
                                     int n;
                                     while (!it.stop && (n = in.read(b)) > 0) {

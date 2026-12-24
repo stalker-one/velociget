@@ -1,3 +1,7 @@
+## 0.53.0 (Android)
+- Long YouTube downloads stuck on "Waiting for YouTube…": the wait fetched a fresh link every few tries, and a fresh link restarts YouTube's clock (it serves roughly the first half minute of a stream at once, then more as time passes). Now it only waits, and gets a fresh link only after two minutes with no progress. The same for the sound track of a video download.
+- Long YouTube previews stuck on a blank screen: WebM files keep their index at the very end, far beyond what YouTube serves at the start. The preview now plays the MP4 of the same video (the highest one not above the chosen quality), which keeps its index at the start. Downloads are unchanged.
+
 ## 0.52.0 (Android)
 - YouTube 403 found: YouTube refuses any part of a stream that lies too far ahead (the 0.51 test on a 3 GB file: everything up to 96 MB served, everything from 128 MB refused, the same with or without token or Origin). Downloads now wait and ask again when a part is refused (up to 10 minutes, getting fresh links now and then), so they continue as YouTube allows instead of failing; the screen shows "Waiting for YouTube…". The preview asks for the stream with a Range header again (the range= parameter was refused even at byte 0) and also waits and retries.
 - The token page and the test of six ways of asking are no longer run when the quality list loads (faster list).

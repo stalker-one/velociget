@@ -1289,10 +1289,29 @@ public class MainActivity extends Activity {
         return bar;
     }
 
+    /**
+     * YouTube serves only the first part of a stream at once (a limit of roughly half a minute of video, growing as time goes by).
+     * A WebM file keeps its index at the very end, far beyond that, so the player waits on a blank screen. MP4 keeps it at the start:
+     * for the preview use the MP4 of the same video (the highest one not above the chosen height). The download is not changed.
+     */
+    private Extractor.Fmt previewPick(Extractor.Info in, Extractor.Fmt f) {
+        if (f == null || !f.video || f.hls || f.url == null || !Segmented.googlevideo(f.url) || !f.ext.matches("webm|mkv")) return f;
+        int h = heightOfLabel(f.label);
+        Extractor.Fmt best = null, low = null;
+        for (Extractor.Fmt a : in.fmts) {
+            if (!a.video || a.hls || a.url == null || !Segmented.googlevideo(a.url) || a.audioUrl.isEmpty() || !a.ext.matches("mp4|m4v")) continue;
+            int ah = heightOfLabel(a.label);
+            if (ah <= h) { if (best == null || ah > heightOfLabel(best.label)) best = a; }
+            else if (low == null || ah < heightOfLabel(low.label)) low = a;
+        }
+        return best != null ? best : low != null ? low : f;
+    }
+
     private void previewFmt(Extractor.Info in, Extractor.Fmt f) {
         if (f == null || f.hls) { toast("Preview is not available for this one"); return; }
-        Extractor.Fmt s2 = soundFor(in, f);
-        openPreview(f.url, f.headers, f.mime, f.name, s2 != null ? s2.url : f.audioUrl);
+        Extractor.Fmt p = previewPick(in, f);
+        Extractor.Fmt s2 = soundFor(in, p);
+        openPreview(p.url, p.headers, p.mime, p.name, s2 != null ? s2.url : p.audioUrl);
     }
 
     private void startPicked(AlertDialog dlg, Extractor.Info in, Extractor.Fmt f) {
@@ -1687,8 +1706,7 @@ public class MainActivity extends Activity {
             tx.addView(text(det, 12, SUB, false));
             LinearLayout links = new LinearLayout(this);
             if (!f.hls && previewable(f.mime, f.ext)) links.addView(link("▶ Preview", PRIMARY, v -> {
-                Extractor.Fmt s2 = soundFor(in, f);
-                openPreview(f.url, f.headers, f.mime, f.name, s2 != null ? s2.url : f.audioUrl);
+                previewFmt(in, f);
             }));
             links.addView(link("Copy URL", SUB, v -> copy("Direct URL", f.url)));
             tx.addView(links);

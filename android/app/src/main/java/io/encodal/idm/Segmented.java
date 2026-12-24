@@ -331,8 +331,7 @@ final class Segmented {
         int attempts = 0;
         final byte[] buf = new byte[64 * 1024];
         final int segs = Math.max(1, workers);
-        long stallSince = 0;
-        int stalls = 0;
+        long stallSince = 0, lastRef = 0;
         while (!it.stop && (!ranged || pos <= end)) {
             final long startPos = pos;
             try {
@@ -346,7 +345,9 @@ final class Segmented {
                         if (stallSince == 0) stallSince = System.currentTimeMillis();
                         if (System.currentTimeMillis() - stallSince < 600_000L) {
                             it.phase = "Waiting for YouTube…";
-                            if (++stalls % 6 == 0) refresh(it);
+                            // a fresh link starts YouTube's clock again, so only get one when the wait is clearly not working (an expired link)
+                            long nowMs = System.currentTimeMillis();
+                            if (nowMs - stallSince > 120_000L && nowMs - lastRef > 120_000L) { lastRef = nowMs; refresh(it); }
                             for (int w = 0; w < 12 && !it.stop; w++) Thread.sleep(250);
                             continue;
                         }
