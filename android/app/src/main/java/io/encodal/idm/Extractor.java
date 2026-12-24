@@ -755,7 +755,9 @@ final class Extractor {
         };
         // ask all of them at the same time and keep the answer with the most picture qualities; if YouTube refuses every one of
         // them (it flags some networks), start over once with a brand-new visitor identity
-        Object[] best = askAll(clients, id, VISITOR);
+        Object[] best = null;
+        if (Boolean.TRUE.equals(STREAM.get())) best = chooseByTest(askEach(clients, id, VISITOR));
+        if (best == null) best = askAll(clients, id, VISITOR);
         if (best == null || (Integer) best[2] <= 0) {
             Object[] again = askAll(clients, id, visitor(true));
             if (again != null && (best == null || (Integer) again[2] > (Integer) best[2])) best = again;
@@ -976,6 +978,100 @@ final class Extractor {
             }
         } catch (Exception ignored) { }
         return fresh ? "" : VISITOR;
+    }
+
+    /** Set while links are fetched for a download or a preview: ask every app type and keep the one whose link is really fast. */
+    static final ThreadLocal<Boolean> STREAM = new ThreadLocal<>();
+    /** What the last test found, for error messages: "VR 206 1.9MB/s · IOS 403 · TV no link". */
+    static volatile String clientNote = "";
+
+    private static String clientLabel(String hdr) {
+        String h = hdr == null ? "" : hdr;
+        return h.contains("vr.oculus") ? "VR" : h.contains("ios.youtube") ? "IOS" : h.contains("PlayStation") ? "TV" : h.contains("Chrome") ? "WEB" : "ANDROID";
+    }
+
+    /** Like askAll, but returns every answer that has pictures (waits for the slower ones a little). */
+    private static java.util.List<Object[]> askEach(String[][] clients, String id, String visitorData) {
+        final java.util.concurrent.ExecutorService px = java.util.concurrent.Executors.newFixedThreadPool(clients.length);
+        java.util.concurrent.ExecutorCompletionService<Object[]> cs = new java.util.concurrent.ExecutorCompletionService<>(px);
+        final String vid = id, vd = visitorData == null ? "" : visitorData;
+        for (final String[] c : clients) cs.submit(() -> askClient(c, vid, vd));
+        java.util.List<Object[]> out = new ArrayList<>();
+        long t0 = System.currentTimeMillis(), firstAt = 0;
+        try {
+            for (int done = 0; done < clients.length; done++) {
+                long left = Math.min(3500 - (System.currentTimeMillis() - t0), firstAt == 0 ? 3500 : 1300 - (System.currentTimeMillis() - firstAt));
+                java.util.concurrent.Future<Object[]> fu = cs.poll(Math.max(50, left), java.util.concurrent.TimeUnit.MILLISECONDS);
+                if (fu == null) break;
+                Object[] res;
+                try { res = fu.get(); } catch (Exception e) { continue; }
+                if (res == null || (Integer) res[2] <= 0) continue;
+                out.add(res);
+                if (firstAt == 0) firstAt = System.currentTimeMillis();
+            }
+        } catch (InterruptedException ignored) { }
+        px.shutdownNow();
+        return out;
+    }
+
+    /** Test a real piece of each answer's biggest MP4 link, deep in the file, and keep the answer that serves it fastest. */
+    private static Object[] chooseByTest(java.util.List<Object[]> cands) {
+        if (cands.isEmpty()) return null;
+        final int n = cands.size();
+        final String[] url = new String[n], hdrs = new String[n];
+        final long[] len = new long[n];
+        for (int i = 0; i < n; i++) {
+            JSONObject j = (JSONObject) cands.get(i)[0];
+            hdrs[i] = (String) cands.get(i)[1];
+            JSONObject sd = j.optJSONObject("streamingData");
+            JSONArray af = sd == null ? null : sd.optJSONArray("adaptiveFormats");
+            for (int k = 0; af != null && k < af.length(); k++) {
+                JSONObject f = af.optJSONObject(k);
+                if (f == null || f.optString("url").isEmpty() || !f.optString("mimeType").startsWith("video/mp4")) continue;
+                long cl = f.optLong("contentLength", 0);
+                if (cl > len[i]) { len[i] = cl; url[i] = f.optString("url"); }
+            }
+        }
+        final String[] note = new String[n];
+        final double[] speed = new double[n];
+        java.util.concurrent.ExecutorService px = java.util.concurrent.Executors.newFixedThreadPool(n);
+        java.util.List<java.util.concurrent.Future<?>> fs = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            final int ii = i;
+            fs.add(px.submit(() -> {
+                String lab = clientLabel(hdrs[ii]);
+                if (url[ii] == null) { note[ii] = lab + " no link"; return; }
+                String h = hdrs[ii].contains("Origin:") ? hdrs[ii] : hdrs[ii] + "\nOrigin: https://www.youtube.com";
+                long off = len[ii] > 90_000_000L ? 60_000_000L : len[ii] / 2;
+                long t0 = System.nanoTime(), got = 0;
+                int code = 0;
+                try {
+                    java.net.HttpURLConnection c = Segmented.open(url[ii], off, off + 1_500_000L, 4, h);
+                    code = c.getResponseCode();
+                    if (code == 206) {
+                        try (java.io.InputStream is = c.getInputStream()) {
+                            byte[] b = new byte[65536];
+                            int r;
+                            while ((r = is.read(b)) > 0 && got < 1_500_000L && System.nanoTime() - t0 < 3_000_000_000L) got += r;
+                        }
+                    }
+                    c.disconnect();
+                } catch (Throwable e) { code = code == 0 ? -1 : code; }
+                double ms = Math.max(1, (System.nanoTime() - t0) / 1_000_000.0);
+                if (code == 206 && got >= 400_000L) { speed[ii] = got / ms / 1000.0; note[ii] = lab + " 206 " + String.format(java.util.Locale.US, "%.1f", speed[ii]) + "MB/s"; }
+                else note[ii] = lab + " " + (code == 206 ? "slow" : String.valueOf(code));
+            }));
+        }
+        for (java.util.concurrent.Future<?> f : fs) { try { f.get(6, java.util.concurrent.TimeUnit.SECONDS); } catch (Exception ignored) { } }
+        px.shutdownNow();
+        int best = -1;
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < n; i++) {
+            sb.append(i > 0 ? " · " : "").append(note[i] == null ? "?" : note[i]);
+            if (speed[i] > 0 && (best < 0 || speed[i] > speed[best])) best = i;
+        }
+        clientNote = sb.toString();
+        return best < 0 ? null : cands.get(best);
     }
 
     private static Object[] askAll(String[][] clients, String id, String visitorData) {

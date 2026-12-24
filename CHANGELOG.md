@@ -1,3 +1,7 @@
+## 0.54.0 (Android)
+- YouTube downloads and previews that crawl at 30 to 70 KB/s and then stop: the app used the first app type that answered, usually the VR one, without checking its stream link. Now, when a download or preview starts, it asks every app type again, reads a real piece (1.5 MB, deep in the file) from each one's biggest MP4 link, and uses the type whose link is fastest. Its headers go with the link. The quality list is unchanged (it does not run this test, so it stays fast). If every link is refused or slow, the old behaviour stays.
+- The result of the test ("VR 206 1.9MB/s · IOS 403 · TV no link") is shown at the end of a failed YouTube download or preview.
+
 ## 0.53.0 (Android)
 - Long YouTube downloads stuck on "Waiting for YouTube…": the wait fetched a fresh link every few tries, and a fresh link restarts YouTube's clock (it serves roughly the first half minute of a stream at once, then more as time passes). Now it only waits, and gets a fresh link only after two minutes with no progress. The same for the sound track of a video download.
 - Long YouTube previews stuck on a blank screen: WebM files keep their index at the very end, far beyond what YouTube serves at the start. The preview now plays the MP4 of the same video (the highest one not above the chosen quality), which keeps its index at the start. Downloads are unchanged.

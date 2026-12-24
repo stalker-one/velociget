@@ -56,19 +56,22 @@ final class Segmented {
         synchronized (it) {
             if (System.currentTimeMillis() - it.refreshedAt < 15_000L) return true;   // another connection has just done it
             try {
-                Extractor.Info in = Extractor.resolve(it.page);
+                Extractor.STREAM.set(Boolean.TRUE);
+                Extractor.Info in;
+                try { in = Extractor.resolve(it.page); } finally { Extractor.STREAM.remove(); }
                 String vi = itag(it.url), ai = it.audioUrl.isEmpty() ? "" : itag(it.audioUrl);
-                String nv = null, na = null;
+                String nv = null, na = null, nh = null, nah = null;
                 for (Extractor.Fmt f : in.fmts) {
-                    if (f.url != null && googlevideo(f.url) && !vi.isEmpty() && itag(f.url).equals(vi) && nv == null) nv = f.url;
+                    if (f.url != null && googlevideo(f.url) && !vi.isEmpty() && itag(f.url).equals(vi) && nv == null) { nv = f.url; nh = f.headers; }
                     if (!ai.isEmpty() && na == null) {
-                        if (f.audioUrl != null && !f.audioUrl.isEmpty() && itag(f.audioUrl).equals(ai)) na = f.audioUrl;
-                        else if (f.url != null && itag(f.url).equals(ai)) na = f.url;
+                        if (f.audioUrl != null && !f.audioUrl.isEmpty() && itag(f.audioUrl).equals(ai)) { na = f.audioUrl; nah = f.audioHeaders.isEmpty() ? f.headers : f.audioHeaders; }
+                        else if (f.url != null && itag(f.url).equals(ai)) { na = f.url; nah = f.headers; }
                     }
                 }
                 if (nv == null) return false;
                 it.url = nv;
-                if (na != null) it.audioUrl = na;
+                if (nh != null && !nh.isEmpty()) it.headers = nh;
+                if (na != null) { it.audioUrl = na; if (nah != null && !nah.isEmpty()) it.audioHeaders = nah; }
                 it.refreshedAt = System.currentTimeMillis();
                 return true;
             } catch (Throwable e) {
@@ -80,17 +83,19 @@ final class Segmented {
     /** Fresh links (same itags) for a page's stream pair, for the preview player. Returns {video, audio} (either may be null) or null. */
     static String[] freshLinks(String page, String vUrl, String aUrl) {
         try {
-            Extractor.Info in = Extractor.resolve(page);
+            Extractor.STREAM.set(Boolean.TRUE);
+            Extractor.Info in;
+            try { in = Extractor.resolve(page); } finally { Extractor.STREAM.remove(); }
             String vi = itag(vUrl), ai = aUrl == null || aUrl.isEmpty() ? "" : itag(aUrl);
-            String nv = null, na = null;
+            String nv = null, na = null, nh = null;
             for (Extractor.Fmt f : in.fmts) {
-                if (f.url != null && googlevideo(f.url) && !vi.isEmpty() && itag(f.url).equals(vi) && nv == null) nv = f.url;
+                if (f.url != null && googlevideo(f.url) && !vi.isEmpty() && itag(f.url).equals(vi) && nv == null) { nv = f.url; nh = f.headers; }
                 if (!ai.isEmpty() && na == null) {
                     if (f.audioUrl != null && !f.audioUrl.isEmpty() && itag(f.audioUrl).equals(ai)) na = f.audioUrl;
                     else if (f.url != null && itag(f.url).equals(ai)) na = f.url;
                 }
             }
-            return nv == null ? null : new String[]{nv, na};
+            return nv == null ? null : new String[]{nv, na, nh};
         } catch (Throwable e) { return null; }
     }
 
@@ -235,8 +240,13 @@ final class Segmented {
         it.error = "";
         it.state = Item.DOWNLOADING;
         try {
+            if (googlevideo(it.url) && it.page != null && !it.page.isEmpty()) {
+                // fresh links from the app type whose link is fastest (also after a pause: the old ones may have expired), then start or go on
+                it.phase = "Finding the fastest link…";
+                refresh(it);
+                it.phase = "";
+            }
             if (it.segStart == null || it.uri.isEmpty()) prepare(ctx, it);
-            else if (googlevideo(it.url)) refresh(it);   // a download that was paused or interrupted: start with fresh links, then go on from the same place
             if (!it.resumable) {
                 // a server without ranges can only start over
                 for (int i = 0; i < it.segPos.length(); i++) it.segPos.set(i, it.segStart[i]);
@@ -352,7 +362,7 @@ final class Segmented {
                             continue;
                         }
                     }
-                    throw new Exception("The server stopped allowing ranges (" + code + ") at " + (pos >> 20) + " of " + (it.total >> 20) + " MB");
+                    throw new Exception("The server stopped allowing ranges (" + code + ") at " + (pos >> 20) + " of " + (it.total >> 20) + " MB" + (googlevideo(it.url) && !Extractor.clientNote.isEmpty() ? " · " + Extractor.clientNote : ""));
                 }
                 if (code != 200 && code != 206) throw new Exception("Server answered " + code);
                 stallSince = 0;
