@@ -1,3 +1,6 @@
+## 0.55.0 (Android)
+- YouTube Downloader app: the quality dialog no longer has any Preview button (thumbnail play button, row play buttons, "Preview" link). It is only for downloading. The IDM By Encodal app is unchanged.
+
 ## 0.54.0 (Android)
 - YouTube downloads and previews that crawl at 30 to 70 KB/s and then stop: the app used the first app type that answered, usually the VR one, without checking its stream link. Now, when a download or preview starts, it asks every app type again, reads a real piece (1.5 MB, deep in the file) from each one's biggest MP4 link, and uses the type whose link is fastest. Its headers go with the link. The quality list is unchanged (it does not run this test, so it stays fast). If every link is refused or slow, the old behaviour stays.
 - The result of the test ("VR 206 1.9MB/s · IOS 403 · TV no link") is shown at the end of a failed YouTube download or preview.

@@ -960,7 +960,7 @@ public class MainActivity extends Activity {
             fl.addView(iv, new android.widget.FrameLayout.LayoutParams(-1, -1));
             android.widget.FrameLayout pb = circleBtn(0xFFFFFFFF, Ico.PLAY, 0xFF111111, v -> { if (sheetPlay != null) sheetPlay.run(); else toast("Still reading the qualities…"); });
             android.widget.FrameLayout.LayoutParams pp = new android.widget.FrameLayout.LayoutParams(dp(52), dp(52), Gravity.CENTER);
-            fl.addView(pb, pp);
+            if (!ytApp()) fl.addView(pb, pp);   // the YouTube Downloader app is for downloading: no preview button
             head.addView(fl, new LinearLayout.LayoutParams(-1, dp(150)));
         }
         TextView title = text(in.title.isEmpty() ? in.url : in.title, 17, TXT, true);
@@ -1385,7 +1385,7 @@ public class MainActivity extends Activity {
             sub.setEllipsize(android.text.TextUtils.TruncateAt.END);
             tx.addView(sub);
             cell.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
-            if (!f.hls) cell.addView(circleBtn(0xFFFFFFFF, Ico.PLAY, 0xFF111111, v -> previewFmt(in, f)), new LinearLayout.LayoutParams(dp(24), dp(24)));
+            if (!f.hls && !ytApp()) cell.addView(circleBtn(0xFFFFFFFF, Ico.PLAY, 0xFF111111, v -> previewFmt(in, f)), new LinearLayout.LayoutParams(dp(24), dp(24)));
             cell.setOnClickListener(v -> { picked[0] = f; sheetPick = f; for (Runnable r : paint) r.run(); });
             paint.add(() -> {
                 boolean on = picked[0] == f;
@@ -1434,7 +1434,7 @@ public class MainActivity extends Activity {
             }
             LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(dp(32), dp(32));
             pl.leftMargin = dp(2);
-            row.addView(circleBtn(dark ? 0xFF2A3A5C : 0xFFEDEFF3, Ico.PLAY, TXT, v -> previewFmt(in, f)), pl);
+            if (!ytApp()) row.addView(circleBtn(dark ? 0xFF2A3A5C : 0xFFEDEFF3, Ico.PLAY, TXT, v -> previewFmt(in, f)), pl);
             row.setOnClickListener(v -> { picked[0] = f; sheetPick = f; for (Runnable r : paint) r.run(); });
             paint.add(() -> {
                 boolean on = picked[0] == f;
@@ -1705,7 +1705,7 @@ public class MainActivity extends Activity {
             if (f.video && !ytLang.isEmpty() && !f.audioUrl.isEmpty()) det += " · " + langName(ytLang);
             tx.addView(text(det, 12, SUB, false));
             LinearLayout links = new LinearLayout(this);
-            if (!f.hls && previewable(f.mime, f.ext)) links.addView(link("▶ Preview", PRIMARY, v -> {
+            if (!f.hls && !ytApp() && previewable(f.mime, f.ext)) links.addView(link("▶ Preview", PRIMARY, v -> {
                 previewFmt(in, f);
             }));
             links.addView(link("Copy URL", SUB, v -> copy("Direct URL", f.url)));
