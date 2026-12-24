@@ -1,3 +1,6 @@
+## 0.47.0 (Android)
+- Fixed "ZipImportError: bad local file header … yt-dlp-update.zip": the yt-dlp update the app downloads is a single-file program with a script line in front of its zip data, which Python cannot load, so the whole yt-dlp engine failed. The update is now repacked as a clean zip when downloaded, and a broken update file already on the phone is detected, deleted and replaced by the yt-dlp bundled in the app.
+
 ## 0.46.0 (Android)
 - Put back the YouTube request code of version 0.40: the same player types asked all at once, the same request headers (with Origin), and the original range= way of reading the preview stream. Removed the changes of 0.41, 0.43, 0.44 and 0.45 (header removal, Range header, player-type order, proof-of-origin token). Preview and download went wrong after those changes. The fresh-link retry on 403 from 0.42 stays.
 

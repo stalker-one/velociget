@@ -4,9 +4,25 @@ import sys
 
 
 def _load(upd):
-    # an updated yt-dlp downloaded by the app wins over the one bundled in the APK
+    # an updated yt-dlp downloaded by the app wins over the one bundled in the APK, but only when it really loads
     if upd and os.path.exists(upd) and upd not in sys.path:
         sys.path.insert(0, upd)
+        try:
+            import yt_dlp  # noqa: F401
+            from yt_dlp.version import __version__  # noqa: F401
+        except BaseException:
+            # a broken update file (for example "bad local file header"): forget it and use the bundled yt-dlp
+            try:
+                sys.path.remove(upd)
+            except ValueError:
+                pass
+            for k in [k for k in sys.modules if k == "yt_dlp" or k.startswith("yt_dlp.")]:
+                del sys.modules[k]
+            try:
+                sys.path_importer_cache.pop(upd, None)
+                os.remove(upd)
+            except OSError:
+                pass
 
 
 def warm(upd=None):
