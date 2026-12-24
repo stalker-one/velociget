@@ -110,6 +110,7 @@ public class YouTubeActivity extends Activity {
     protected void onCreate(Bundle b) {
         SitesActivity.warmLogos(this);
         super.onCreate(b);
+        PoToken.warm(this);
         Gallery.apply(this);
         if (getClass() == YouTubeActivity.class) UpdateCheck.run(this);
         getWindow().setStatusBarColor(0xFF0F0F0F);

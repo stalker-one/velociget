@@ -98,6 +98,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle b) {
         SitesActivity.warmLogos(this);
         super.onCreate(b);
+        PoToken.warm(this);
         // a YouTube link shared or opened here goes straight to the YouTube Downloader app, without showing this app at all
         if (getClass() == MainActivity.class && !getResources().getBoolean(R.bool.is_youtube)) {
             String yu = linkIn(getIntent());

@@ -1,3 +1,7 @@
+## 0.49.0 (Android)
+- YouTube 403 in the middle of a download or preview: YouTube lets a plain stream link run for a while (tens of MB, about a minute) and then refuses it unless the request carries a "proof of origin" token. 0.45 made the token but only used it when a link failed in the first 1.6 MB, which these links do not, so it never took effect. Now a token (made for the video, else for the visitor identity) is attached to every YouTube stream link whenever the server accepts one. Quality list, Origin header and stream reading stay as in 0.48.
+- Error messages for YouTube links show the token state.
+
 ## 0.48.0 (Android)
 - YouTube: the quality list uses the newer look-up again (no Origin header, region added, extra VR player), which gets past "YouTube is checking this network". The stream links it returns are read the old way again, with the Origin header, so preview and download work as they did before 0.41. Everything else of 0.41 to 0.45 in the YouTube path stays out.
 

@@ -846,8 +846,68 @@ final class Extractor {
         for (Fmt a : auds) if (seen.add(a.label + a.ext)) audRows.add(a);
         in.fmts.addAll(rows);
         in.fmts.addAll(audRows);
+        applyPot(in, j, id);
         if (in.fmts.isEmpty()) in.note = "YouTube did not return downloadable streams for this video.";
     }
+
+    // ---- proof-of-origin token: YouTube refuses (403) app-style stream links that do not carry one ----
+
+    private static String withPot(String url, String pot) {
+        if (url == null || url.isEmpty() || pot.isEmpty() || !Segmented.googlevideo(url) || url.contains("&pot=") || url.contains("?pot=")) return url;
+        try { return url + "&pot=" + java.net.URLEncoder.encode(pot, "UTF-8"); } catch (Exception e) { return url; }
+    }
+
+    /** Does this link still answer a request that lies past the first megabyte (where links without a token get cut off)? */
+    private static boolean pastFirstMb(String url, String headers, long clen) {
+        try {
+            long from = Math.min(1_600_000L, Math.max(0, clen - 4096));
+            java.net.HttpURLConnection c = Segmented.open(url, from, from + 1023, 4, headers);
+            int code = c.getResponseCode();
+            if (code == 206 || code == 200) { try (java.io.InputStream is = c.getInputStream()) { is.read(new byte[256]); } }
+            c.disconnect();
+            return code == 206 || code == 200;
+        } catch (Throwable e) { return false; }
+    }
+
+    private static void applyPot(final Info in, JSONObject answer, final String id) {
+        try {
+            Fmt test = null;
+            for (Fmt f : in.fmts) if (f.url != null && Segmented.googlevideo(f.url) && f.url.contains("clen=")) { test = f; break; }
+            if (test == null) return;
+            Matcher m = Pattern.compile("[?&]clen=(\\d+)").matcher(test.url);
+            long clen = m.find() ? Long.parseLong(m.group(1)) : 0;
+            if (clen < 1_800_000L) return;                       // too small to tell: leave it
+            String vd = "";
+            JSONObject rc = answer == null ? null : answer.optJSONObject("responseContext");
+            if (rc != null) vd = rc.optString("visitorData");
+            if (vd.isEmpty()) vd = VISITOR;
+            final String vdf = vd;
+            final Fmt t = test;
+            final long cl = clen;
+            // YouTube lets a plain link run for a while and then answers 403, so a token is attached whenever the server accepts one:
+            // try one made for the video and one made for the visitor identity, and keep the first the server does not refuse
+            java.util.concurrent.ExecutorService px = java.util.concurrent.Executors.newFixedThreadPool(2);
+            java.util.concurrent.Future<String[]> byVideo = px.submit(() -> {
+                String tok = PoToken.get(id, 6000);
+                return new String[]{tok, tok.isEmpty() ? "false" : String.valueOf(pastFirstMb(withPot(t.url, tok), t.headers, cl))};
+            });
+            java.util.concurrent.Future<String[]> byVisitor = px.submit(() -> {
+                String tok = PoToken.get(vdf, 6000);
+                return new String[]{tok, tok.isEmpty() ? "false" : String.valueOf(pastFirstMb(withPot(t.url, tok), t.headers, cl))};
+            });
+            String pick = "";
+            try {
+                String[] b = byVideo.get(10, java.util.concurrent.TimeUnit.SECONDS), a = byVisitor.get(10, java.util.concurrent.TimeUnit.SECONDS);
+                pick = b[1].equals("true") ? b[0] : a[1].equals("true") ? a[0] : "";
+                potNote = pick.isEmpty() ? "no token accepted (" + PoToken.status() + ")" : (pick.equals(b[0]) ? "video token" : "visitor token");
+            } finally { px.shutdownNow(); }
+            if (pick.isEmpty()) return;
+            for (Fmt f : in.fmts) { f.url = withPot(f.url, pick); f.audioUrl = withPot(f.audioUrl, pick); }
+        } catch (Throwable ignored) { }
+    }
+
+    /** What the last token attempt did, for error messages. */
+    static volatile String potNote = "";
 
     /** Set by the YouTube screen: asks YouTube's player service from inside the signed-in page. Returns the raw answer or null. */
     interface PageAsk { String ask(String url, String clientName, String clientVersion, String body); }

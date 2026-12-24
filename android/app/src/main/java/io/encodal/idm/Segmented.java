@@ -339,7 +339,7 @@ final class Segmented {
                 if (ranged && code != 206) {
                     c.disconnect();
                     if (code == 403 && googlevideo(it.url) && attempts < 5) { refresh(it); throw new java.io.IOException("retry"); } // expired link or a busy moment: get fresh links, wait and ask again
-                    throw new Exception("The server stopped allowing ranges (" + code + ")");
+                    throw new Exception("The server stopped allowing ranges (" + code + ")" + (googlevideo(it.url) ? " · token: " + PoToken.status() + (Extractor.potNote.isEmpty() ? "" : ", " + Extractor.potNote) : ""));
                 }
                 if (code != 200 && code != 206) throw new Exception("Server answered " + code);
                 long before = pos;
