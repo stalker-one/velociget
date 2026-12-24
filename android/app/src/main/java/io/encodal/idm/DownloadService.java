@@ -59,8 +59,6 @@ public class DownloadService extends Service {
             if (intent.getStringExtra("name") != null) it.name = intent.getStringExtra("name");
             it.hls = intent.getBooleanExtra("hls", false);
             if (intent.getStringExtra("thumb") != null) it.thumb = intent.getStringExtra("thumb");
-            if (intent.getStringExtra("page") != null) it.page = intent.getStringExtra("page");
-            History.add(this, "Download", intent.getStringExtra("name"), it.page != null && !it.page.isEmpty() ? it.page : intent.getStringExtra("url"));
             it.priv = intent.getBooleanExtra("priv", false);
             it.gallery = intent.getBooleanExtra("gallery", Gallery.on(this));
             if (intent.getStringExtra("chan") != null) it.chan = intent.getStringExtra("chan");

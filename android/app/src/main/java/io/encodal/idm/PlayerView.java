@@ -172,10 +172,6 @@ public class PlayerView extends SurfaceView {
                     }
                     @Override public void onPlayerError(PlaybackException e) {
                         lastError = e.getErrorCodeName() + (e.getCause() != null ? " · " + e.getCause().getClass().getSimpleName() + ": " + e.getCause().getMessage() : "");
-                        if (e.getCause() instanceof androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException) {
-                            androidx.media3.datasource.DataSpec ds = ((androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException) e.getCause()).dataSpec;
-                            lastError += " at " + (ds.position >> 20) + " MB" + (ds.uri.getQueryParameter("range") != null ? " (range " + ds.uri.getQueryParameter("range") + ")" : "");
-                        }
                         // a hardware decoder that refuses a file (4K / 1440p H.264 / HEVC, or still busy after the previous video): try once more with FFmpeg
                         if (!swVideo && restartsLeft > 0 && lastUri != null) {
                             restartsLeft--;

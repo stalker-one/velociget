@@ -32,8 +32,6 @@ final class Item {
     volatile boolean priv;        // saved inside the app only (YouTube shortcut)
     volatile long auxDone, auxTotal; // sound track fetched next to the picture track
     volatile boolean audioReady;
-    volatile String page = "";    // the web page this came from; used to fetch fresh stream links when YouTube's links expire
-    volatile long refreshedAt;
     volatile String headers = ""; // extra request headers (cookies, referer) needed by some sites
     volatile long[] segStart;
     volatile long[] segEnd;
@@ -71,7 +69,7 @@ final class Item {
             JSONObject o = new JSONObject();
             o.put("id", id).put("url", url).put("name", name).put("mime", mime).put("total", total)
                     .put("state", state).put("error", error).put("conns", connections).put("resumable", resumable).put("hls", hls)
-                    .put("uri", uri).put("headers", headers).put("audioUrl", audioUrl).put("audioHeaders", audioHeaders).put("created", created).put("finished", finishedAt).put("list", list).put("lthumb", listThumb).put("ep", ep).put("thumb", thumb).put("priv", priv).put("gal", gallery).put("chan", chan).put("diag", diag).put("page", page);
+                    .put("uri", uri).put("headers", headers).put("audioUrl", audioUrl).put("audioHeaders", audioHeaders).put("created", created).put("finished", finishedAt).put("list", list).put("lthumb", listThumb).put("ep", ep).put("thumb", thumb).put("priv", priv).put("gal", gallery).put("chan", chan).put("diag", diag);
             if (segStart != null && segPos != null) {
                 JSONArray a = new JSONArray(), b = new JSONArray(), c = new JSONArray();
                 for (int i = 0; i < segStart.length; i++) { a.put(segStart[i]); b.put(segEnd[i]); c.put(segPos.get(i)); }
@@ -108,7 +106,6 @@ final class Item {
             it.priv = o.optBoolean("priv");
             it.chan = o.optString("chan");
             it.diag = o.optString("diag");
-            it.page = o.optString("page");
             if (o.has("ss")) {
                 JSONArray a = o.getJSONArray("ss"), b = o.getJSONArray("se"), c = o.getJSONArray("sp");
                 int n = a.length();

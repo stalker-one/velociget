@@ -30,13 +30,6 @@ final class Resolver {
         return url.toLowerCase(Locale.US).matches("^https?://([^/]*\\.)?(" + SITES + ").*");
     }
 
-    /** MovieBox pages only show a short trailer: a result whose files are all small is not the movie. */
-    private static boolean weak(Extractor.Info in, boolean mb) {
-        if (!mb || in == null || in.fmts.isEmpty()) return false;
-        for (Extractor.Fmt f : in.fmts) if (f.hls || f.size <= 0 || f.size >= 15L * 1024 * 1024) return false;
-        return true;
-    }
-
     private static boolean youtube(String url) {
         return url.toLowerCase(Locale.US).matches("^https?://([^/]*\\.)?(youtube\\.com|youtu\\.be).*");
     }
@@ -68,17 +61,17 @@ final class Resolver {
             if (!pyDone && py.isDone()) {
                 pyDone = true;
                 try { pyRes = py.get(); } catch (Exception e) { pyErr = e; }
-                if (pyRes != null && !pyRes.fmts.isEmpty() && !tt && !weak(pyRes, mb)) { st.cancel(true); return pyRes; }
+                if (pyRes != null && !pyRes.fmts.isEmpty() && !tt) { st.cancel(true); return pyRes; }
             }
             if (!stDone && st.isDone()) {
                 stDone = true;
                 stAt = now;
                 try { stRes = st.get(); } catch (Exception e) { stErr = e; }
             }
-            if (tt && pyDone && !stDone && pyRes != null && !pyRes.fmts.isEmpty() && !weak(pyRes, mb) && now - t0 > (mb ? 32000 : 9000)) return pyRes;
-            if (tt && pyDone && stDone && (stRes == null || stRes.fmts.isEmpty() || weak(stRes, mb)) && pyRes != null && !pyRes.fmts.isEmpty() && !weak(pyRes, mb)) return pyRes;
+            if (tt && pyDone && !stDone && pyRes != null && !pyRes.fmts.isEmpty() && now - t0 > (mb ? 32000 : 9000)) return pyRes;
+            if (tt && pyDone && stDone && (stRes == null || stRes.fmts.isEmpty()) && pyRes != null && !pyRes.fmts.isEmpty()) return pyRes;
             if (stRes != null && stRes.direct) { py.cancel(true); return stRes; }
-            if (stRes != null && !stRes.fmts.isEmpty() && !weak(stRes, mb)) {
+            if (stRes != null && !stRes.fmts.isEmpty()) {
                 // the built-in answer is good enough once yt-dlp had a short head start (YouTube: let yt-dlp finish, it lists more qualities)
                 boolean merged = false;
                 for (Extractor.Fmt f : stRes.fmts) if (!f.audioUrl.isEmpty()) { merged = true; break; }
@@ -88,7 +81,6 @@ final class Resolver {
                 if (pyDone || (rich && now - stAt > (yt ? 0 : 1500)) || now - stAt > 6000) { py.cancel(true); return stRes; }
             }
             if (pyDone && stDone) break;
-            if (mb && stDone && weak(stRes, mb) && pyDone) break;
             if (now - t0 > 40000) break;
             Thread.sleep(40);
         }

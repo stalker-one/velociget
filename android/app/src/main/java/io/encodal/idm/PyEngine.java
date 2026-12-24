@@ -61,33 +61,9 @@ final class PyEngine {
             h.disconnect();
         }
         if (tmp.length() < 500_000) { tmp.delete(); throw new Exception("Update file looks wrong"); }
-        // the download is a single-file program: a script line sits in front of the zip data, which Python's loader rejects
-        // ("bad local file header"). Repack it as a plain zip that starts at byte 0.
-        File packed = new File(c.getFilesDir(), "yt-dlp-update.new");
-        try (java.util.zip.ZipFile zf = new java.util.zip.ZipFile(tmp);
-             java.util.zip.ZipOutputStream zo = new java.util.zip.ZipOutputStream(new FileOutputStream(packed))) {
-            java.util.Enumeration<? extends java.util.zip.ZipEntry> en = zf.entries();
-            byte[] b = new byte[32768];
-            while (en.hasMoreElements()) {
-                java.util.zip.ZipEntry e = en.nextElement();
-                if (e.isDirectory()) continue;
-                zo.putNextEntry(new java.util.zip.ZipEntry(e.getName()));
-                try (InputStream in = zf.getInputStream(e)) {
-                    int n;
-                    while ((n = in.read(b)) > 0) zo.write(b, 0, n);
-                }
-                zo.closeEntry();
-            }
-        } catch (Exception e) {
-            packed.delete();
-            tmp.delete();
-            throw new Exception("Update file looks wrong");
-        }
-        tmp.delete();
-        if (packed.length() < 500_000) { packed.delete(); throw new Exception("Update file looks wrong"); }
         File dst = new File(c.getFilesDir(), "yt-dlp-update.zip");
         if (dst.exists()) dst.delete();
-        if (!packed.renameTo(dst)) throw new Exception("Cannot save the update");
+        if (!tmp.renameTo(dst)) throw new Exception("Cannot save the update");
     }
 
     /** Cookies from the in-app sign-in browser, written in the format yt-dlp reads. */

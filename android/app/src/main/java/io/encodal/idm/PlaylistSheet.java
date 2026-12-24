@@ -306,7 +306,6 @@ final class PlaylistSheet {
                             .putExtra("headers", headers).putExtra("name", pick.name)
                             .putExtra("list", listTitle).putExtra("lthumb", listThumb).putExtra("ep", i + 1).putExtra("thumb", e.optString("thumb"));
                     s.putExtra("chan", listChan);
-                    if (e.optString("url").startsWith("http")) s.putExtra("page", e.optString("url"));
                     if (priv) s.putExtra("priv", true);
                     if (!pick.audioUrl.isEmpty()) s.putExtra("audio", pick.audioUrl).putExtra("audioHeaders", pick.audioHeaders);
                     if (pick.hls) s.putExtra("hls", true);

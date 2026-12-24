@@ -250,15 +250,6 @@ public class BrowserActivity extends Activity {
                 if (!hookJs.isEmpty() && isWeb(u)) v.evaluateJavascript(hookJs, null);
                 rememberTitle();
                 readTikTok(u);
-                try {
-                    if (isWeb(u)) {
-                        android.net.Uri pu = android.net.Uri.parse(u);
-                        String host = pu.getHost() == null ? "" : pu.getHost();
-                        String q = host.contains("google.") || host.contains("bing.com") || host.contains("duckduckgo.com") ? pu.getQueryParameter("q") : null;
-                        if (q != null && !q.isEmpty()) History.add(BrowserActivity.this, "Search", q, u);
-                        else if (!u.startsWith("https://www.google.com") ) History.add(BrowserActivity.this, "Visited", v.getTitle(), u);
-                    }
-                } catch (Throwable ignored) { }
             }
         });
         root.addView(wv, new LinearLayout.LayoutParams(-1, 0, 1));

@@ -364,25 +364,12 @@ class Ico extends TextView {
                 c.drawLine(cx - s * .15f, cy - s * .3f, cx + s * .3f, cy, p);
                 c.drawLine(cx + s * .3f, cy, cx - s * .15f, cy + s * .3f, p);
                 break;
-            case RESTORE: {
-                // the usual "restore" picture: a circular arrow going back, with clock hands inside
-                float r = s * .82f, ccy = cy + s * .02f;
-                c.drawArc(new RectF(cx - r, ccy - r, cx + r, ccy + r), 210, 300, false, p);
-                double th = Math.toRadians(210);
-                float px = (float) (cx + r * Math.cos(th)), py = (float) (ccy + r * Math.sin(th));
-                float dx = (float) Math.sin(th), dy = (float) -Math.cos(th);   // direction of travel, counter-clockwise
-                float nx = -dy, ny = dx;
-                float tx = px + dx * s * .38f, ty = py + dy * s * .38f;
+            case RESTORE:
+                c.drawArc(new RectF(cx - s * .8f, cy - s * .6f, cx + s * .8f, cy + s * 1.0f), 200, 280, false, p);
                 path.reset();
-                path.moveTo(tx - dx * s * .5f + nx * s * .42f, ty - dy * s * .5f + ny * s * .42f);
-                path.lineTo(tx, ty);
-                path.lineTo(tx - dx * s * .5f - nx * s * .42f, ty - dy * s * .5f - ny * s * .42f);
-                c.drawPath(path, p);
-                path.reset();
-                path.moveTo(cx, ccy - s * .42f); path.lineTo(cx, ccy); path.lineTo(cx + s * .32f, ccy + s * .22f);
+                path.moveTo(cx - s * .95f, cy - s * .75f); path.lineTo(cx - s * .75f, cy - s * .15f); path.lineTo(cx - s * .2f, cy - s * .5f);
                 c.drawPath(path, p);
                 break;
-            }
             case SELECT:
                 c.drawRoundRect(new RectF(cx - s * .8f, cy - s * .8f, cx + s * .8f, cy + s * .8f), s * .25f, s * .25f, p);
                 path.reset();

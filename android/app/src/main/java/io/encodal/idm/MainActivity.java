@@ -133,7 +133,7 @@ public class MainActivity extends Activity {
     /** True in the YouTube overlay: only the download sheet shows, closing it returns to YouTube. */
     protected boolean sheetOnly = false;
     private boolean privDl;       // downloads from the YouTube shortcut stay inside the app
-    private String curThumb = "", curChan = "", curPage = "";
+    private String curThumb = "", curChan = "";
 
     @Override
     protected void onNewIntent(Intent i) {
@@ -297,7 +297,6 @@ public class MainActivity extends Activity {
             String u = firstUrl(urlField.getText().toString());
             if (u == null) toast("Paste a link first"); else openDetails(u, false);
         }));
-        row.addView(pill("History", SUB, false, v -> showHistory()));
         LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
         rp.topMargin = dp(8);
         lc.addView(row, rp);
@@ -743,7 +742,6 @@ public class MainActivity extends Activity {
         if (hls) s.putExtra("hls", true);
         if (!curThumb.isEmpty()) s.putExtra("thumb", curThumb);
         if (!curChan.isEmpty()) s.putExtra("chan", curChan);
-        if (!curPage.isEmpty() && url.contains("googlevideo.com")) s.putExtra("page", curPage);
         if (privDl) s.putExtra("priv", true);
         if (ytApp()) s.putExtra("gallery", saveGal);
         startForegroundService(s);
@@ -842,7 +840,6 @@ public class MainActivity extends Activity {
 
     private void openDetails(final String url, final boolean autoStartDirect) {
         if (!ytApp() && !sheetOnly && YtHandoff.isYoutube(url) && YtHandoff.open(this, url)) return;
-        History.add(this, "Opened", "", url);
         curThumb = "";
         curChan = "";
         final LinearLayout box = new LinearLayout(this);
@@ -960,7 +957,7 @@ public class MainActivity extends Activity {
             fl.addView(iv, new android.widget.FrameLayout.LayoutParams(-1, -1));
             android.widget.FrameLayout pb = circleBtn(0xFFFFFFFF, Ico.PLAY, 0xFF111111, v -> { if (sheetPlay != null) sheetPlay.run(); else toast("Still reading the qualities…"); });
             android.widget.FrameLayout.LayoutParams pp = new android.widget.FrameLayout.LayoutParams(dp(52), dp(52), Gravity.CENTER);
-            if (!ytApp()) fl.addView(pb, pp);   // the YouTube Downloader app is for downloading: no preview button
+            fl.addView(pb, pp);
             head.addView(fl, new LinearLayout.LayoutParams(-1, dp(150)));
         }
         TextView title = text(in.title.isEmpty() ? in.url : in.title, 17, TXT, true);
@@ -1036,46 +1033,6 @@ public class MainActivity extends Activity {
         return t;
     }
 
-    private void showHistory() {
-        final List<History.Entry> l = History.list(this);
-        final LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(16), dp(12), dp(16), dp(8));
-        final AlertDialog[] dlg = new AlertDialog[1];
-        if (l.isEmpty()) {
-            box.addView(text("Nothing here yet. Links you open, downloads you start, pages you visit and searches you make are listed here.", 13, SUB, false));
-        } else {
-            ScrollView sv = new ScrollView(this);
-            LinearLayout col = new LinearLayout(this);
-            col.setOrientation(LinearLayout.VERTICAL);
-            java.text.DateFormat df = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT);
-            for (final History.Entry e : l) {
-                LinearLayout r = new LinearLayout(this);
-                r.setOrientation(LinearLayout.VERTICAL);
-                r.setPadding(0, dp(8), 0, dp(8));
-                TextView tt = text(e.text, 14, TXT, true);
-                tt.setMaxLines(2);
-                tt.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                r.addView(tt);
-                r.addView(text(e.type + " · " + df.format(new java.util.Date(e.time)), 11, SUB, false));
-                r.setOnClickListener(v -> {
-                    if (dlg[0] != null) dlg[0].dismiss();
-                    if (e.type.equals("Search") || e.url.isEmpty()) { startActivity(new Intent(this, BrowserActivity.class).putExtra("url", e.url.isEmpty() ? "https://www.google.com/search?q=" + Uri.encode(e.text) : e.url)); return; }
-                    urlField.setText(e.url);
-                    urlField.setSelection(e.url.length());
-                    if (e.type.equals("Opened") || e.type.equals("Download")) openDetails(e.url, false);
-                    else startActivity(new Intent(this, BrowserActivity.class).putExtra("url", e.url));
-                });
-                col.addView(r);
-            }
-            sv.addView(col);
-            box.addView(sv, new LinearLayout.LayoutParams(-1, dp(420)));
-        }
-        AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle("History").setView(box).setPositiveButton("Close", null);
-        if (!l.isEmpty()) b.setNeutralButton("Clear all", (d, w) -> { History.clear(this); toast("History cleared"); });
-        dlg[0] = b.show();
-    }
-
     private void fillBody(LinearLayout body, final AlertDialog dlg, final Extractor.Info in) {
         body.removeAllViews();
         String noteText = in.note;
@@ -1111,7 +1068,6 @@ public class MainActivity extends Activity {
 
         curThumb = in.thumb == null ? "" : in.thumb;
         curChan = in.uploader == null ? "" : in.uploader;
-        curPage = in.url == null ? "" : in.url;
         if (!in.fmts.isEmpty()) {
             boolean vids = false;
             for (Extractor.Fmt f : in.fmts) if (f.video && !f.mime.startsWith("image/")) { vids = true; break; }
@@ -1289,29 +1245,10 @@ public class MainActivity extends Activity {
         return bar;
     }
 
-    /**
-     * YouTube serves only the first part of a stream at once (a limit of roughly half a minute of video, growing as time goes by).
-     * A WebM file keeps its index at the very end, far beyond that, so the player waits on a blank screen. MP4 keeps it at the start:
-     * for the preview use the MP4 of the same video (the highest one not above the chosen height). The download is not changed.
-     */
-    private Extractor.Fmt previewPick(Extractor.Info in, Extractor.Fmt f) {
-        if (f == null || !f.video || f.hls || f.url == null || !Segmented.googlevideo(f.url) || !f.ext.matches("webm|mkv")) return f;
-        int h = heightOfLabel(f.label);
-        Extractor.Fmt best = null, low = null;
-        for (Extractor.Fmt a : in.fmts) {
-            if (!a.video || a.hls || a.url == null || !Segmented.googlevideo(a.url) || a.audioUrl.isEmpty() || !a.ext.matches("mp4|m4v")) continue;
-            int ah = heightOfLabel(a.label);
-            if (ah <= h) { if (best == null || ah > heightOfLabel(best.label)) best = a; }
-            else if (low == null || ah < heightOfLabel(low.label)) low = a;
-        }
-        return best != null ? best : low != null ? low : f;
-    }
-
     private void previewFmt(Extractor.Info in, Extractor.Fmt f) {
         if (f == null || f.hls) { toast("Preview is not available for this one"); return; }
-        Extractor.Fmt p = previewPick(in, f);
-        Extractor.Fmt s2 = soundFor(in, p);
-        openPreview(p.url, p.headers, p.mime, p.name, s2 != null ? s2.url : p.audioUrl);
+        Extractor.Fmt s2 = soundFor(in, f);
+        openPreview(f.url, f.headers, f.mime, f.name, s2 != null ? s2.url : f.audioUrl);
     }
 
     private void startPicked(AlertDialog dlg, Extractor.Info in, Extractor.Fmt f) {
@@ -1385,7 +1322,7 @@ public class MainActivity extends Activity {
             sub.setEllipsize(android.text.TextUtils.TruncateAt.END);
             tx.addView(sub);
             cell.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
-            if (!f.hls && !ytApp()) cell.addView(circleBtn(0xFFFFFFFF, Ico.PLAY, 0xFF111111, v -> previewFmt(in, f)), new LinearLayout.LayoutParams(dp(24), dp(24)));
+            if (!f.hls) cell.addView(circleBtn(0xFFFFFFFF, Ico.PLAY, 0xFF111111, v -> previewFmt(in, f)), new LinearLayout.LayoutParams(dp(24), dp(24)));
             cell.setOnClickListener(v -> { picked[0] = f; sheetPick = f; for (Runnable r : paint) r.run(); });
             paint.add(() -> {
                 boolean on = picked[0] == f;
@@ -1434,7 +1371,7 @@ public class MainActivity extends Activity {
             }
             LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(dp(32), dp(32));
             pl.leftMargin = dp(2);
-            if (!ytApp()) row.addView(circleBtn(dark ? 0xFF2A3A5C : 0xFFEDEFF3, Ico.PLAY, TXT, v -> previewFmt(in, f)), pl);
+            row.addView(circleBtn(dark ? 0xFF2A3A5C : 0xFFEDEFF3, Ico.PLAY, TXT, v -> previewFmt(in, f)), pl);
             row.setOnClickListener(v -> { picked[0] = f; sheetPick = f; for (Runnable r : paint) r.run(); });
             paint.add(() -> {
                 boolean on = picked[0] == f;
@@ -1705,8 +1642,9 @@ public class MainActivity extends Activity {
             if (f.video && !ytLang.isEmpty() && !f.audioUrl.isEmpty()) det += " · " + langName(ytLang);
             tx.addView(text(det, 12, SUB, false));
             LinearLayout links = new LinearLayout(this);
-            if (!f.hls && !ytApp() && previewable(f.mime, f.ext)) links.addView(link("▶ Preview", PRIMARY, v -> {
-                previewFmt(in, f);
+            if (!f.hls && previewable(f.mime, f.ext)) links.addView(link("▶ Preview", PRIMARY, v -> {
+                Extractor.Fmt s2 = soundFor(in, f);
+                openPreview(f.url, f.headers, f.mime, f.name, s2 != null ? s2.url : f.audioUrl);
             }));
             links.addView(link("Copy URL", SUB, v -> copy("Direct URL", f.url)));
             tx.addView(links);
@@ -1746,11 +1684,11 @@ public class MainActivity extends Activity {
             n.add(title == null ? "" : title);
             startActivity(new Intent(this, YtPlayerActivity.class).putStringArrayListExtra("uris", u).putStringArrayListExtra("names", n)
                     .putStringArrayListExtra("thumbs", new java.util.ArrayList<>(java.util.Collections.singletonList(uri != null && uri.startsWith("http") && curThumb != null ? curThumb : "")))
-                    .putExtra("headers", headers == null ? "" : headers).putExtra("audio_uri", audio == null ? "" : audio).putExtra("page", curPage));
+                    .putExtra("headers", headers == null ? "" : headers).putExtra("audio_uri", audio == null ? "" : audio));
             return;
         }
         startActivity(new Intent(this, PreviewActivity.class).putExtra("audio_uri", audio == null ? "" : audio).putExtra("uri", uri).putExtra("headers", headers == null ? "" : headers)
-                .putExtra("mime", mime == null ? "" : mime).putExtra("title", title == null ? "" : title).putExtra("page", curPage));
+                .putExtra("mime", mime == null ? "" : mime).putExtra("title", title == null ? "" : title));
     }
 
     private void copy(String what, String text) {
