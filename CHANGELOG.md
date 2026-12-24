@@ -1,3 +1,6 @@
+## 0.46.0 (Android)
+- Put back the YouTube request code of version 0.40: the same player types asked all at once, the same request headers (with Origin), and the original range= way of reading the preview stream. Removed the changes of 0.41, 0.43, 0.44 and 0.45 (header removal, Range header, player-type order, proof-of-origin token). Preview and download went wrong after those changes. The fresh-link retry on 403 from 0.42 stays.
+
 ## 0.45.0 (Android)
 - YouTube 403 on preview and download (stops after a few MB, or fails at once): YouTube now refuses app-style stream links unless the request carries a "proof of origin" token. The app now makes that token itself by running YouTube's own check script in a hidden page (the way NewPipe does), tests with a real request past the first megabyte whether the link works plain, with a visitor token or with a video token, and uses the one that works. Error messages now also show the token state ("token: ready / failed at …") so a failure can be diagnosed.
 

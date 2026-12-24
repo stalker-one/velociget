@@ -747,7 +747,6 @@ final class Extractor {
         // (ANDROID_VR, IOS, TV, embedded, Android) and keep the first answer that really has streams
         String[][] clients = {
             {"ANDROID_VR", "1.60.19", "28", YT_UA, "Oculus", "Quest 3", "12L", "32"},
-            {"ANDROID_VR", "1.65.10", "28", "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip", "Oculus", "Quest 3", "12L", "32"},
             {"IOS", "19.45.4", "5", "com.google.ios.youtube/19.45.4 (iPhone16,2; U; CPU iOS 18_1_0 like Mac OS X;)", "Apple", "iPhone16,2", "18.1.0.22B83", "0"},
             {"TVHTML5_SIMPLY_EMBEDDED_PLAYER", "2.0", "85", "Mozilla/5.0 (PlayStation; PlayStation 4/12.00) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.4 Safari/605.1.15", "", "", "", "0"},
             {"WEB_EMBEDDED_PLAYER", "1.20241201.00.00", "56", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36", "", "", "", "0"},
@@ -755,18 +754,10 @@ final class Extractor {
         };
         // ask all of them at the same time and keep the answer with the most picture qualities; if YouTube refuses every one of
         // them (it flags some networks), start over once with a brand-new visitor identity
-        // IOS, ANDROID and TV links need a "PO token" now: they play for a few MB and then get HTTP 403. Only the VR app and the embedded
-        // web player give links that work without one, so those are asked first; the others are the last resort when those are refused.
-        String[][] good = {clients[0], clients[1], clients[4]};
-        String[][] rest = {clients[2], clients[3], clients[5]};
-        Object[] best = askAll(good, id, VISITOR);
+        Object[] best = askAll(clients, id, VISITOR);
         if (best == null || (Integer) best[2] <= 0) {
-            Object[] again = askAll(good, id, visitor(true));
+            Object[] again = askAll(clients, id, visitor(true));
             if (again != null && (best == null || (Integer) again[2] > (Integer) best[2])) best = again;
-        }
-        if (best == null || (Integer) best[2] <= 0) {
-            Object[] last = askAll(rest, id, VISITOR);
-            if (last != null && (best == null || (Integer) last[2] > (Integer) best[2])) best = last;
         }
         if ((best == null || (Integer) best[2] <= 0) && pageAsk != null) {
             // last resort: the same question from inside the signed-in YouTube page
@@ -851,71 +842,8 @@ final class Extractor {
         for (Fmt a : auds) if (seen.add(a.label + a.ext)) audRows.add(a);
         in.fmts.addAll(rows);
         in.fmts.addAll(audRows);
-        applyPot(in, j, id);
         if (in.fmts.isEmpty()) in.note = "YouTube did not return downloadable streams for this video.";
     }
-
-    // ---- proof-of-origin token: YouTube refuses (403) app-style stream links that do not carry one ----
-
-    private static String withPot(String url, String pot) {
-        if (url == null || url.isEmpty() || pot.isEmpty() || !Segmented.googlevideo(url) || url.contains("&pot=") || url.contains("?pot=")) return url;
-        try { return url + "&pot=" + java.net.URLEncoder.encode(pot, "UTF-8"); } catch (Exception e) { return url; }
-    }
-
-    /** Does this link still answer a request that lies past the first megabyte (where links without a token get cut off)? */
-    private static boolean pastFirstMb(String url, String headers, long clen) {
-        try {
-            long from = Math.min(1_600_000L, Math.max(0, clen - 4096));
-            java.net.HttpURLConnection c = Segmented.open(url, from, from + 1023, 4, headers);
-            int code = c.getResponseCode();
-            if (code == 206 || code == 200) { try (java.io.InputStream is = c.getInputStream()) { is.read(new byte[256]); } }
-            c.disconnect();
-            return code == 206 || code == 200;
-        } catch (Throwable e) { return false; }
-    }
-
-    private static void applyPot(final Info in, JSONObject answer, final String id) {
-        try {
-            Fmt test = null;
-            for (Fmt f : in.fmts) if (f.url != null && Segmented.googlevideo(f.url) && f.url.contains("clen=")) { test = f; break; }
-            if (test == null) return;
-            Matcher m = Pattern.compile("[?&]clen=(\\d+)").matcher(test.url);
-            long clen = m.find() ? Long.parseLong(m.group(1)) : 0;
-            if (clen < 1_800_000L) return;                       // too small to tell: leave it
-            String vd = "";
-            JSONObject rc = answer == null ? null : answer.optJSONObject("responseContext");
-            if (rc != null) vd = rc.optString("visitorData");
-            if (vd.isEmpty()) vd = VISITOR;
-            final String vdf = vd;
-            final Fmt t = test;
-            final long cl = clen;
-            // three tries at once: the link as it is, with a token for the visitor identity, with a token for the video
-            java.util.concurrent.ExecutorService px = java.util.concurrent.Executors.newFixedThreadPool(3);
-            java.util.concurrent.Future<Boolean> plain = px.submit(() -> pastFirstMb(t.url, t.headers, cl));
-            java.util.concurrent.Future<String[]> byVisitor = px.submit(() -> {
-                String tok = PoToken.get(vdf, 6000);
-                return new String[]{tok, tok.isEmpty() ? "false" : String.valueOf(pastFirstMb(withPot(t.url, tok), t.headers, cl))};
-            });
-            java.util.concurrent.Future<String[]> byVideo = px.submit(() -> {
-                String tok = PoToken.get(id, 6000);
-                return new String[]{tok, tok.isEmpty() ? "false" : String.valueOf(pastFirstMb(withPot(t.url, tok), t.headers, cl))};
-            });
-            String pick = "";
-            try {
-                if (plain.get(9, java.util.concurrent.TimeUnit.SECONDS)) pick = "";
-                else {
-                    String[] a = byVisitor.get(9, java.util.concurrent.TimeUnit.SECONDS), b = byVideo.get(9, java.util.concurrent.TimeUnit.SECONDS);
-                    pick = a[1].equals("true") ? a[0] : b[1].equals("true") ? b[0] : "";
-                    if (pick.isEmpty()) potNote = "no token accepted (" + PoToken.status() + ")"; else potNote = "token ok";
-                }
-            } finally { px.shutdownNow(); }
-            if (pick.isEmpty()) return;
-            for (Fmt f : in.fmts) { f.url = withPot(f.url, pick); f.audioUrl = withPot(f.audioUrl, pick); }
-        } catch (Throwable ignored) { }
-    }
-
-    /** What the last token attempt did, for error messages. */
-    static volatile String potNote = "";
 
     /** Set by the YouTube screen: asks YouTube's player service from inside the signed-in page. Returns the raw answer or null. */
     interface PageAsk { String ask(String url, String clientName, String clientVersion, String body); }
@@ -969,7 +897,7 @@ final class Extractor {
     /** One question to the YouTube player service as one particular app. Returns {json, headers, score}; score = number of picture qualities with a direct link. */
     private static Object[] askClient(String[] c, String id, String visitorData) {
         try {
-            JSONObject client = new JSONObject().put("clientName", c[0]).put("clientVersion", c[1]).put("hl", "en").put("gl", "US");
+            JSONObject client = new JSONObject().put("clientName", c[0]).put("clientVersion", c[1]).put("hl", "en");
             if (!visitorData.isEmpty()) client.put("visitorData", visitorData);
             if (!c[4].isEmpty()) client.put("deviceMake", c[4]).put("deviceModel", c[5]);
             if (!c[0].startsWith("TV") && !c[0].startsWith("WEB")) client.put("osName", c[0].equals("IOS") ? "iOS" : "Android").put("osVersion", c[6]);
@@ -977,7 +905,7 @@ final class Extractor {
             JSONObject ctx = new JSONObject().put("client", client);
             if (c[0].contains("EMBEDDED")) ctx.put("thirdParty", new JSONObject().put("embedUrl", "https://www.youtube.com/watch?v=" + id));
             JSONObject body = new JSONObject().put("context", ctx).put("videoId", id).put("contentCheckOk", true).put("racyCheckOk", true);
-            String h = "User-Agent: " + c[3] + "\nX-YouTube-Client-Name: " + c[2] + "\nX-YouTube-Client-Version: " + c[1] + (c[0].contains("WEB") || c[0].startsWith("TV") ? "\nOrigin: https://www.youtube.com" : "") + (visitorData.isEmpty() ? "" : "\nX-Goog-Visitor-Id: " + visitorData);
+            String h = "User-Agent: " + c[3] + "\nX-YouTube-Client-Name: " + c[2] + "\nX-YouTube-Client-Version: " + c[1] + "\nOrigin: https://www.youtube.com" + (visitorData.isEmpty() ? "" : "\nX-Goog-Visitor-Id: " + visitorData);
             Resp r = fetch("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", h, true, false, body.toString());
             if (r.body == null) return null;
             JSONObject cand = new JSONObject(new String(r.body, "UTF-8"));

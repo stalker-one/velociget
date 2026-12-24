@@ -63,8 +63,8 @@ final class YtChunked implements DataSource {
 
     private void openPiece() throws IOException {
         long ask = end == C.LENGTH_UNSET ? CHUNK : Math.min(CHUNK, end - pos);
-        // a normal "Range" header, exactly like the downloader sends (the extra "range=" address parameter gets HTTP 403 on these links)
-        upstream.open(new DataSpec.Builder().setUri(base).setPosition(pos).setLength(ask).setFlags(spec.flags).setHttpRequestHeaders(spec.httpRequestHeaders).setKey(spec.key).build());
+        Uri u = base.buildUpon().appendQueryParameter("range", pos + "-" + (pos + ask - 1)).build();
+        upstream.open(new DataSpec.Builder().setUri(u).setFlags(spec.flags).setHttpRequestHeaders(spec.httpRequestHeaders).setKey(spec.key).build());
         chunkAsked = ask;
         chunkLeft = ask;
         opened = true;
