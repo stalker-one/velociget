@@ -1,3 +1,6 @@
+## 0.45.0 (Android)
+- YouTube 403 on preview and download (stops after a few MB, or fails at once): YouTube now refuses app-style stream links unless the request carries a "proof of origin" token. The app now makes that token itself by running YouTube's own check script in a hidden page (the way NewPipe does), tests with a real request past the first megabyte whether the link works plain, with a visitor token or with a video token, and uses the one that works. Error messages now also show the token state ("token: ready / failed at …") so a failure can be diagnosed.
+
 ## 0.44.0 (Android)
 - YouTube preview and download stopping with HTTP 403 (download stuck part-way, preview fails at 0:00): YouTube now wants a "PO token" for links from its iPhone, Android and TV player types, so those links play a few MB and are then refused. The app took whichever player type answered first, often one of those. It now asks only the VR app and the embedded web player (their links need no token) and uses the others only if both are refused.
 
