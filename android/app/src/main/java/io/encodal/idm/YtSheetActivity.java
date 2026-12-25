@@ -16,6 +16,13 @@ public class YtSheetActivity extends MainActivity {
 
     private boolean back2yt;
 
+    @Override
+    protected void sheetHandoff() {
+        back2yt = true;   // do not relaunch the YouTube page on top of the player
+        super.finish();
+        overridePendingTransition(0, 0);
+    }
+
     /** Closing the sheet always lands on the YouTube page, never on the home screen (also after a preview player was opened from it). */
     @Override
     public void finish() {

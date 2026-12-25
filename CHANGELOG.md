@@ -1,3 +1,6 @@
+## 0.63.0 (Android)
+- YouTube Downloader: the download sheet closes when a preview starts, so one back press from the player returns to the YouTube page and can never close the app.
+
 ## 0.62.0 (Android)
 - Once, on first start: removes an old downloaded yt-dlp update file left by earlier versions, so YouTube starts with the same built-in engine as a fresh 0.35 install.
 
