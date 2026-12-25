@@ -1,3 +1,6 @@
+## 0.62.0 (Android)
+- Once, on first start: removes an old downloaded yt-dlp update file left by earlier versions, so YouTube starts with the same built-in engine as a fresh 0.35 install.
+
 ## 0.61.0 (Android)
 - Closing the download sheet or the preview player now goes back to the YouTube page with a "go back to" launch (clears the screens above it), so it can no longer end on the home screen.
 

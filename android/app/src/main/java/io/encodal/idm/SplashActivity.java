@@ -24,6 +24,14 @@ public class SplashActivity extends Activity implements SurfaceHolder.Callback {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        try {   // once: drop an old downloaded yt-dlp update left by earlier versions, so the app starts like a fresh install
+            android.content.SharedPreferences sp = getSharedPreferences("idm_fresh", MODE_PRIVATE);
+            if (!sp.getBoolean("upd62", false)) {
+                new java.io.File(getFilesDir(), "yt-dlp-update.zip").delete();
+                new java.io.File(getFilesDir(), "yt-dlp-update.tmp").delete();
+                sp.edit().putBoolean("upd62", true).apply();
+            }
+        } catch (Throwable ignored) { }
         if (getResources().getBoolean(R.bool.is_youtube)) { done = false; next(); return; }   // stand-alone YouTube app: straight in
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getWindow().setStatusBarColor(Color.BLACK);
