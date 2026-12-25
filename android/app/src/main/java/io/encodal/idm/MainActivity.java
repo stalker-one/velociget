@@ -297,6 +297,7 @@ public class MainActivity extends Activity {
             String u = firstUrl(urlField.getText().toString());
             if (u == null) toast("Paste a link first"); else openDetails(u, false);
         }));
+        row.addView(pill("History", SUB, false, v -> showHistory()));
         LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
         rp.topMargin = dp(8);
         lc.addView(row, rp);
@@ -745,6 +746,29 @@ public class MainActivity extends Activity {
         if (privDl) s.putExtra("priv", true);
         if (ytApp()) s.putExtra("gallery", saveGal);
         startForegroundService(s);
+        askBackground();
+    }
+
+    /** Once: ask Android not to stop downloads when the app is in the background or the screen is off. */
+    private void askBackground() {
+        try {
+            android.content.SharedPreferences sp = getSharedPreferences("idm_bg", MODE_PRIVATE);
+            android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+            if (pm.isIgnoringBatteryOptimizations(getPackageName()) || sp.getBoolean("asked", false)) return;
+            sp.edit().putBoolean("asked", true).apply();
+            startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())));
+        } catch (Throwable ignored) { }
+    }
+
+    private long lastBack;
+
+    @Override
+    public void onBackPressed() {
+        if (sheetOnly) { super.onBackPressed(); return; }
+        long now = System.currentTimeMillis();
+        if (now - lastBack < 2000) { super.onBackPressed(); return; }
+        lastBack = now;
+        toast("Press back again to close the app");
     }
 
     private void resume(Item it) {
@@ -840,6 +864,7 @@ public class MainActivity extends Activity {
 
     private void openDetails(final String url, final boolean autoStartDirect) {
         if (!ytApp() && !sheetOnly && YtHandoff.isYoutube(url) && YtHandoff.open(this, url)) return;
+        History.add(this, "Opened", "", url);
         curThumb = "";
         curChan = "";
         final LinearLayout box = new LinearLayout(this);
@@ -1031,6 +1056,46 @@ public class MainActivity extends Activity {
         t.setPadding(0, dp(6), dp(14), dp(2));
         t.setOnClickListener(l);
         return t;
+    }
+
+    private void showHistory() {
+        final List<History.Entry> l = History.list(this);
+        final LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(16), dp(12), dp(16), dp(8));
+        final AlertDialog[] dlg = new AlertDialog[1];
+        if (l.isEmpty()) {
+            box.addView(text("Nothing here yet. Links you open, downloads you start, pages you visit and searches you make are listed here.", 13, SUB, false));
+        } else {
+            ScrollView sv = new ScrollView(this);
+            LinearLayout col = new LinearLayout(this);
+            col.setOrientation(LinearLayout.VERTICAL);
+            java.text.DateFormat df = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT);
+            for (final History.Entry e : l) {
+                LinearLayout r = new LinearLayout(this);
+                r.setOrientation(LinearLayout.VERTICAL);
+                r.setPadding(0, dp(8), 0, dp(8));
+                TextView tt = text(e.text, 14, TXT, true);
+                tt.setMaxLines(2);
+                tt.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                r.addView(tt);
+                r.addView(text(e.type + " · " + df.format(new java.util.Date(e.time)), 11, SUB, false));
+                r.setOnClickListener(v -> {
+                    if (dlg[0] != null) dlg[0].dismiss();
+                    if (e.type.equals("Search") || e.url.isEmpty()) { startActivity(new Intent(this, BrowserActivity.class).putExtra("url", e.url.isEmpty() ? "https://www.google.com/search?q=" + Uri.encode(e.text) : e.url)); return; }
+                    urlField.setText(e.url);
+                    urlField.setSelection(e.url.length());
+                    if (e.type.equals("Opened") || e.type.equals("Download")) openDetails(e.url, false);
+                    else startActivity(new Intent(this, BrowserActivity.class).putExtra("url", e.url));
+                });
+                col.addView(r);
+            }
+            sv.addView(col);
+            box.addView(sv, new LinearLayout.LayoutParams(-1, dp(420)));
+        }
+        AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle("History").setView(box).setPositiveButton("Close", null);
+        if (!l.isEmpty()) b.setNeutralButton("Clear all", (d, w) -> { History.clear(this); toast("History cleared"); });
+        dlg[0] = b.show();
     }
 
     private void fillBody(LinearLayout body, final AlertDialog dlg, final Extractor.Info in) {

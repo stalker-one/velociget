@@ -1,3 +1,8 @@
+## 0.58.0 (Android)
+- Added back on top of the 0.35 code (YouTube code untouched): download History, MovieBox full-video fixes, restore icon.
+- Back button: press twice within 2 seconds to close the app.
+- Background downloading: downloads keep the phone awake (CPU and Wi-Fi) and the app asks once to be exempt from battery saving.
+
 ## 0.57.0 (Android)
 - Full restore of the Android app code to version 0.35.0 (the version where YouTube downloads and previews worked). Everything added after 0.35 on Android is removed: YouTube experiments, History, MovieBox fixes, Preview-less YouTube dialog.
 

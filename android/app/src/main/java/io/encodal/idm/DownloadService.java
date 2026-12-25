@@ -32,6 +32,32 @@ public class DownloadService extends Service {
         return null;
     }
 
+    private android.os.PowerManager.WakeLock cpuLock;
+    private android.net.wifi.WifiManager.WifiLock wifiLock;
+
+    /** Keeps the phone awake enough to go on downloading with the screen off or the app in the background. */
+    private void holdLocks() {
+        try {
+            if (cpuLock == null) {
+                cpuLock = ((android.os.PowerManager) getSystemService(POWER_SERVICE)).newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "idm:download");
+                cpuLock.setReferenceCounted(false);
+            }
+            if (!cpuLock.isHeld()) cpuLock.acquire(6 * 3600 * 1000L);
+            if (wifiLock == null) {
+                wifiLock = ((android.net.wifi.WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE)).createWifiLock(android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF, "idm:download");
+                wifiLock.setReferenceCounted(false);
+            }
+            if (!wifiLock.isHeld()) wifiLock.acquire();
+        } catch (Throwable ignored) { }
+    }
+
+    @Override
+    public void onDestroy() {
+        try { if (cpuLock != null && cpuLock.isHeld()) cpuLock.release(); } catch (Throwable ignored) { }
+        try { if (wifiLock != null && wifiLock.isHeld()) wifiLock.release(); } catch (Throwable ignored) { }
+        super.onDestroy();
+    }
+
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         Store.load(this, ITEMS);
@@ -40,6 +66,7 @@ public class DownloadService extends Service {
         nm.createNotificationChannel(new NotificationChannel(CH_PROGRESS, "Download progress", NotificationManager.IMPORTANCE_LOW));
         nm.createNotificationChannel(new NotificationChannel(CH_DONE, "Finished downloads", NotificationManager.IMPORTANCE_DEFAULT));
         startForeground(ID, progress("Starting…", 0, 0), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+        holdLocks();
 
         if (intent != null && ADD.equals(intent.getAction()) && intent.getStringExtra("url") != null) {
             // the same video in the same quality is downloaded once: a second add shows the first one (a failed one is replaced)
@@ -59,6 +86,7 @@ public class DownloadService extends Service {
             if (intent.getStringExtra("name") != null) it.name = intent.getStringExtra("name");
             it.hls = intent.getBooleanExtra("hls", false);
             if (intent.getStringExtra("thumb") != null) it.thumb = intent.getStringExtra("thumb");
+            History.add(this, "Download", intent.getStringExtra("name"), intent.getStringExtra("url"));
             it.priv = intent.getBooleanExtra("priv", false);
             it.gallery = intent.getBooleanExtra("gallery", Gallery.on(this));
             if (intent.getStringExtra("chan") != null) it.chan = intent.getStringExtra("chan");
