@@ -268,6 +268,20 @@ public class YtPlayerActivity extends Activity {
         super.onBackPressed();
     }
 
+    private boolean back2yt;
+
+    /** A single back press from the player never leaves the app: when no other screen is under it, the YouTube page comes up. */
+    @Override
+    public void finish() {
+        if (!back2yt && isTaskRoot() && getResources().getBoolean(R.bool.is_youtube)) {
+            back2yt = true;
+            try {
+                startActivity(new Intent(this, YouTubeActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+            } catch (Throwable ignored) { }
+        }
+        super.finish();
+    }
+
     @Override
     protected void onUserLeaveHint() {
         if (video != null && video.isPlaying() && Build.VERSION.SDK_INT >= 26 && !userPaused && !bgOn) {

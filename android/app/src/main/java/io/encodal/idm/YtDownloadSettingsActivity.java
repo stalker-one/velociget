@@ -186,6 +186,15 @@ public class YtDownloadSettingsActivity extends Activity {
                     build();
                 }).setNegativeButton("Cancel", null).show());
 
+        final LinearLayout cc = row("Clear cache", "Temporary files: " + CacheClear.fmt(CacheClear.size(this)) + ". Downloads and the files you saved stay", YtDownloadsActivity.WHITE);
+        cc.setOnClickListener(v -> new AlertDialog.Builder(this, YtDownloadsActivity.dlg()).setTitle("Clear cache?")
+                .setMessage("Thumbnails, preview files, old update files and leftovers of failed downloads are removed. Running downloads and finished videos are not touched.")
+                .setPositiveButton("Clear", (d, w) -> {
+                    long n = CacheClear.clear(this);
+                    android.widget.Toast.makeText(this, "Cleared " + CacheClear.fmt(n), android.widget.Toast.LENGTH_SHORT).show();
+                    build();
+                }).setNegativeButton("Cancel", null).show());
+
         section("About downloads");
         LinearLayout help = row("Download help", "Answers to downloading questions", YtDownloadsActivity.WHITE);
         help.setOnClickListener(v -> new AlertDialog.Builder(this, YtDownloadsActivity.dlg()).setTitle("Download help")

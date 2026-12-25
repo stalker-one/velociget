@@ -1,3 +1,8 @@
+## 0.60.0 (Android)
+- Settings: new "Clear cache" (temporary files and the old downloaded engine update; running downloads and saved videos stay).
+- "Show downloads in Gallery" is now off by default.
+- Player: one back press never closes the app; if nothing is under the player the YouTube page opens.
+
 ## 0.59.0 (Android)
 - YouTube Downloader: closing the download sheet (also after watching a preview) always returns to the YouTube page instead of leaving the app.
 

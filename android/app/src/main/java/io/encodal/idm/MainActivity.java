@@ -1252,7 +1252,7 @@ public class MainActivity extends Activity {
     private boolean sheetAudOpen;
     private Runnable sheetRedraw, sheetPlay;
     private LinearLayout sheetBottom, sheetDyn;
-    private boolean saveGal = true;
+    private boolean saveGal = false;
     private ScrollView sheetScroll;
 
     private android.widget.FrameLayout circleBtn(int fill, int kind, int icoColor, View.OnClickListener l) {

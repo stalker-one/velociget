@@ -18,7 +18,7 @@ final class Gallery {
 
     static final String KEY = "show_in_gallery";
 
-    static boolean on(Context c) { return Prefs.getBool(c, KEY, true); }
+    static boolean on(Context c) { return Prefs.getBool(c, KEY, false); }
 
     /** Where a new file goes: YouTube Downloader puts videos / music / pictures into Movies / Music / Pictures when "save in Gallery" is on (Gallery apps do not list the Downloads folder). */
     static Object[] target(Context c, String mime, boolean gallery) {
