@@ -1,3 +1,6 @@
+## 0.59.0 (Android)
+- YouTube Downloader: closing the download sheet (also after watching a preview) always returns to the YouTube page instead of leaving the app.
+
 ## 0.58.0 (Android)
 - Added back on top of the 0.35 code (YouTube code untouched): download History, MovieBox full-video fixes, restore icon.
 - Back button: press twice within 2 seconds to close the app.
