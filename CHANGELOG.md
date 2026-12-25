@@ -1,3 +1,6 @@
+## 0.64.0 (Android)
+- YouTube Downloader: on the YouTube page, one back press no longer closes the app. It shows "Press back again to close the app"; a second press within 2 seconds closes it. (IDM By Encodal is unchanged.)
+
 ## 0.63.0 (Android)
 - YouTube Downloader: the download sheet closes when a preview starts, so one back press from the player returns to the YouTube page and can never close the app.
 

@@ -719,8 +719,15 @@ public class YouTubeActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (wv != null && wv.canGoBack()) wv.goBack(); else super.onBackPressed();
+        if (wv != null && wv.canGoBack()) { wv.goBack(); return; }
+        // on the first YouTube page one back press only warns; a second press within 2 seconds closes the app
+        long now = System.currentTimeMillis();
+        if (now - lastBack < 2000) { super.onBackPressed(); return; }
+        lastBack = now;
+        android.widget.Toast.makeText(this, "Press back again to close the app", android.widget.Toast.LENGTH_SHORT).show();
     }
+
+    private long lastBack;
 
     // no onPause on the web view: that is what keeps the sound going when the screen turns off
 
