@@ -276,7 +276,7 @@ public class YtPlayerActivity extends Activity {
         if (!back2yt && isTaskRoot() && getResources().getBoolean(R.bool.is_youtube)) {
             back2yt = true;
             try {
-                startActivity(new Intent(this, YouTubeActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+                startActivity(new Intent(this, YouTubeActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
             } catch (Throwable ignored) { }
         }
         super.finish();

@@ -1,3 +1,6 @@
+## 0.61.0 (Android)
+- Closing the download sheet or the preview player now goes back to the YouTube page with a "go back to" launch (clears the screens above it), so it can no longer end on the home screen.
+
 ## 0.60.0 (Android)
 - Settings: new "Clear cache" (temporary files and the old downloaded engine update; running downloads and saved videos stay).
 - "Show downloads in Gallery" is now off by default.

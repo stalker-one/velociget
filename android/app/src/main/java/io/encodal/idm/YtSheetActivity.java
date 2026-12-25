@@ -23,7 +23,7 @@ public class YtSheetActivity extends MainActivity {
             back2yt = true;
             try {
                 startActivity(new android.content.Intent(this, YouTubeActivity.class)
-                        .addFlags(android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP));
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP | android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP));
             } catch (Throwable ignored) { }
         }
         super.finish();
