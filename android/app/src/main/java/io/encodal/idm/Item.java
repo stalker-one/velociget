@@ -24,6 +24,7 @@ final class Item {
     volatile String audioUrl = "";
     volatile String audioHeaders = "";
     volatile String phase = "";
+    volatile int lazyH = -1;     // playlist episode not looked up yet: wanted height (0 = sound only)
     volatile String page = "";   // YouTube page address: lets the download swap in unthrottled links
     volatile String list = "", listThumb = ""; // playlist (series) this download belongs to
     volatile int ep;
@@ -70,7 +71,7 @@ final class Item {
             JSONObject o = new JSONObject();
             o.put("id", id).put("url", url).put("name", name).put("mime", mime).put("total", total)
                     .put("state", state).put("error", error).put("conns", connections).put("resumable", resumable).put("hls", hls)
-                    .put("uri", uri).put("headers", headers).put("audioUrl", audioUrl).put("audioHeaders", audioHeaders).put("created", created).put("finished", finishedAt).put("list", list).put("lthumb", listThumb).put("ep", ep).put("thumb", thumb).put("priv", priv).put("gal", gallery).put("chan", chan).put("diag", diag);
+                    .put("uri", uri).put("headers", headers).put("audioUrl", audioUrl).put("audioHeaders", audioHeaders).put("created", created).put("finished", finishedAt).put("list", list).put("lthumb", listThumb).put("ep", ep).put("thumb", thumb).put("priv", priv).put("gal", gallery).put("chan", chan).put("diag", diag).put("page", page).put("lazyH", lazyH);
             if (segStart != null && segPos != null) {
                 JSONArray a = new JSONArray(), b = new JSONArray(), c = new JSONArray();
                 for (int i = 0; i < segStart.length; i++) { a.put(segStart[i]); b.put(segEnd[i]); c.put(segPos.get(i)); }
@@ -107,6 +108,8 @@ final class Item {
             it.priv = o.optBoolean("priv");
             it.chan = o.optString("chan");
             it.diag = o.optString("diag");
+            it.page = o.optString("page");
+            it.lazyH = o.optInt("lazyH", -1);
             if (o.has("ss")) {
                 JSONArray a = o.getJSONArray("ss"), b = o.getJSONArray("se"), c = o.getJSONArray("sp");
                 int n = a.length();

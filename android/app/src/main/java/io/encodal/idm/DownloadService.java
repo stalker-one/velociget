@@ -87,6 +87,7 @@ public class DownloadService extends Service {
             it.hls = intent.getBooleanExtra("hls", false);
             if (intent.getStringExtra("thumb") != null) it.thumb = intent.getStringExtra("thumb");
             if (intent.getStringExtra("page") != null) it.page = intent.getStringExtra("page");
+            it.lazyH = intent.getIntExtra("lazyH", -1);
             History.add(this, "Download", intent.getStringExtra("name"), intent.getStringExtra("url"));
             it.priv = intent.getBooleanExtra("priv", false);
             it.gallery = intent.getBooleanExtra("gallery", Gallery.on(this));
@@ -150,6 +151,12 @@ public class DownloadService extends Service {
                 try { Thread.sleep(400); } catch (InterruptedException ignored) { }
             }
             try {
+                if (it.lazyH >= 0 && !it.page.isEmpty()) {
+                    it.phase = "Looking up the video…";
+                    try { PlaylistSheet.resolveLazy(app, it); }
+                    catch (Throwable e) { it.error = e.getMessage() == null ? "Could not read the video" : e.getMessage(); it.state = Item.ERROR; it.phase = ""; return; }
+                    it.phase = "";
+                }
                 if (it.hls) HlsDownloader.run(app, it); else Segmented.run(app, it);
             } finally {
                 SLOTS.decrementAndGet();

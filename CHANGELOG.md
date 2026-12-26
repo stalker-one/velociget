@@ -1,3 +1,7 @@
+## 0.69.0 (Android)
+- Adding a playlist: the quality choices appear at once, and after you press Download all episodes are added to the list immediately (all 24 of 24), not one by one.
+- Each episode is looked up only when it gets a download slot, so the "simultaneous downloads" setting (default 3, Settings > downloads) decides how many run at the same time.
+
 ## 0.68.0 (Android)
 - YouTube: the quality list no longer waits for slow clients once one has answered (the quick reader used to wait up to 7 s); it should now appear in about 1-3 s.
 - Playlist page: the "Download All" button is now Start / Pause / Resume for all episodes.

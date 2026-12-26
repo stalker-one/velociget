@@ -53,7 +53,7 @@ final class PlaylistSheet {
 
     private static int dp(Context c, int v) { return Math.round(v * c.getResources().getDisplayMetrics().density); }
 
-    private static int heightOf(Extractor.Fmt f) {
+    static int heightOf(Extractor.Fmt f) {
         Matcher m = Pattern.compile("^(\\d{3,4})p").matcher(f.label == null ? "" : f.label);
         return m.find() ? Integer.parseInt(m.group(1)) : 0;
     }
@@ -192,31 +192,18 @@ final class PlaylistSheet {
                         UI.post(() -> thumb.setImageBitmap(bm));
                     } catch (Exception ignored) { }
                 }
-                // the first episode tells which qualities exist and roughly how large each is
-                // the fast built-in reader first (about a second), the slower full reader only if it found nothing
-                Extractor.Info inx = null;
-                try { inx = Resolver.get(host, entries.get(0).optString("url"), false); } catch (Exception ignored) { }
-                if (inx == null || inx.fmts.isEmpty()) inx = PyEngine.probe(app, entries.get(0).optString("url"));
-                final Extractor.Info in = inx;
-                TreeSet<Integer> hs = new TreeSet<>();
-                for (Extractor.Fmt f : in.fmts) if (f.video && (f.audio || !f.audioUrl.isEmpty())) { int h = heightOf(f); if (h > 0) hs.add(h); }
+                // the quality choices appear at once (no look-up of the first episode); each episode takes the best quality up to the chosen one
                 final List<Opt> opts = new ArrayList<>();
-                for (Integer h : hs.descendingSet()) {
+                for (int h : new int[]{2160, 1440, 1080, 720, 480, 360, 240}) {
                     Opt o = new Opt();
                     o.height = h;
                     o.label = labelFor(h);
-                    for (Extractor.Fmt f : in.fmts) if (f.video && heightOf(f) == h && f.size > 0 && (f.audio || !f.audioUrl.isEmpty())) { o.perVideo = f.size; break; }
                     opts.add(o);
                 }
-                for (Extractor.Fmt f : in.fmts) if (!f.video && f.audio) {
-                    Opt o = new Opt();
-                    o.height = 0;
-                    o.label = "Audio only";
-                    o.perVideo = Math.max(0, f.size);
-                    opts.add(o);
-                    break;
-                }
-                if (opts.isEmpty()) throw new Exception("No downloadable quality was found");
+                Opt au = new Opt();
+                au.height = 0;
+                au.label = "Audio only";
+                opts.add(au);
                 UI.post(() -> {
                     list.removeAllViews();
                     Opt pick = opts.get(0);
@@ -283,48 +270,38 @@ final class PlaylistSheet {
 
     /** Resolves each episode in turn and hands it to the download service at the chosen quality. */
     private static void queueAll(final Activity host, final Context app, final List<JSONObject> entries, final int height, final String listTitle, final String listThumb, final String listChan, final boolean priv) {
-        UI.post(() -> Toast.makeText(app, "Queuing " + entries.size() + " videos…", Toast.LENGTH_SHORT).show());
-        QUEUE.execute(() -> {
-            final java.util.concurrent.atomic.AtomicInteger ok = new java.util.concurrent.atomic.AtomicInteger();
-            final ExecutorService par = Executors.newFixedThreadPool(4);
-            final List<java.util.concurrent.Future<?>> fs = new ArrayList<>();
-            for (int ii = 0; ii < entries.size(); ii++) {
-                final int i = ii;
-                fs.add(par.submit(() -> {
-                try {
-                    JSONObject e = entries.get(i);
-                    Extractor.Info in = null;
-                    try { in = Resolver.get(host, e.optString("url"), false); } catch (Exception ignored) { }
-                    if (in == null || in.fmts.isEmpty()) in = PyEngine.probe(app, e.optString("url"));
-                    Extractor.Fmt pick = null;
-                    int bestH = -1;
-                    for (Extractor.Fmt f : in.fmts) {
-                        if (height == 0) { if (!f.video && f.audio) { pick = f; break; } continue; }
-                        if (!f.video || !(f.audio || !f.audioUrl.isEmpty())) continue;
-                        int h = heightOf(f);
-                        if (h <= height && h > bestH) { pick = f; bestH = h; }
-                    }
-                    if (pick == null) for (Extractor.Fmt f : in.fmts) if (f.video && (f.audio || !f.audioUrl.isEmpty())) { pick = f; break; }
-                    if (pick == null) return;
-                    String headers = (pick.headers == null ? "" : pick.headers) + MainActivity.advancedHeaders(app);
-                    Intent s = new Intent(app, DownloadService.class).setAction(DownloadService.ADD)
-                            .putExtra("url", pick.url).putExtra("connections", Prefs.conns(app))
-                            .putExtra("headers", headers).putExtra("name", pick.name)
-                            .putExtra("list", listTitle).putExtra("lthumb", listThumb).putExtra("ep", i + 1).putExtra("thumb", e.optString("thumb"));
-                    s.putExtra("chan", listChan);
-                    if (pick.url != null && pick.url.contains("googlevideo")) s.putExtra("page", e.optString("url"));
-                    if (priv) s.putExtra("priv", true);
-                    if (!pick.audioUrl.isEmpty()) s.putExtra("audio", pick.audioUrl).putExtra("audioHeaders", pick.audioHeaders);
-                    if (pick.hls) s.putExtra("hls", true);
-                    app.startForegroundService(s);
-                    ok.incrementAndGet();
-                } catch (Throwable ignored) { }
-                }));
-            }
-            for (java.util.concurrent.Future<?> f : fs) { try { f.get(); } catch (Throwable ignored) { } }
-            par.shutdown();
-            final int done = ok.get();
-            UI.post(() -> Toast.makeText(app, done + " of " + entries.size() + " videos queued", Toast.LENGTH_LONG).show());
-        });
+        // every episode is added to the list at once; each one is looked up only when it gets a download slot
+        for (int i = 0; i < entries.size(); i++) {
+            JSONObject e = entries.get(i);
+            Intent s = new Intent(app, DownloadService.class).setAction(DownloadService.ADD)
+                    .putExtra("url", e.optString("url")).putExtra("page", e.optString("url")).putExtra("lazyH", height)
+                    .putExtra("connections", Prefs.conns(app)).putExtra("name", e.optString("title"))
+                    .putExtra("list", listTitle).putExtra("lthumb", listThumb).putExtra("ep", i + 1).putExtra("thumb", e.optString("thumb"))
+                    .putExtra("chan", listChan);
+            if (priv) s.putExtra("priv", true);
+            app.startForegroundService(s);
+        }
+        UI.post(() -> Toast.makeText(app, entries.size() + " videos added", Toast.LENGTH_SHORT).show());
+    }
+
+    /** Looks one lazily-added episode up and fills in its links (called by the download service when a slot is free). */
+    static void resolveLazy(Context app, Item it) throws Exception {
+        Extractor.Info in = PyEngine.probe(app, it.page);
+        Extractor.Fmt pick = null;
+        int bestH = -1;
+        for (Extractor.Fmt f : in.fmts) {
+            if (it.lazyH == 0) { if (!f.video && f.audio) { pick = f; break; } continue; }
+            if (!f.video || !(f.audio || !f.audioUrl.isEmpty())) continue;
+            int h = heightOf(f);
+            if (h <= it.lazyH && h > bestH) { pick = f; bestH = h; }
+        }
+        if (pick == null) for (Extractor.Fmt f : in.fmts) if (f.video && (f.audio || !f.audioUrl.isEmpty())) { pick = f; break; }
+        if (pick == null) throw new Exception("No downloadable quality was found");
+        it.url = pick.url;
+        it.headers = (pick.headers == null ? "" : pick.headers) + MainActivity.advancedHeaders(app);
+        if (pick.name != null && !pick.name.isEmpty()) it.name = pick.name;
+        it.hls = pick.hls;
+        if (!pick.audioUrl.isEmpty()) { it.audioUrl = pick.audioUrl; it.audioHeaders = pick.audioHeaders; }
+        it.lazyH = -1;
     }
 }
