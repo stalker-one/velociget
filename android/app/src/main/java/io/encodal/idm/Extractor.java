@@ -764,7 +764,7 @@ final class Extractor {
         long t0 = System.currentTimeMillis();
         try {
             for (int done = 0; done < clients.length; done++) {
-                java.util.concurrent.Future<Object[]> fu = cs.poll(Math.max(50, 7000 - (System.currentTimeMillis() - t0)), java.util.concurrent.TimeUnit.MILLISECONDS);
+                java.util.concurrent.Future<Object[]> fu = cs.poll(firstAt > 0 ? Math.max(50, 400 - (System.currentTimeMillis() - firstAt)) : Math.max(50, 7000 - (System.currentTimeMillis() - t0)), java.util.concurrent.TimeUnit.MILLISECONDS);   // once one client answered, wait only a moment for the rest
                 if (fu == null) break;
                 Object[] res;
                 try { res = fu.get(); } catch (Exception e) { continue; }

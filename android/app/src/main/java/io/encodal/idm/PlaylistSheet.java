@@ -266,7 +266,7 @@ final class PlaylistSheet {
                     go.setOnClickListener(v -> {
                         if (chosen[0] == null) return;
                         dlg.dismiss();
-                        queueAll(app, entries, chosen[0].height, listTitle[0], listThumb[0], listChan[0], priv);
+                        queueAll(host, app, entries, chosen[0].height, listTitle[0], listThumb[0], listChan[0], priv);
                     });
                 });
             } catch (final Exception e) {
@@ -282,14 +282,20 @@ final class PlaylistSheet {
     }
 
     /** Resolves each episode in turn and hands it to the download service at the chosen quality. */
-    private static void queueAll(final Context app, final List<JSONObject> entries, final int height, final String listTitle, final String listThumb, final String listChan, final boolean priv) {
+    private static void queueAll(final Activity host, final Context app, final List<JSONObject> entries, final int height, final String listTitle, final String listThumb, final String listChan, final boolean priv) {
         UI.post(() -> Toast.makeText(app, "Queuing " + entries.size() + " videos…", Toast.LENGTH_SHORT).show());
         QUEUE.execute(() -> {
-            int ok = 0;
-            for (int i = 0; i < entries.size(); i++) {
+            final java.util.concurrent.atomic.AtomicInteger ok = new java.util.concurrent.atomic.AtomicInteger();
+            final ExecutorService par = Executors.newFixedThreadPool(4);
+            final List<java.util.concurrent.Future<?>> fs = new ArrayList<>();
+            for (int ii = 0; ii < entries.size(); ii++) {
+                final int i = ii;
+                fs.add(par.submit(() -> {
                 try {
                     JSONObject e = entries.get(i);
-                    Extractor.Info in = PyEngine.probe(app, e.optString("url"));
+                    Extractor.Info in = null;
+                    try { in = Resolver.get(host, e.optString("url"), false); } catch (Exception ignored) { }
+                    if (in == null || in.fmts.isEmpty()) in = PyEngine.probe(app, e.optString("url"));
                     Extractor.Fmt pick = null;
                     int bestH = -1;
                     for (Extractor.Fmt f : in.fmts) {
@@ -299,21 +305,25 @@ final class PlaylistSheet {
                         if (h <= height && h > bestH) { pick = f; bestH = h; }
                     }
                     if (pick == null) for (Extractor.Fmt f : in.fmts) if (f.video && (f.audio || !f.audioUrl.isEmpty())) { pick = f; break; }
-                    if (pick == null) continue;
+                    if (pick == null) return;
                     String headers = (pick.headers == null ? "" : pick.headers) + MainActivity.advancedHeaders(app);
                     Intent s = new Intent(app, DownloadService.class).setAction(DownloadService.ADD)
                             .putExtra("url", pick.url).putExtra("connections", Prefs.conns(app))
                             .putExtra("headers", headers).putExtra("name", pick.name)
                             .putExtra("list", listTitle).putExtra("lthumb", listThumb).putExtra("ep", i + 1).putExtra("thumb", e.optString("thumb"));
                     s.putExtra("chan", listChan);
+                    if (pick.url != null && pick.url.contains("googlevideo")) s.putExtra("page", e.optString("url"));
                     if (priv) s.putExtra("priv", true);
                     if (!pick.audioUrl.isEmpty()) s.putExtra("audio", pick.audioUrl).putExtra("audioHeaders", pick.audioHeaders);
                     if (pick.hls) s.putExtra("hls", true);
                     app.startForegroundService(s);
-                    ok++;
+                    ok.incrementAndGet();
                 } catch (Throwable ignored) { }
+                }));
             }
-            final int done = ok;
+            for (java.util.concurrent.Future<?> f : fs) { try { f.get(); } catch (Throwable ignored) { } }
+            par.shutdown();
+            final int done = ok.get();
             UI.post(() -> Toast.makeText(app, done + " of " + entries.size() + " videos queued", Toast.LENGTH_LONG).show());
         });
     }

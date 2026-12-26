@@ -26,7 +26,7 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** One playlist (a drama or show) with its episodes: dark page with Download All and Play. */
+/** One playlist (a drama or show) with its episodes: dark page with Start/Resume/Pause and Play. */
 public class YtSeriesActivity extends Activity {
     private final ExecutorService pool = Executors.newFixedThreadPool(3);
     private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
@@ -100,11 +100,15 @@ public class YtSeriesActivity extends Activity {
         meta.setPadding(0, dp(6), 0, dp(14));
         body.addView(meta);
         LinearLayout btns = new LinearLayout(this);
-        dlAll = text("↓  Download All", 16, Color.WHITE, true);
+        dlAll = text("▶  Start", 16, Color.WHITE, true);
         dlAll.setGravity(Gravity.CENTER);
         dlAll.setBackground(shape(0xFF2E7D4F, 26));
         dlAll.setOnClickListener(v -> {
-            for (Item it : eps) if (it.state != Item.DONE) YtDownloadsActivity.pauseOrResume(this, it);
+            boolean any = false;
+            for (Item it : eps) if (it.active()) { any = true; break; }
+            // something is running: pause it all; otherwise start or resume every episode that is not finished
+            for (Item it : eps) if (it.state != Item.DONE && (any == it.active())) YtDownloadsActivity.pauseOrResume(this, it);
+            ui.postDelayed(() -> { reload(); }, 300);
         });
         TextView play = text("▶  Play", 16, 0xFF0F0F0F, true);
         play.setGravity(Gravity.CENTER);
@@ -186,6 +190,9 @@ public class YtSeriesActivity extends Activity {
         for (Item it : eps) if (it.state == Item.DONE) { done++; size += Math.max(0, it.total); }
         meta.setText(eps.size() + " episodes  ·  " + (done == eps.size() && done > 0 ? "All episodes downloaded" : done + " downloaded") + (size > 0 ? "  ·  " + MainActivity.sizeText(size) : ""));
         if (label != null) label.setText(eps.size() + " EPISODES  •  " + (done == eps.size() ? "DOWNLOADED" : "DOWNLOADING"));
+        boolean anyRun = false, anyProg = false;
+        for (Item it : eps) { if (it.active()) anyRun = true; if (it.state != Item.DONE && it.done() > 0) anyProg = true; }
+        dlAll.setText(done == eps.size() && done > 0 ? "✓  Done" : anyRun ? "❚❚  Pause" : anyProg || done > 0 ? "▶  Resume" : "▶  Start");
         dlAll.setAlpha(done == eps.size() ? 0.45f : 1f);
         if (!heroSet) {
             for (Item it : eps) if (it.state == Item.DONE || (it.thumb != null && !it.thumb.isEmpty())) { YtDownloadsActivity.loadThumb(this, pool, it, hero, null); heroSet = true; break; }

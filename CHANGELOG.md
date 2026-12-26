@@ -1,3 +1,8 @@
+## 0.68.0 (Android)
+- YouTube: the quality list no longer waits for slow clients once one has answered (the quick reader used to wait up to 7 s); it should now appear in about 1-3 s.
+- Playlist page: the "Download All" button is now Start / Pause / Resume for all episodes.
+- Adding a playlist: episodes are resolved 4 at a time with the quick reader instead of one by one with yt-dlp, so all of them are queued much faster.
+
 ## 0.67.0 (Android)
 - YouTube Downloader: the quality list no longer waits for yt-dlp when the quick reader returned only a few qualities; it shows after about 1.2 s.
 - YouTube Downloader: a back press that arrives right after the player or the sheet closes is ignored, and the app can only close through the "press back again" double press.
