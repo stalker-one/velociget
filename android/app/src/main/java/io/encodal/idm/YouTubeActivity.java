@@ -313,7 +313,7 @@ public class YouTubeActivity extends Activity {
         rx = new BroadcastReceiver() {
             @Override public void onReceive(Context c, Intent i) {
                 String a = i.getAction();
-                if (BgPlayService.CLOSE.equals(a)) { finish(); return; }
+                if (BgPlayService.CLOSE.equals(a)) { allowExit = true; finish(); return; }
                 if (BgPlayService.NEXT.equals(a)) {
                     wv.evaluateJavascript("(function(){var b=document.querySelector('.ytp-next-button,button[aria-label*=Next],.player-controls-middle button[aria-label*=Next]');if(b&&b.offsetParent!==null){b.click();return}var v=document.querySelector('video');if(v&&v.duration)v.currentTime=v.duration-0.2})()", null);
                     return;
@@ -719,12 +719,33 @@ public class YouTubeActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        long now = System.currentTimeMillis();
+        // a back press that arrives right after another screen (the player, the sheet) closed is the same gesture: never let it close the app
+        if (now - resumedAt < 1500) return;
         if (wv != null && wv.canGoBack()) { wv.goBack(); return; }
         // on the first YouTube page one back press only warns; a second press within 2 seconds closes the app
-        long now = System.currentTimeMillis();
-        if (now - lastBack < 2000) { super.onBackPressed(); return; }
+        if (now - lastBack < 2000) { allowExit = true; super.onBackPressed(); return; }
         lastBack = now;
         android.widget.Toast.makeText(this, "Press back again to close the app", android.widget.Toast.LENGTH_SHORT).show();
+    }
+
+    private long resumedAt;
+    private boolean allowExit;
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        resumedAt = System.currentTimeMillis();
+    }
+
+    /** The app only closes through the double back press (or the notification's Close); any other finish() is ignored. */
+    @Override
+    public void finish() {
+        if (!allowExit && !isChangingConfigurations()) {
+            android.util.Log.w("idm", "finish() blocked", new Throwable());
+            return;
+        }
+        super.finish();
     }
 
     private long lastBack;

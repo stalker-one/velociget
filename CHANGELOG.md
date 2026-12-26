@@ -1,3 +1,7 @@
+## 0.67.0 (Android)
+- YouTube Downloader: the quality list no longer waits for yt-dlp when the quick reader returned only a few qualities; it shows after about 1.2 s.
+- YouTube Downloader: a back press that arrives right after the player or the sheet closes is ignored, and the app can only close through the "press back again" double press.
+
 ## 0.66.0 (Android)
 - YouTube: the quality list is shown at once again (quick reader, about 1-2 s) while yt-dlp finishes in the background.
 - When you start a download or a preview, the quick links are swapped for yt-dlp's unthrottled links of the same quality ("Preparing the fast link…", a few seconds at most; the quick links are used if yt-dlp is not ready in time).
