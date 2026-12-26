@@ -27,6 +27,7 @@ final class PyEngine {
     private PyEngine() { }
 
     private static synchronized Python py(Context c) {
+        JsRun.init(c);
         if (!Python.isStarted()) Python.start(new AndroidPlatform(c.getApplicationContext()));
         return Python.getInstance();
     }

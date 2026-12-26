@@ -1,3 +1,7 @@
+## 0.65.0 (Android)
+- YouTube: yt-dlp now solves YouTube's "n" speed-limit check inside a hidden WebView (new JavaScript solver; a phone has no deno/node). Without it YouTube serves the first tens of MB and then throttles or refuses (the stall at a fixed size / 403).
+- YouTube quality look-up waits for yt-dlp (up to 25 s) so the links it returns are the unthrottled ones; the built-in reader is only the fallback.
+
 ## 0.64.0 (Android)
 - YouTube Downloader: on the YouTube page, one back press no longer closes the app. It shows "Press back again to close the app"; a second press within 2 seconds closes it. (IDM By Encodal is unchanged.)
 

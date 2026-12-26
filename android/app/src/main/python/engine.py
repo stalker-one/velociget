@@ -9,9 +9,18 @@ def _load(upd):
         sys.path.insert(0, upd)
 
 
+def _jsc():
+    # lets yt-dlp solve YouTube's speed-limit check in a hidden WebView (see jsc_android.py)
+    try:
+        import jsc_android  # noqa: F401
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def warm(upd=None):
     _load(upd)
     import yt_dlp
+    _jsc()
     from yt_dlp.version import __version__
     return __version__
 
@@ -23,6 +32,7 @@ def _s(v):
 def probe(url, cookiefile=None, upd=None):
     _load(upd)
     import yt_dlp
+    _jsc()
 
     opts = {
         "quiet": True,

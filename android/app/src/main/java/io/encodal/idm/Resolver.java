@@ -85,7 +85,8 @@ final class Resolver {
                 java.util.Set<String> hs = new java.util.HashSet<>();
                 for (Extractor.Fmt f : stRes.fmts) if (f.video && f.label != null && f.label.matches("^\\d+p.*")) hs.add(f.label.replaceAll("^(\\d+)p.*", "$1"));
                 boolean rich = !yt || (merged && hs.size() >= 3);   // YouTube: only answer at once when several qualities came back
-                if (pyDone || (rich && now - stAt > (yt ? 0 : 1500)) || now - stAt > 6000) { py.cancel(true); return stRes; }
+                // YouTube: wait for yt-dlp (it solves the speed-limit check, so its links are not throttled); the built-in answer only if yt-dlp fails or is very slow
+                if (pyDone || (!yt && rich && now - stAt > 1500) || (yt ? now - t0 > 25000 : now - stAt > 6000)) { py.cancel(true); return stRes; }
             }
             if (pyDone && stDone) break;
             if (mb && stDone && weak(stRes, mb) && pyDone) break;
