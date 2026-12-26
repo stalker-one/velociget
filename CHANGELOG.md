@@ -1,3 +1,7 @@
+## 0.66.0 (Android)
+- YouTube: the quality list is shown at once again (quick reader, about 1-2 s) while yt-dlp finishes in the background.
+- When you start a download or a preview, the quick links are swapped for yt-dlp's unthrottled links of the same quality ("Preparing the fast link…", a few seconds at most; the quick links are used if yt-dlp is not ready in time).
+
 ## 0.65.0 (Android)
 - YouTube: yt-dlp now solves YouTube's "n" speed-limit check inside a hidden WebView (new JavaScript solver; a phone has no deno/node). Without it YouTube serves the first tens of MB and then throttles or refuses (the stall at a fixed size / 403).
 - YouTube quality look-up waits for yt-dlp (up to 25 s) so the links it returns are the unthrottled ones; the built-in reader is only the fallback.

@@ -24,6 +24,7 @@ final class Item {
     volatile String audioUrl = "";
     volatile String audioHeaders = "";
     volatile String phase = "";
+    volatile String page = "";   // YouTube page address: lets the download swap in unthrottled links
     volatile String list = "", listThumb = ""; // playlist (series) this download belongs to
     volatile int ep;
     volatile String thumb = ""; // picture address shown before the file exists

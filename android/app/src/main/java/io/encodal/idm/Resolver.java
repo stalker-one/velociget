@@ -37,6 +37,45 @@ final class Resolver {
         return true;
     }
 
+    private static final java.util.Map<String, Future<Extractor.Info>> PYF = java.util.Collections.synchronizedMap(new java.util.LinkedHashMap<String, Future<Extractor.Info>>() {
+        @Override protected boolean removeEldestEntry(java.util.Map.Entry<String, Future<Extractor.Info>> e) { return size() > 8; }
+    });
+
+    static String vid(String url) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?:[?&]v=|youtu\\.be/|shorts/)([A-Za-z0-9_-]{11})").matcher(url == null ? "" : url);
+        return m.find() ? m.group(1) : String.valueOf(url);
+    }
+
+    private static String itag(String u) {
+        if (u == null) return "";
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("[?&]itag=(\\d+)").matcher(u);
+        return m.find() ? m.group(1) : "";
+    }
+
+    /** The quick YouTube answer lists the qualities at once; yt-dlp solves YouTube's speed-limit check, so its links of the same quality (same itag) do not slow down.
+     *  Returns {video, audio, videoHeaders, audioHeaders}: the unthrottled links when yt-dlp is ready within maxMs, otherwise the ones given. */
+    static String[] fastLinks(String page, String v, String a, String vh, String ah, long maxMs) {
+        String[] same = {v, a == null ? "" : a, vh == null ? "" : vh, ah == null ? "" : ah};
+        try {
+            Future<Extractor.Info> f = PYF.get(vid(page));
+            if (f == null) return same;
+            Extractor.Info in = f.get(maxMs, java.util.concurrent.TimeUnit.MILLISECONDS);
+            if (in == null) return same;
+            String iv = itag(v), ia = itag(a);
+            String nv = null, nvh = "", na = null, nah = "";
+            for (Extractor.Fmt x : in.fmts) {
+                if (nv == null && !iv.isEmpty() && iv.equals(itag(x.url))) { nv = x.url; nvh = x.headers; }
+                if (!ia.isEmpty()) {
+                    if (na == null && ia.equals(itag(x.url)) && !x.video) { na = x.url; nah = x.headers; }
+                    if (na == null && ia.equals(itag(x.audioUrl))) { na = x.audioUrl; nah = x.audioHeaders; }
+                }
+            }
+            if (nv != null) { same[0] = nv; same[2] = nvh == null ? "" : nvh; }
+            if (na != null) { same[1] = na; same[3] = nah == null ? "" : nah; }
+        } catch (Throwable ignored) { }
+        return same;
+    }
+
     private static boolean youtube(String url) {
         return url.toLowerCase(Locale.US).matches("^https?://([^/]*\\.)?(youtube\\.com|youtu\\.be).*");
     }
@@ -85,8 +124,8 @@ final class Resolver {
                 java.util.Set<String> hs = new java.util.HashSet<>();
                 for (Extractor.Fmt f : stRes.fmts) if (f.video && f.label != null && f.label.matches("^\\d+p.*")) hs.add(f.label.replaceAll("^(\\d+)p.*", "$1"));
                 boolean rich = !yt || (merged && hs.size() >= 3);   // YouTube: only answer at once when several qualities came back
-                // YouTube: wait for yt-dlp (it solves the speed-limit check, so its links are not throttled); the built-in answer only if yt-dlp fails or is very slow
-                if (pyDone || (!yt && rich && now - stAt > 1500) || (yt ? now - t0 > 25000 : now - stAt > 6000)) { py.cancel(true); return stRes; }
+                // YouTube: the quick answer is shown at once; yt-dlp goes on in the background and its unthrottled links replace the quick ones when a download or preview starts
+                if (pyDone || (rich && now - stAt > (yt ? 0 : 1500)) || now - stAt > 6000) { if (yt && !pyDone) PYF.put(vid(url), py); else py.cancel(true); return stRes; }
             }
             if (pyDone && stDone) break;
             if (mb && stDone && weak(stRes, mb) && pyDone) break;

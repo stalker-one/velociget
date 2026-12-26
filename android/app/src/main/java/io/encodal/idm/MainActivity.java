@@ -133,7 +133,7 @@ public class MainActivity extends Activity {
     /** True in the YouTube overlay: only the download sheet shows, closing it returns to YouTube. */
     protected boolean sheetOnly = false;
     private boolean privDl;       // downloads from the YouTube shortcut stay inside the app
-    private String curThumb = "", curChan = "";
+    private String curThumb = "", curChan = "", curPage = "";
 
     @Override
     protected void onNewIntent(Intent i) {
@@ -743,6 +743,7 @@ public class MainActivity extends Activity {
         if (hls) s.putExtra("hls", true);
         if (!curThumb.isEmpty()) s.putExtra("thumb", curThumb);
         if (!curChan.isEmpty()) s.putExtra("chan", curChan);
+        if (ytApp() && !curPage.isEmpty()) s.putExtra("page", curPage);
         if (privDl) s.putExtra("priv", true);
         if (ytApp()) s.putExtra("gallery", saveGal);
         startForegroundService(s);
@@ -1133,6 +1134,7 @@ public class MainActivity extends Activity {
 
         curThumb = in.thumb == null ? "" : in.thumb;
         curChan = in.uploader == null ? "" : in.uploader;
+        curPage = in.url == null ? "" : in.url;
         if (!in.fmts.isEmpty()) {
             boolean vids = false;
             for (Extractor.Fmt f : in.fmts) if (f.video && !f.mime.startsWith("image/")) { vids = true; break; }
@@ -1745,8 +1747,20 @@ public class MainActivity extends Activity {
 
     private boolean ytApp() { return getResources().getBoolean(R.bool.is_youtube); }
 
+    private boolean previewSwapped;
+
     private void openPreview(String uri, String headers, String mime, String title, String audio) {
         if (ytApp() && (mime == null || mime.startsWith("video/") || mime.startsWith("audio/") || mime.isEmpty())) {
+            if (!curPage.isEmpty() && uri != null && uri.contains("googlevideo") && !previewSwapped) {
+                // swap in yt-dlp's unthrottled link of the same quality first (a few seconds at most), then start the player
+                final String pg = curPage;
+                toast("Preparing the fast link…");
+                new Thread(() -> {
+                    String[] fl = Resolver.fastLinks(pg, uri, audio, headers, "", 20000);
+                    runOnUiThread(() -> { previewSwapped = true; openPreview(fl[0], fl[2], mime, title, fl[1]); previewSwapped = false; });
+                }).start();
+                return;
+            }
             java.util.ArrayList<String> u = new java.util.ArrayList<>(), n = new java.util.ArrayList<>();
             u.add(uri);
             n.add(title == null ? "" : title);

@@ -183,6 +183,12 @@ final class Segmented {
         it.error = "";
         it.state = Item.DOWNLOADING;
         try {
+            if (it.page != null && !it.page.isEmpty() && googlevideo(it.url) && (it.segStart == null || it.uri.isEmpty())) {
+                it.phase = "Preparing the fast link…";
+                String[] fl = Resolver.fastLinks(it.page, it.url, it.audioUrl, it.headers, it.audioHeaders, 30000);
+                it.url = fl[0]; it.audioUrl = fl[1]; it.headers = fl[2]; it.audioHeaders = fl[3];
+                it.phase = "";
+            }
             if (it.segStart == null || it.uri.isEmpty()) prepare(ctx, it);
             if (!it.resumable) {
                 // a server without ranges can only start over
