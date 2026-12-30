@@ -208,7 +208,7 @@ final class PlaylistSheet {
                     final TextView foot = tv(host, "", 15, Color.WHITE, true);
                     final List<TextView> dots = new ArrayList<>(), qtv = new ArrayList<>(), szv = new ArrayList<>();
                     final Runnable refresh = () -> {
-                        int n = 0;
+                        int nsel = 0;
                         long tot = 0;
                         for (int i = 0; i < cnt; i++) {
                             boolean on = sel[i];
@@ -221,12 +221,12 @@ final class PlaylistSheet {
                             qtv.get(i).setText(qName(qs[i]) + " \u25BE");
                             long e = estBytes(qs[i], entries.get(i).optLong("dur", 0));
                             szv.get(i).setText("#" + (i + 1) + (e > 0 ? "  \u00B7  \u2248 " + MainActivity.sizeText(e) : ""));
-                            if (on) { n++; tot += e; }
+                            if (on) { nsel++; tot += e; }
                         }
                         defTv.setText("Default for all   " + qName(def[0]) + " \u25BE");
-                        allTv.setText(n == cnt ? "Deselect all" : "Select all");
-                        foot.setText(n == 0 ? "Select videos" : "Download " + n + (n == 1 ? " video" : " videos") + (tot > 0 ? "  (\u2248 " + MainActivity.sizeText(tot) + ")" : ""));
-                        gbg.setColor(n == 0 ? 0xFFA8C7FA : 0xFF0B57D0);
+                        allTv.setText(nsel == cnt ? "Deselect all" : "Select all");
+                        foot.setText(nsel == 0 ? "Select videos" : "Download " + nsel + (nsel == 1 ? " video" : " videos") + (tot > 0 ? "  (\u2248 " + MainActivity.sizeText(tot) + ")" : ""));
+                        gbg.setColor(nsel == 0 ? 0xFFA8C7FA : 0xFF0B57D0);
                     };
                     final java.util.concurrent.ExecutorService tp = Executors.newFixedThreadPool(4);
                     final android.util.LruCache<String, Bitmap> cache = new android.util.LruCache<>(60);
@@ -318,14 +318,14 @@ final class PlaylistSheet {
                     list.addView(bar, 0);
                     // the button row shows the live count instead of the plain "Download" word
                     btns.removeAllViews();
-                    LinearLayout.LayoutParams b1 = new LinearLayout.LayoutParams(dp(host, 96), dp(host, 52));
-                    b1.rightMargin = dp(host, 6);
-                    LinearLayout.LayoutParams b2 = new LinearLayout.LayoutParams(0, dp(host, 52), 1);
-                    b2.leftMargin = dp(host, 6);
-                    btns.addView(cancel, b1);
+                    LinearLayout.LayoutParams nb1 = new LinearLayout.LayoutParams(dp(host, 96), dp(host, 52));
+                    nb1.rightMargin = dp(host, 6);
+                    LinearLayout.LayoutParams nb2 = new LinearLayout.LayoutParams(0, dp(host, 52), 1);
+                    nb2.leftMargin = dp(host, 6);
+                    btns.addView(cancel, nb1);
                     foot.setGravity(Gravity.CENTER);
                     foot.setBackground(gbg);
-                    btns.addView(foot, b2);
+                    btns.addView(foot, nb2);
                     refresh.run();
                     foot.setOnClickListener(v -> {
                         List<JSONObject> pick = new ArrayList<>();
