@@ -1,3 +1,6 @@
+## 0.71.0 (Android)
+- YouTube: the look-up no longer stops at 720p/1080p; it keeps asking other YouTube clients until 4K (2160p) shows up, so 4K and above can be listed when YouTube offers them.
+
 ## 0.70.0 (Android)
 - YouTube qualities: the reader now also asks as the visionOS and iOS-producer YouTube apps, which need no PO token, so 1080p / 720p and the other qualities appear (YouTube now blocks the older app clients for everything above 360p).
 - yt-dlp: "No player URL available" no longer ends the look-up: the other YouTube clients are tried in turn and the one with the most qualities is used.

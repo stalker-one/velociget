@@ -58,6 +58,7 @@ def probe(url, cookiefile=None, upd=None):
     sets = [["visionos"], ["ios_producer"], None, ["tv"], ["android_vr"], ["tv_simply"], ["web_embedded"], ["ios"], ["mweb"]] if yt else [None]
     best = None
     best_h = -1
+    tried = 0
     for cl in sets:
         o = dict(opts)
         if cl:
@@ -72,7 +73,9 @@ def probe(url, cookiefile=None, upd=None):
             hh = max([int(f.get("height") or 0) for f in fl if f.get("vcodec") != "none"] or [0])
             if hh > best_h:
                 best, best_h = (got, ydl0), hh
-            if not yt or hh >= 720:
+            tried += 1
+            # 4K / 8K come only from some clients: keep asking until 2160p shows up (or a few clients gave 1080p)
+            if not yt or hh >= 2160 or (hh >= 1080 and tried >= 4):
                 break
         except Exception as e:  # noqa: BLE001
             last = e
