@@ -177,6 +177,12 @@ final class Resolver {
         try { return f.get().fmts.isEmpty() ? 0 : 2; } catch (Throwable e) { return 0; }
     }
 
+    /** The video title of a link that is ready, or "". */
+    static synchronized String title(String url) {
+        Future<Extractor.Info> f = JOBS.get(canon(url));
+        try { return f != null && f.isDone() ? f.get().title : ""; } catch (Throwable e) { return ""; }
+    }
+
     static void prefetch(Activity act, String url) {
         url = canon(url);
         job(act, url, false);

@@ -758,6 +758,7 @@ final class Extractor {
         final java.util.concurrent.ExecutorService px = java.util.concurrent.Executors.newFixedThreadPool(clients.length);
         java.util.concurrent.ExecutorCompletionService<Object[]> cs = new java.util.concurrent.ExecutorCompletionService<>(px);
         final String vid = id;
+        DIAG.clear();
         for (final String[] c : clients) cs.submit(() -> askClient(c, vid));
         JSONObject j = null;
         String hdr = "";
@@ -797,6 +798,7 @@ final class Extractor {
         JSONObject sd = j.optJSONObject("streamingData");
         if (sd == null) {
             in.note = ps != null && !ps.optString("reason").isEmpty() ? ps.optString("reason") : "YouTube did not return downloadable streams for this video.";
+            in.note += "\n[clients] " + String.join(" | ", DIAG);
             return;
         }
 
@@ -842,6 +844,8 @@ final class Extractor {
     }
 
     /** One question to the YouTube player service as one particular app. Returns {json, headers, score}; score = number of picture qualities with a direct link. */
+    static final java.util.concurrent.ConcurrentLinkedQueue<String> DIAG = new java.util.concurrent.ConcurrentLinkedQueue<>();
+
     private static Object[] askClient(String[] c, String id) {
         try {
             JSONObject client = new JSONObject().put("clientName", c[0]).put("clientVersion", c[1]).put("hl", "en");
@@ -853,8 +857,10 @@ final class Extractor {
             JSONObject body = new JSONObject().put("context", ctx).put("videoId", id).put("contentCheckOk", true).put("racyCheckOk", true);
             String h = "User-Agent: " + c[3] + "\nX-YouTube-Client-Name: " + c[2] + "\nX-YouTube-Client-Version: " + c[1] + "\nOrigin: https://www.youtube.com";
             Resp r = fetch("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", h, true, false, body.toString());
-            if (r.body == null) return null;
+            if (r.body == null) { DIAG.add(c[0] + ": HTTP " + r.code); return null; }
             JSONObject cand = new JSONObject(new String(r.body, "UTF-8"));
+            JSONObject ps0 = cand.optJSONObject("playabilityStatus");
+            DIAG.add(c[0] + ": " + (ps0 == null ? "no status" : ps0.optString("status") + " " + ps0.optString("reason")));
             JSONObject sd0 = cand.optJSONObject("streamingData");
             java.util.Set<Integer> hs = new java.util.HashSet<>();
             if (sd0 != null) {
@@ -868,6 +874,7 @@ final class Extractor {
             }
             return new Object[]{cand, h, hs.size()};
         } catch (Exception e) {
+            DIAG.add(c[0] + ": " + e);
             return null;
         }
     }

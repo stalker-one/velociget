@@ -95,7 +95,8 @@ public class FloatService extends Service {
         try {
             startActivity(new Intent(this, YtSheetActivity.class).setAction(Intent.ACTION_VIEW).setData(Uri.parse(u))
                     .putExtra("details", true).putExtra("float", true)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_MULTIPLE_TASK));
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK)   // one sheet at a time: a new one replaces the old, never a pile of windows
+                    );
         } catch (Throwable ignored) { }
     }
 
@@ -148,7 +149,8 @@ public class FloatService extends Service {
             dot.setPadding(0, 0, dp(10), 0);
             row.addView(dot);
             TextView t = new TextView(this);
-            String shown = u.replaceFirst("^https?://(www\\.|m\\.)?", "");
+            String ttl = Resolver.title(u);
+            String shown = ttl != null && !ttl.isEmpty() ? ttl : u.replaceFirst("^https?://(www\\.|m\\.)?", "");
             t.setText(shown.length() > 46 ? shown.substring(0, 45) + "…" : shown);
             t.setTextSize(14);
             t.setTextColor(0xFF0F172A);

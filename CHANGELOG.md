@@ -1,3 +1,8 @@
+## 0.73.0 (Android)
+- Floating icon: opening a link from the icon no longer piles up one window per link in the recent-apps screen; one download sheet is kept and a new link replaces it.
+- Floating icon list shows the video title (when the link has been read) instead of the raw link.
+- YouTube: when no quality comes back, "Copy all details" now also lists what each YouTube client answered (status and reason), so the exact block can be seen.
+
 ## 0.72.0 (Android)
 - Floating download icon now behaves like ODM: it stays on screen (over every app and the home screen) until you drag it onto the cross at the bottom; opening a download sheet no longer removes it.
 - Red badge with the number of shared links; every link you share is kept. One link: tap opens its sheet. Several: tap shows a list to pick one (or remove it).
