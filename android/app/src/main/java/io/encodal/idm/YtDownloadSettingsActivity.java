@@ -166,6 +166,23 @@ public class YtDownloadSettingsActivity extends Activity {
         gal.setOnClickListener(v -> gsw.toggle());
         page.addView(gal);
 
+        LinearLayout fl = new LinearLayout(this);
+        fl.setGravity(Gravity.CENTER_VERTICAL);
+        fl.setPadding(dp(16), dp(12), dp(16), dp(12));
+        LinearLayout ft = new LinearLayout(this);
+        ft.setOrientation(LinearLayout.VERTICAL);
+        ft.addView(text("Floating download icon", 17, YtDownloadsActivity.WHITE, false));
+        TextView fs = text("Share a link from any app: an icon floats above it while the qualities are read, tap it to download. Needs \"Display over other apps\"", 13, YtDownloadsActivity.GREYT, false);
+        fs.setPadding(0, dp(2), 0, 0);
+        ft.addView(fs);
+        fl.addView(ft, new LinearLayout.LayoutParams(0, -2, 1));
+        final Switch fsw = new Switch(this);
+        fsw.setChecked(FloatShare.on(this));
+        fsw.setOnCheckedChangeListener((v, on) -> { Prefs.putBool(this, FloatShare.KEY, on); if (on && !FloatShare.canDraw(this)) FloatShare.askPermission(this); });
+        fl.addView(fsw);
+        fl.setOnClickListener(v -> fsw.toggle());
+        page.addView(fl);
+
         section("App updates");
         String ver = "";
         try { ver = "Version " + getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignored) { }

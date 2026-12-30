@@ -750,6 +750,8 @@ final class Extractor {
             {"IOS", "19.45.4", "5", "com.google.ios.youtube/19.45.4 (iPhone16,2; U; CPU iOS 18_1_0 like Mac OS X;)", "Apple", "iPhone16,2", "18.1.0.22B83", "0"},
             {"TVHTML5_SIMPLY_EMBEDDED_PLAYER", "2.0", "85", "Mozilla/5.0 (PlayStation; PlayStation 4/12.00) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.4 Safari/605.1.15", "", "", "", "0"},
             {"WEB_EMBEDDED_PLAYER", "1.20241201.00.00", "56", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36", "", "", "", "0"},
+            {"VISIONOS", "1.02", "101", "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15", "Apple", "RealityDevice17,1", "26.5.23O471", "0"},
+            {"IOS_PRODUCER", "0.147.945", "92", "com.google.ios.youtubeproducer/0.147.945 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)", "Apple", "iPhone16,2", "18.3.2.22D82", "0"},
             {"ANDROID", "19.44.38", "3", "com.google.android.youtube/19.44.38 (Linux; U; Android 14) gzip", "", "", "14", "34"},
         };
         // ask all of them at the same time and keep the answer with the most picture qualities
@@ -844,7 +846,7 @@ final class Extractor {
         try {
             JSONObject client = new JSONObject().put("clientName", c[0]).put("clientVersion", c[1]).put("hl", "en");
             if (!c[4].isEmpty()) client.put("deviceMake", c[4]).put("deviceModel", c[5]);
-            if (!c[0].startsWith("TV") && !c[0].startsWith("WEB")) client.put("osName", c[0].equals("IOS") ? "iOS" : "Android").put("osVersion", c[6]);
+            if (!c[0].startsWith("TV") && !c[0].startsWith("WEB")) client.put("osName", c[0].equals("IOS") ? "iOS" : c[0].equals("VISIONOS") ? "visionOS" : c[0].equals("IOS_PRODUCER") ? "iPhone" : "Android").put("osVersion", c[6]);
             if (!c[7].equals("0")) client.put("androidSdkVersion", Integer.parseInt(c[7]));
             JSONObject ctx = new JSONObject().put("client", client);
             if (c[0].contains("EMBEDDED")) ctx.put("thirdParty", new JSONObject().put("embedUrl", "https://www.youtube.com/watch?v=" + id));

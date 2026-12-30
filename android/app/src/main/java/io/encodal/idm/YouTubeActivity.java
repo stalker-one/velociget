@@ -352,8 +352,17 @@ public class YouTubeActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 7);
         String start = linkOf(getIntent());
+        if (floated(getIntent(), start)) start = null;
         if (start == null) start = getIntent().getStringExtra("url");
         wv.loadUrl(start == null || start.isEmpty() ? "https://m.youtube.com/" : start);
+    }
+
+    /** A link shared from another app is read by the floating icon while the person stays where they were. */
+    private boolean floated(Intent in, String lk) {
+        if (lk == null || in == null || !Intent.ACTION_SEND.equals(in.getAction())) return false;
+        if (!FloatShare.take(this, lk)) return false;
+        moveTaskToBack(true);
+        return true;
     }
 
     /** A youtube.com / youtu.be link opened from another app, as an address the page can load. */
@@ -421,7 +430,7 @@ public class YouTubeActivity extends Activity {
         super.onNewIntent(in);
         setIntent(in);
         String lk = linkOf(in);
-        if (lk != null && wv != null) wv.loadUrl(lk);
+        if (lk != null && wv != null && !floated(in, lk)) wv.loadUrl(lk);
         if (in.getBooleanExtra("pipnow", false)) { in.removeExtra("pipnow"); enterPip(); }
     }
 

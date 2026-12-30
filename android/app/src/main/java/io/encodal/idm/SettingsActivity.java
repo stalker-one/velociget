@@ -148,6 +148,7 @@ public class SettingsActivity extends Activity {
         label(a, "Theme");
         chips(a, new String[]{"System", "Light", "Dark"}, Prefs.theme(this), i -> Prefs.putInt(this, "theme", i));
         toggle(a, "Detect copied links", "Offer a copied link on the home screen", "clip", true);
+        toggle(a, "Floating download icon", "Share a link from any app: an icon floats above it while the qualities are read, tap it to download (needs Display over other apps)", FloatShare.KEY, true);
         toggle(a, "Notify when finished", "One notification for every finished or failed file", "notify", true);
 
         // player

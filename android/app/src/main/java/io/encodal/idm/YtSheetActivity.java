@@ -8,6 +8,7 @@ public class YtSheetActivity extends MainActivity {
     @Override
     protected void onCreate(Bundle b) {
         sheetOnly = true;
+        back2yt = getIntent() != null && getIntent().getBooleanExtra("float", false);   // opened from the floating icon: closing just returns to the other app
         super.onCreate(b);
         View c = findViewById(android.R.id.content);
         if (c != null) c.setVisibility(View.INVISIBLE);

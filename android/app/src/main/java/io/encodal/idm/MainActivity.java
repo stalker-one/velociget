@@ -185,6 +185,8 @@ public class MainActivity extends Activity {
     private void handleIntent(Intent i) {
         if (i == null) return;
         String u = linkIn(i);
+        // a link shared from another app goes to the floating icon: it is read in the background while the person keeps browsing
+        if (u != null && !sheetOnly && Intent.ACTION_SEND.equals(i.getAction()) && FloatShare.take(this, u)) { moveTaskToBack(true); return; }
         if (u != null && YtHandoff.isYoutube(u) && !i.getBooleanExtra("details", false) && !i.getBooleanExtra("playlist", false) && YtHandoff.open(this, u)) {
             if (!sheetOnly) moveTaskToBack(true);
             return;

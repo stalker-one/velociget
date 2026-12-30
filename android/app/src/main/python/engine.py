@@ -54,22 +54,35 @@ def probe(url, cookiefile=None, upd=None):
     info = None
     last = None
     yt = "youtube.com" in url or "youtu.be" in url
-    sets = [None, ["android_vr"], ["tv_simply"], ["web_embedded"], ["ios"], ["mweb"], ["tv"]] if yt else [None]
+    # visionos / ios_producer / tv need neither a PO token nor the JavaScript player: they answer with every quality at once
+    sets = [["visionos"], ["ios_producer"], None, ["tv"], ["android_vr"], ["tv_simply"], ["web_embedded"], ["ios"], ["mweb"]] if yt else [None]
+    best = None
+    best_h = -1
     for cl in sets:
         o = dict(opts)
         if cl:
             o["extractor_args"] = {"youtube": {"skip": ["hls", "translated_subs"], "player_client": cl}}
         try:
             with yt_dlp.YoutubeDL(o) as ydl0:
-                info = ydl0.extract_info(url, download=False)
-                if info:
-                    ydl = ydl0
-                    raw_info = info
-                    break
+                got = ydl0.extract_info(url, download=False)
+            if not got:
+                continue
+            ent = (got.get("entries") or [got])[0] or {}
+            fl = ent.get("formats") or []
+            hh = max([int(f.get("height") or 0) for f in fl if f.get("vcodec") != "none"] or [0])
+            if hh > best_h:
+                best, best_h = (got, ydl0), hh
+            if not yt or hh >= 720:
+                break
         except Exception as e:  # noqa: BLE001
             last = e
-            if "confirm you" not in str(e) and "Sign in" not in str(e) and "not available" not in str(e):
+            msg = str(e)
+            # a private / removed video fails the same way for every client: stop asking
+            if any(k in msg for k in ("Private video", "has been removed", "terminated", "Video unavailable. This", "copyright")):
                 raise
+    if best is not None:
+        info, ydl = best
+        raw_info = info
     if info is None:
         raise last if last else Exception("No video could be found")
 

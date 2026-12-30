@@ -169,6 +169,14 @@ final class Resolver {
         return url;
     }
 
+    /** 0 = not looked up, 1 = being looked up, 2 = a list of qualities is ready. */
+    static synchronized int status(String url) {
+        Future<Extractor.Info> f = JOBS.get(canon(url));
+        if (f == null) return 0;
+        if (!f.isDone()) return 1;
+        try { return f.get().fmts.isEmpty() ? 0 : 2; } catch (Throwable e) { return 0; }
+    }
+
     static void prefetch(Activity act, String url) {
         url = canon(url);
         job(act, url, false);

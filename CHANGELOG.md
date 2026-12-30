@@ -1,3 +1,8 @@
+## 0.70.0 (Android)
+- YouTube qualities: the reader now also asks as the visionOS and iOS-producer YouTube apps, which need no PO token, so 1080p / 720p and the other qualities appear (YouTube now blocks the older app clients for everything above 360p).
+- yt-dlp: "No player URL available" no longer ends the look-up: the other YouTube clients are tried in turn and the one with the most qualities is used.
+- Floating download icon (both apps, Settings): share a link from any app and a draggable icon floats above it while the qualities are read in the background; tap it to open the download sheet with the result ready. Drag it to the bottom to dismiss. Needs "Display over other apps" (asked once).
+
 ## 0.69.0 (Android)
 - Adding a playlist: the quality choices appear at once, and after you press Download all episodes are added to the list immediately (all 24 of 24), not one by one.
 - Each episode is looked up only when it gets a download slot, so the "simultaneous downloads" setting (default 3, Settings > downloads) decides how many run at the same time.
