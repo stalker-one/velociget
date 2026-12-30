@@ -745,6 +745,7 @@ public class YouTubeActivity extends Activity {
     protected void onResume() {
         super.onResume();
         resumedAt = System.currentTimeMillis();
+        FloatShare.maybeAsk(this);
     }
 
     /** The app only closes through the double back press (or the notification's Close); any other finish() is ignored. */

@@ -126,6 +126,7 @@ public class MainActivity extends Activity {
 
         setContentView(build());
         handleIntent(getIntent());
+        if (!sheetOnly) new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> FloatShare.maybeAsk(this), 1500);
     }
 
     private boolean dark;

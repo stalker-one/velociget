@@ -148,7 +148,7 @@ public class SettingsActivity extends Activity {
         label(a, "Theme");
         chips(a, new String[]{"System", "Light", "Dark"}, Prefs.theme(this), i -> Prefs.putInt(this, "theme", i));
         toggle(a, "Detect copied links", "Offer a copied link on the home screen", "clip", true);
-        toggle(a, "Floating download icon", "Share a link from any app: an icon floats above it while the qualities are read, tap it to download (needs Display over other apps)", FloatShare.KEY, true);
+        toggle(a, "Floating download icon", "Share a link from any app: an icon floats above it while the qualities are read, tap it to download (needs Display over other apps)", FloatShare.KEY, true, () -> { if (!FloatShare.canDraw(this)) FloatShare.askPermission(this); });
         toggle(a, "Notify when finished", "One notification for every finished or failed file", "notify", true);
 
         // player
@@ -300,6 +300,10 @@ public class SettingsActivity extends Activity {
     }
 
     private void toggle(LinearLayout c, String title, String sub, final String key, boolean def) {
+        toggle(c, title, sub, key, def, null);
+    }
+
+    private void toggle(LinearLayout c, String title, String sub, final String key, boolean def, final Runnable onOn) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout tx = new LinearLayout(this);
@@ -309,7 +313,7 @@ public class SettingsActivity extends Activity {
         row.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
         Toggle sw = new Toggle(this, Nav.dark(this));
         sw.set(Prefs.getBool(this, key, def), false);
-        sw.setListener(on -> Prefs.putBool(this, key, on));
+        sw.setListener(on -> { Prefs.putBool(this, key, on); if (on && onOn != null) onOn.run(); });
         row.addView(sw);
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
         p.topMargin = dp(14);

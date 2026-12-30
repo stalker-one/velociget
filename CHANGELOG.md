@@ -1,3 +1,9 @@
+## 0.72.0 (Android)
+- Floating download icon now behaves like ODM: it stays on screen (over every app and the home screen) until you drag it onto the cross at the bottom; opening a download sheet no longer removes it.
+- Red badge with the number of shared links; every link you share is kept. One link: tap opens its sheet. Several: tap shows a list to pick one (or remove it).
+- Smooth pop-in animation, snaps to the screen edge, a cross target appears while dragging.
+- Asks once on first start for "Display over other apps" (also when you switch the option on in Settings).
+
 ## 0.71.0 (Android)
 - YouTube: the look-up no longer stops at 720p/1080p; it keeps asking other YouTube clients until 4K (2160p) shows up, so 4K and above can be listed when YouTube offers them.
 

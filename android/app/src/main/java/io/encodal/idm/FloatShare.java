@@ -28,6 +28,19 @@ final class FloatShare {
         } catch (Throwable ignored) { }
     }
 
+    /** Once, on the first start: explains the floating icon and opens the permission screen. */
+    static void maybeAsk(final Activity a) {
+        if (!on(a) || canDraw(a) || Prefs.getBool(a, "float_asked", false) || a.isFinishing()) return;
+        Prefs.putBool(a, "float_asked", true);
+        try {
+            new android.app.AlertDialog.Builder(a)
+                    .setTitle("Floating download icon")
+                    .setMessage("Share a link from any app and an icon floats above it while the qualities are read, so you can keep browsing and download in one tap.\n\nThis needs \"Display over other apps\".")
+                    .setPositiveButton("Allow", (d, w) -> askPermission(a))
+                    .setNegativeButton("Not now", null).show();
+        } catch (Throwable ignored) { }
+    }
+
     /** True when the link was handed to the floating icon (the caller then leaves the screen). */
     static boolean take(Activity a, String url) {
         if (url == null || !url.startsWith("http") || !on(a)) return false;
