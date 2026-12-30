@@ -1,3 +1,9 @@
+## 0.76.0 (Android)
+- Playlist sheet like ODM: every episode is listed with its cover, length, estimated size and its own quality; "Default for all" quality, select / deselect all, and a button that shows how many videos and the total size.
+- Sizes for Instagram, Facebook and other sites: when the site does not give a size it is asked from the server (in parallel, 3 s at most) or worked out from the bitrate and length.
+- A download saved without sound now says why the sound could not be merged.
+- Playlist episodes retry once when the first look-up is refused.
+
 ## 0.75.0 (Android)
 - Playlist sheet: the quality list no longer waits for the cover picture (it could hang on the spinner); the picture loads on its own with a time limit.
 - Playlist page: episodes downloaded from the IDM app now show on the series page (it showed "0 episodes").

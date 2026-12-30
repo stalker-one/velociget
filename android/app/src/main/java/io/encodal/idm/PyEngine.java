@@ -180,6 +180,7 @@ final class PyEngine {
         final java.util.Set<String> dedupe = new java.util.HashSet<>();
         final List<Extractor.Fmt> hlsRows = new ArrayList<>();
         JSONArray fa = j.optJSONArray("fmts");
+        if (fa != null) fillSizes(fa, j.optDouble("dur", 0));
         if (fa != null) {
             for (int i = 0; i < fa.length(); i++) {
                 JSONObject o = fa.getJSONObject(i);
@@ -303,6 +304,41 @@ final class PyEngine {
             if (f.mime.isEmpty()) f.mime = (f.video ? "video/" : "audio/") + f.ext;
         }
         return in;
+    }
+
+    /** Sizes that the site did not give: ask the server (a one-byte range request, in parallel, 3 s at most), else bitrate x length. */
+    private static void fillSizes(final JSONArray fa, final double dur) {
+        try {
+            java.util.List<java.util.concurrent.Callable<Object>> jobs = new ArrayList<>();
+            for (int i = 0; i < fa.length(); i++) {
+                final JSONObject o = fa.getJSONObject(i);
+                if (o.optBoolean("hls") || o.optLong("fs", 0) > 0 || !o.optString("url").startsWith("http")) continue;
+                jobs.add(() -> {
+                    try {
+                        java.net.HttpURLConnection c = Segmented.open(o.optString("url"), 0, 0, 4, headerText(o.optJSONObject("hd")));
+                        c.setConnectTimeout(2500);
+                        c.setReadTimeout(2500);
+                        long t = -1;
+                        String cr = c.getHeaderField("Content-Range");
+                        if (cr != null && cr.contains("/")) t = Long.parseLong(cr.substring(cr.indexOf('/') + 1).trim());
+                        else if (c.getResponseCode() == 200) t = c.getContentLengthLong();
+                        c.disconnect();
+                        if (t > 0) o.put("fs", t);
+                    } catch (Throwable ignored) { }
+                    return null;
+                });
+            }
+            if (!jobs.isEmpty()) {
+                java.util.concurrent.ExecutorService ex = java.util.concurrent.Executors.newFixedThreadPool(Math.min(8, jobs.size()));
+                try { ex.invokeAll(jobs, 3, java.util.concurrent.TimeUnit.SECONDS); } finally { ex.shutdownNow(); }
+            }
+            for (int i = 0; i < fa.length(); i++) {
+                JSONObject o = fa.getJSONObject(i);
+                if (o.optBoolean("hls") || o.optLong("fs", 0) > 0) continue;
+                double tbr = o.optDouble("tbr", 0);
+                if (tbr > 0 && dur > 0) o.put("fs", (long) (tbr * 1000 / 8 * dur));
+            }
+        } catch (Throwable ignored) { }
     }
 
     /** Lower is better supported on phones: H.264 plays everywhere, AV1 and H.265 often do not. */

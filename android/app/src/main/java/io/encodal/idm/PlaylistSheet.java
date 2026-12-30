@@ -132,13 +132,13 @@ final class PlaylistSheet {
         sl.topMargin = dp(host, 28);
         sl.bottomMargin = dp(host, 28);
         list.addView(spin, sl);
-        ScrollView sv = new ScrollView(host);
+        final ScrollView sv = new ScrollView(host);
         sv.addView(list);
         sheet.addView(sv, new LinearLayout.LayoutParams(-1, -2));
 
-        LinearLayout btns = new LinearLayout(host);
+        final LinearLayout btns = new LinearLayout(host);
         btns.setPadding(0, dp(host, 12), 0, 0);
-        TextView cancel = tv(host, "Cancel", 15, 0xFF0B57D0, true);
+        final TextView cancel = tv(host, "Cancel", 15, 0xFF0B57D0, true);
         TextView go = tv(host, "Download", 15, Color.WHITE, true);
         cancel.setGravity(Gravity.CENTER);
         go.setGravity(Gravity.CENTER);
@@ -188,68 +188,154 @@ final class PlaylistSheet {
                 final int n = entries.size();
                 UI.post(() -> { title.setText(listTitle[0]); sub.setText(n + (n == 1 ? " video" : " videos") + (pl.optString("uploader").isEmpty() ? "" : "  ·  " + pl.optString("uploader"))); });
                 // the quality choices appear at once (no look-up of the first episode); each episode takes the best quality up to the chosen one
-                final List<Opt> opts = new ArrayList<>();
-                for (int h : new int[]{2160, 1440, 1080, 720, 480, 360, 240}) {
-                    Opt o = new Opt();
-                    o.height = h;
-                    o.label = labelFor(h);
-                    opts.add(o);
-                }
-                Opt au = new Opt();
-                au.height = 0;
-                au.label = "Audio only";
-                opts.add(au);
+                final int[] heights = {2160, 1440, 1080, 720, 480, 360, 240, 0};
+                int want = 1080;
+                try { int q = Integer.parseInt(Prefs.getStr(host, "yt_quality", "0")); if (q > 0) want = q; } catch (Exception ignored) { }
+                int def0 = 240;
+                for (int h : heights) if (h > 0 && h <= want) { def0 = h; break; }
+                final int[] def = {def0};
+                final int cnt = entries.size();
+                final int[] qs = new int[cnt];
+                final boolean[] sel = new boolean[cnt];
+                for (int i = 0; i < cnt; i++) { qs[i] = def0; sel[i] = true; }
                 UI.post(() -> {
                     list.removeAllViews();
-                    Opt pick = opts.get(0);
-                    int want = 720;
-                    try { int q = Integer.parseInt(Prefs.getStr(host, "yt_quality", "0")); if (q > 0) want = q; } catch (Exception ignored) { }
-                    int bh = -1;
-                    for (Opt o : opts) if (o.height > 0 && o.height <= want && o.height > bh) { pick = o; bh = o.height; }
-                    chosen[0] = pick;
-                    final List<LinearLayout> rowViews = new ArrayList<>();
-                    final List<TextView> dots = new ArrayList<>();
-                    final Runnable restyle = () -> {
-                        for (int i = 0; i < opts.size(); i++) {
-                            boolean on = opts.get(i) == chosen[0];
-                            GradientDrawable rb = new GradientDrawable();
-                            rb.setCornerRadius(dp(host, 14));
-                            rb.setColor(on ? 0xFFE8F0FE : Color.WHITE);
-                            rb.setStroke(dp(host, on ? 2 : 1), on ? 0xFF0B57D0 : 0xFFE0E3E8);
-                            rowViews.get(i).setBackground(rb);
+                    ViewGroup.LayoutParams sp = sv.getLayoutParams();
+                    sp.height = (int) (host.getResources().getDisplayMetrics().heightPixels * 0.5f);
+                    sv.setLayoutParams(sp);
+                    final TextView defTv = tv(host, "", 15, 0xFF0B57D0, true);
+                    final TextView allTv = tv(host, "Deselect all", 15, 0xFF0B57D0, true);
+                    final TextView foot = tv(host, "", 15, Color.WHITE, true);
+                    final List<TextView> dots = new ArrayList<>(), qtv = new ArrayList<>(), szv = new ArrayList<>();
+                    final Runnable refresh = () -> {
+                        int n = 0;
+                        long tot = 0;
+                        for (int i = 0; i < cnt; i++) {
+                            boolean on = sel[i];
                             GradientDrawable dd = new GradientDrawable();
                             dd.setShape(GradientDrawable.OVAL);
                             dd.setColor(on ? 0xFF0B57D0 : Color.WHITE);
                             dd.setStroke(dp(host, 2), on ? 0xFF0B57D0 : 0xFFB0B7C3);
                             dots.get(i).setBackground(dd);
                             dots.get(i).setText(on ? "\u2713" : "");
+                            qtv.get(i).setText(qName(qs[i]) + " \u25BE");
+                            long e = estBytes(qs[i], entries.get(i).optLong("dur", 0));
+                            szv.get(i).setText("#" + (i + 1) + (e > 0 ? "  \u00B7  \u2248 " + MainActivity.sizeText(e) : ""));
+                            if (on) { n++; tot += e; }
                         }
+                        defTv.setText("Default for all   " + qName(def[0]) + " \u25BE");
+                        allTv.setText(n == cnt ? "Deselect all" : "Select all");
+                        foot.setText(n == 0 ? "Select videos" : "Download " + n + (n == 1 ? " video" : " videos") + (tot > 0 ? "  (\u2248 " + MainActivity.sizeText(tot) + ")" : ""));
+                        gbg.setColor(n == 0 ? 0xFFA8C7FA : 0xFF0B57D0);
                     };
-                    for (final Opt o : opts) {
+                    final java.util.concurrent.ExecutorService tp = Executors.newFixedThreadPool(4);
+                    final android.util.LruCache<String, Bitmap> cache = new android.util.LruCache<>(60);
+                    for (int i = 0; i < cnt; i++) {
+                        final int ix = i;
+                        JSONObject e = entries.get(i);
                         LinearLayout row = new LinearLayout(host);
                         row.setGravity(Gravity.CENTER_VERTICAL);
-                        row.setPadding(dp(host, 14), dp(host, 12), dp(host, 14), dp(host, 12));
+                        row.setPadding(0, dp(host, 8), 0, dp(host, 8));
                         TextView dot = tv(host, "", 13, Color.WHITE, true);
                         dot.setGravity(Gravity.CENTER);
                         dots.add(dot);
                         row.addView(dot, new LinearLayout.LayoutParams(dp(host, 24), dp(host, 24)));
-                        TextView lb = tv(host, o.label, 16, 0xFF0F0F0F, false);
-                        lb.setPadding(dp(host, 14), 0, 0, 0);
-                        row.addView(lb, new LinearLayout.LayoutParams(0, -2, 1));
-                        if (o.perVideo > 0) row.addView(tv(host, "\u2248 " + MainActivity.sizeText(o.perVideo * entries.size()), 14, 0xFF606060, false));
-                        row.setOnClickListener(v -> { chosen[0] = o; restyle.run(); });
-                        rowViews.add(row);
-                        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
-                        rp.topMargin = dp(host, 8);
-                        list.addView(row, rp);
+                        android.widget.FrameLayout box = new android.widget.FrameLayout(host);
+                        final ImageView im = new ImageView(host);
+                        im.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                        GradientDrawable ib = new GradientDrawable();
+                        ib.setColor(0xFFE5E7EB);
+                        ib.setCornerRadius(dp(host, 6));
+                        im.setBackground(ib);
+                        im.setClipToOutline(true);
+                        box.addView(im, new android.widget.FrameLayout.LayoutParams(-1, -1));
+                        long d = e.optLong("dur", 0);
+                        if (d > 0) {
+                            TextView dt = tv(host, (d >= 3600 ? (d / 3600) + ":" + String.format(Locale.US, "%02d", d % 3600 / 60) : String.valueOf(d / 60)) + ":" + String.format(Locale.US, "%02d", d % 60), 10, Color.WHITE, true);
+                            dt.setPadding(dp(host, 4), 0, dp(host, 4), 0);
+                            GradientDrawable db = new GradientDrawable();
+                            db.setColor(0xAA000000);
+                            db.setCornerRadius(dp(host, 3));
+                            dt.setBackground(db);
+                            android.widget.FrameLayout.LayoutParams dl = new android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
+                            dl.setMargins(0, 0, dp(host, 3), dp(host, 3));
+                            box.addView(dt, dl);
+                        }
+                        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(dp(host, 96), dp(host, 54));
+                        bp.leftMargin = dp(host, 10);
+                        row.addView(box, bp);
+                        final String tu2 = e.optString("thumb");
+                        if (!tu2.isEmpty()) tp.execute(() -> {
+                            try {
+                                Bitmap bm = cache.get(tu2);
+                                if (bm == null) {
+                                    java.net.HttpURLConnection hc = (java.net.HttpURLConnection) new URL(tu2).openConnection();
+                                    hc.setConnectTimeout(4000);
+                                    hc.setReadTimeout(4000);
+                                    BitmapFactory.Options bo = new BitmapFactory.Options();
+                                    bo.inSampleSize = 2;
+                                    try (InputStream in = hc.getInputStream()) { bm = BitmapFactory.decodeStream(in, null, bo); }
+                                    if (bm != null) cache.put(tu2, bm);
+                                }
+                                final Bitmap fb = bm;
+                                if (fb != null) UI.post(() -> im.setImageBitmap(fb));
+                            } catch (Exception ignored) { }
+                        });
+                        LinearLayout mid = new LinearLayout(host);
+                        mid.setOrientation(LinearLayout.VERTICAL);
+                        mid.setPadding(dp(host, 10), 0, dp(host, 6), 0);
+                        TextView tt = tv(host, e.optString("title"), 14, 0xFF0F0F0F, false);
+                        tt.setMaxLines(2);
+                        tt.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                        TextView sz = tv(host, "", 12, 0xFF606060, false);
+                        szv.add(sz);
+                        mid.addView(tt);
+                        mid.addView(sz);
+                        row.addView(mid, new LinearLayout.LayoutParams(0, -2, 1));
+                        TextView qv = tv(host, "", 14, 0xFF0F0F0F, false);
+                        qtv.add(qv);
+                        qv.setPadding(dp(host, 6), dp(host, 10), dp(host, 4), dp(host, 10));
+                        row.addView(qv);
+                        qv.setOnClickListener(v -> pickQuality(host, qs[ix], h2 -> { qs[ix] = h2; refresh.run(); }));
+                        View.OnClickListener tog = v -> { sel[ix] = !sel[ix]; refresh.run(); };
+                        dot.setOnClickListener(tog);
+                        mid.setOnClickListener(tog);
+                        box.setOnClickListener(tog);
+                        list.addView(row);
                     }
-                    restyle.run();
-                    gbg.setColor(0xFF0B57D0);
-                    go.setOnClickListener(v -> {
-                        if (chosen[0] == null) return;
-                        dlg.dismiss();
-                        queueAll(host, app, entries, chosen[0].height, listTitle[0], listThumb[0], listChan[0], priv);
+                    LinearLayout bar = new LinearLayout(host);
+                    bar.setGravity(Gravity.CENTER_VERTICAL);
+                    bar.setPadding(0, 0, 0, dp(host, 6));
+                    bar.addView(defTv, new LinearLayout.LayoutParams(0, -2, 1));
+                    bar.addView(allTv);
+                    defTv.setOnClickListener(v -> pickQuality(host, def[0], h2 -> { def[0] = h2; for (int i = 0; i < cnt; i++) qs[i] = h2; refresh.run(); }));
+                    allTv.setOnClickListener(v -> {
+                        boolean any = false;
+                        for (boolean b : sel) if (b) { any = true; break; }
+                        for (int i = 0; i < cnt; i++) sel[i] = !any;
+                        refresh.run();
                     });
+                    list.addView(bar, 0);
+                    // the button row shows the live count instead of the plain "Download" word
+                    btns.removeAllViews();
+                    LinearLayout.LayoutParams b1 = new LinearLayout.LayoutParams(dp(host, 96), dp(host, 52));
+                    b1.rightMargin = dp(host, 6);
+                    LinearLayout.LayoutParams b2 = new LinearLayout.LayoutParams(0, dp(host, 52), 1);
+                    b2.leftMargin = dp(host, 6);
+                    btns.addView(cancel, b1);
+                    foot.setGravity(Gravity.CENTER);
+                    foot.setBackground(gbg);
+                    btns.addView(foot, b2);
+                    refresh.run();
+                    foot.setOnClickListener(v -> {
+                        List<JSONObject> pick = new ArrayList<>();
+                        List<Integer> ph = new ArrayList<>(), pe = new ArrayList<>();
+                        for (int i = 0; i < cnt; i++) if (sel[i]) { pick.add(entries.get(i)); ph.add(qs[i]); pe.add(i + 1); }
+                        if (pick.isEmpty()) return;
+                        dlg.dismiss();
+                        queueAll(host, app, pick, ph, pe, listTitle[0], listThumb[0], listChan[0], priv);
+                    });
+                    dlg.setOnDismissListener(d -> { tp.shutdownNow(); if (closeHost) host.finish(); });
                 });
                 final String tu = listThumb[0];
                 if (!tu.isEmpty()) new Thread(() -> {
@@ -275,15 +361,33 @@ final class PlaylistSheet {
         });
     }
 
-    /** Resolves each episode in turn and hands it to the download service at the chosen quality. */
-    private static void queueAll(final Activity host, final Context app, final List<JSONObject> entries, final int height, final String listTitle, final String listThumb, final String listChan, final boolean priv) {
-        // every episode is added to the list at once; each one is looked up only when it gets a download slot
+    private static String qName(int h) { return h == 0 ? "Audio only" : h + "p"; }
+
+    /** Rough size of one video: a typical bitrate for the quality times its length (the real size is known only when the video is looked up). */
+    private static long estBytes(int h, long durSec) {
+        if (durSec <= 0) return 0;
+        double mbps = h >= 2160 ? 16 : h >= 1440 ? 9 : h >= 1080 ? 4.5 : h >= 720 ? 2.5 : h >= 480 ? 1.1 : h >= 360 ? 0.65 : h > 0 ? 0.4 : 0.13;
+        return (long) (mbps * 1e6 / 8 * durSec);
+    }
+
+    private interface Pick { void on(int h); }
+
+    private static void pickQuality(Activity host, int cur, final Pick p) {
+        final int[] hs = {2160, 1440, 1080, 720, 480, 360, 240, 0};
+        String[] names = new String[hs.length];
+        int at = 0;
+        for (int i = 0; i < hs.length; i++) { names[i] = qName(hs[i]); if (hs[i] == cur) at = i; }
+        new android.app.AlertDialog.Builder(host, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert).setSingleChoiceItems(names, at, (d, w) -> { d.dismiss(); p.on(hs[w]); }).show();
+    }
+
+    /** Adds the chosen episodes to the list at once; each is looked up only when it gets a download slot. */
+    private static void queueAll(final Activity host, final Context app, final List<JSONObject> entries, final List<Integer> heights, final List<Integer> eps, final String listTitle, final String listThumb, final String listChan, final boolean priv) {
         for (int i = 0; i < entries.size(); i++) {
             JSONObject e = entries.get(i);
             Intent s = new Intent(app, DownloadService.class).setAction(DownloadService.ADD)
-                    .putExtra("url", e.optString("url")).putExtra("page", e.optString("url")).putExtra("lazyH", height)
+                    .putExtra("url", e.optString("url")).putExtra("page", e.optString("url")).putExtra("lazyH", heights.get(i))
                     .putExtra("connections", Prefs.conns(app)).putExtra("name", e.optString("title"))
-                    .putExtra("list", listTitle).putExtra("lthumb", listThumb).putExtra("ep", i + 1).putExtra("thumb", e.optString("thumb"))
+                    .putExtra("list", listTitle).putExtra("lthumb", listThumb).putExtra("ep", eps.get(i)).putExtra("thumb", e.optString("thumb"))
                     .putExtra("chan", listChan);
             if (priv) s.putExtra("priv", true);
             app.startForegroundService(s);
@@ -293,7 +397,9 @@ final class PlaylistSheet {
 
     /** Looks one lazily-added episode up and fills in its links (called by the download service when a slot is free). */
     static void resolveLazy(Context app, Item it) throws Exception {
-        Extractor.Info in = PyEngine.probe(app, it.page);
+        Extractor.Info in;
+        try { in = PyEngine.probe(app, it.page); }
+        catch (Exception first) { Thread.sleep(1500); in = PyEngine.probe(app, it.page); }   // one more try: a single refusal from YouTube should not fail an episode
         Extractor.Fmt pick = null;
         int bestH = -1;
         for (Extractor.Fmt f : in.fmts) {

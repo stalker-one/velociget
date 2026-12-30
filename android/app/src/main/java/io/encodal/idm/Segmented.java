@@ -250,7 +250,7 @@ final class Segmented {
                         it.audioUrl = "";
                         it.error = "";
                     } catch (Throwable e) {
-                        it.error = "Saved without sound (could not merge the audio track)";
+                        it.error = "Saved without sound (" + String.valueOf(e.getMessage()).replaceAll("\\s+", " ") + ")";
                     } finally {
                         it.phase = "";
                     }
