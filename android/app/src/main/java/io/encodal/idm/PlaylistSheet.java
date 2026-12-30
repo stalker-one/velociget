@@ -176,7 +176,8 @@ final class PlaylistSheet {
         try { if (url.matches(".*[?&]v=[A-Za-z0-9_-]{11}.*")) Resolver.prefetch(host, url); } catch (Exception ignored) { }
         QUEUE.execute(() -> {
             try {
-                JSONObject pl = PyEngine.playlist(app, url);
+                JSONObject pl = Extractor.playlistQuick(url);
+                if (pl == null) pl = PyEngine.playlist(app, url);
                 JSONArray arr = pl.optJSONArray("entries");
                 if (arr == null || arr.length() == 0) throw new Exception("No videos were found in this playlist");
                 for (int i = 0; i < arr.length(); i++) entries.add(arr.getJSONObject(i));

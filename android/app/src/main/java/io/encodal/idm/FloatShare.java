@@ -17,6 +17,10 @@ final class FloatShare {
         return Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(c);
     }
 
+    static boolean isPlaylist(String u) {
+        return u != null && u.contains("/playlist") && u.contains("list=");
+    }
+
     static boolean on(android.content.Context c) {
         return Prefs.getBool(c, KEY, true);
     }
@@ -52,7 +56,7 @@ final class FloatShare {
             }
             return false;
         }
-        try { Resolver.prefetch(a, url); } catch (Throwable ignored) { }
+        if (!isPlaylist(url)) { try { Resolver.prefetch(a, url); } catch (Throwable ignored) { } }
         try { a.startService(new Intent(a, FloatService.class).putExtra("url", url)); } catch (Throwable e) { return false; }
         return true;
     }

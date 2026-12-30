@@ -1,4 +1,5 @@
 import json
+import time
 import os
 import sys
 
@@ -55,12 +56,19 @@ def probe(url, cookiefile=None, upd=None):
     last = None
     yt = "youtube.com" in url or "youtu.be" in url
     # visionos / ios_producer / tv need neither a PO token nor the JavaScript player: they answer with every quality at once
-    sets = [["visionos"], ["ios_producer"], None, ["tv"], ["android_vr"], ["tv_simply"], ["web_embedded"], ["ios"], ["mweb"]] if yt else [None]
+    sets = [["visionos"], ["ios_producer"], None, ["tv"], ["android_vr"]] if yt else [None]
+    t_start = time.time()
     best = None
     best_h = -1
     tried = 0
     for cl in sets:
+        # a blocked network answers every client the same way: give up after about 30 s instead of trying them all
+        if yt and best is None and time.time() - t_start > 30:
+            break
         o = dict(opts)
+        if yt:
+            o["socket_timeout"] = 10
+            o["extractor_retries"] = 0
         if cl:
             o["extractor_args"] = {"youtube": {"skip": ["hls", "translated_subs"], "player_client": cl}}
         try:

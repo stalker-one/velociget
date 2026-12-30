@@ -1,3 +1,8 @@
+## 0.74.0 (Android)
+- Playlists: a shared playlist link now opens the playlist sheet (all videos with the quality choice), not the single-video sheet that waited forever. The videos are read with YouTube's own playlist call (about 1 s) and yt-dlp is only the fallback.
+- Floating icon: a playlist link is ready at once and shown as "Playlist".
+- YouTube single video: when YouTube blocks the network, the look-up now gives up after about 30 s (it tried nine client sets for nearly 3 minutes before).
+
 ## 0.73.0 (Android)
 - Floating icon: opening a link from the icon no longer piles up one window per link in the recent-apps screen; one download sheet is kept and a new link replaces it.
 - Floating icon list shows the video title (when the link has been read) instead of the raw link.

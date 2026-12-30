@@ -844,6 +844,87 @@ final class Extractor {
     }
 
     /** One question to the YouTube player service as one particular app. Returns {json, headers, score}; score = number of picture qualities with a direct link. */
+
+    /** The videos of a YouTube playlist in about a second (the web "browse" call), same shape as the yt-dlp reader; null when it did not work. */
+    static JSONObject playlistQuick(String url) {
+        try {
+            Matcher m = Pattern.compile("[?&]list=([A-Za-z0-9_-]+)").matcher(url);
+            if (!m.find()) return null;
+            String id = m.group(1);
+            JSONObject client = new JSONObject().put("clientName", "WEB").put("clientVersion", "2.20241201.00.00").put("hl", "en");
+            JSONObject ctx = new JSONObject().put("client", client);
+            String h = "User-Agent: Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36\nX-YouTube-Client-Name: 1\nX-YouTube-Client-Version: 2.20241201.00.00\nOrigin: https://www.youtube.com";
+            JSONArray out = new JSONArray();
+            String title = "", chan = "";
+            String cont = null;
+            for (int page = 0; page < 8; page++) {
+                JSONObject body = new JSONObject().put("context", ctx);
+                if (cont == null) body.put("browseId", "VL" + id); else body.put("continuation", cont);
+                Resp r = fetch("https://www.youtube.com/youtubei/v1/browse?prettyPrint=false", h, true, false, body.toString());
+                if (r.body == null) break;
+                JSONObject j = new JSONObject(new String(r.body, "UTF-8"));
+                if (page == 0) {
+                    JSONObject md = findObj(j, "playlistMetadataRenderer");
+                    if (md != null) title = md.optString("title");
+                    JSONObject hd = findObj(j, "playlistHeaderRenderer");
+                    if (hd != null) {
+                        JSONObject ow = findObj(hd, "ownerText");
+                        if (ow != null && ow.optJSONArray("runs") != null && ow.getJSONArray("runs").length() > 0) chan = ow.getJSONArray("runs").getJSONObject(0).optString("text");
+                    }
+                }
+                List<JSONObject> vs = new ArrayList<>();
+                findAll(j, "playlistVideoRenderer", vs);
+                for (JSONObject v : vs) {
+                    String vid = v.optString("videoId");
+                    if (vid.length() != 11) continue;
+                    JSONObject t = v.optJSONObject("title");
+                    String tt = t == null ? "" : (t.optJSONArray("runs") != null && t.getJSONArray("runs").length() > 0 ? t.getJSONArray("runs").getJSONObject(0).optString("text") : t.optString("simpleText"));
+                    out.put(new JSONObject().put("id", vid).put("title", tt).put("url", "https://www.youtube.com/watch?v=" + vid)
+                            .put("dur", v.optLong("lengthSeconds", 0)).put("thumb", "https://i.ytimg.com/vi/" + vid + "/hqdefault.jpg"));
+                }
+                JSONObject ci = findObj(j, "continuationItemRenderer");
+                cont = null;
+                if (ci != null) {
+                    JSONObject ce = findObj(ci, "continuationCommand");
+                    if (ce != null) cont = ce.optString("token", null);
+                }
+                if (cont == null || cont.isEmpty()) break;
+            }
+            if (out.length() == 0) return null;
+            return new JSONObject().put("title", title).put("uploader", chan).put("thumb", out.getJSONObject(0).optString("thumb")).put("entries", out);
+        } catch (Throwable e) {
+            return null;
+        }
+    }
+
+    private static JSONObject findObj(Object o, String key) {
+        if (o instanceof JSONObject) {
+            JSONObject j = (JSONObject) o;
+            if (j.has(key)) { JSONObject v = j.optJSONObject(key); if (v != null) return v; }
+            java.util.Iterator<String> it = j.keys();
+            while (it.hasNext()) { JSONObject f = findObj(j.opt(it.next()), key); if (f != null) return f; }
+        } else if (o instanceof JSONArray) {
+            JSONArray a = (JSONArray) o;
+            for (int i = 0; i < a.length(); i++) { JSONObject f = findObj(a.opt(i), key); if (f != null) return f; }
+        }
+        return null;
+    }
+
+    private static void findAll(Object o, String key, List<JSONObject> out) {
+        if (o instanceof JSONObject) {
+            JSONObject j = (JSONObject) o;
+            java.util.Iterator<String> it = j.keys();
+            while (it.hasNext()) {
+                String k = it.next();
+                Object v = j.opt(k);
+                if (k.equals(key) && v instanceof JSONObject) out.add((JSONObject) v); else findAll(v, key, out);
+            }
+        } else if (o instanceof JSONArray) {
+            JSONArray a = (JSONArray) o;
+            for (int i = 0; i < a.length(); i++) findAll(a.opt(i), key, out);
+        }
+    }
+
     static final java.util.concurrent.ConcurrentLinkedQueue<String> DIAG = new java.util.concurrent.ConcurrentLinkedQueue<>();
 
     private static Object[] askClient(String[] c, String id) {

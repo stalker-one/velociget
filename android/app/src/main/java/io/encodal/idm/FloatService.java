@@ -73,7 +73,7 @@ public class FloatService extends Service {
     }
 
     private boolean allReady() {
-        for (String u : urls) if (Resolver.status(u) != 2) return false;
+        for (String u : urls) if (!FloatShare.isPlaylist(u) && Resolver.status(u) != 2) return false;
         return !urls.isEmpty();
     }
 
@@ -94,7 +94,7 @@ public class FloatService extends Service {
         hidePanel();
         try {
             startActivity(new Intent(this, YtSheetActivity.class).setAction(Intent.ACTION_VIEW).setData(Uri.parse(u))
-                    .putExtra("details", true).putExtra("float", true)
+                    .putExtra("details", true).putExtra("float", true).putExtra("playlist", u.contains("/playlist") && u.contains("list="))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK)   // one sheet at a time: a new one replaces the old, never a pile of windows
                     );
         } catch (Throwable ignored) { }
@@ -142,14 +142,14 @@ public class FloatService extends Service {
             LinearLayout row = new LinearLayout(this);
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(0, dp(9), 0, dp(9));
-            int st = Resolver.status(u);
+            int st = FloatShare.isPlaylist(u) ? 2 : Resolver.status(u);
             TextView dot = new TextView(this);
             dot.setText(st == 2 ? "●" : "○");
             dot.setTextColor(st == 2 ? 0xFF16A34A : 0xFF1565FF);
             dot.setPadding(0, 0, dp(10), 0);
             row.addView(dot);
             TextView t = new TextView(this);
-            String ttl = Resolver.title(u);
+            String ttl = FloatShare.isPlaylist(u) ? "Playlist" : Resolver.title(u);
             String shown = ttl != null && !ttl.isEmpty() ? ttl : u.replaceFirst("^https?://(www\\.|m\\.)?", "");
             t.setText(shown.length() > 46 ? shown.substring(0, 45) + "…" : shown);
             t.setTextSize(14);
