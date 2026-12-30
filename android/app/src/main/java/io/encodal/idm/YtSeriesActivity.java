@@ -36,7 +36,7 @@ public class YtSeriesActivity extends Activity {
     private BaseAdapter adapter;
     private TextView meta, dlAll;
     private ImageView hero;
-    private boolean heroSet;
+    private boolean heroSet, all;
 
     private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
 
@@ -61,6 +61,7 @@ public class YtSeriesActivity extends Activity {
         super.onCreate(b);
         listName = getIntent().getStringExtra("list");
         if (listName == null) listName = "";
+        all = getIntent().getBooleanExtra("all", false);
         getWindow().setStatusBarColor(0xFF121212);
         getWindow().setNavigationBarColor(0xFF121212);
 
@@ -167,7 +168,7 @@ public class YtSeriesActivity extends Activity {
         boolean busy = false;
         long now = System.currentTimeMillis();
         for (Item it : m.values()) {
-            if (!it.priv || !listName.equals(it.list) || it.state == Item.CANCELED) continue;
+            if ((!it.priv && !all) || !listName.equals(it.list) || it.state == Item.CANCELED) continue;
             mine.add(it);
             if (it.active()) {
                 busy = true;

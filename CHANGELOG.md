@@ -1,3 +1,9 @@
+## 0.75.0 (Android)
+- Playlist sheet: the quality list no longer waits for the cover picture (it could hang on the spinner); the picture loads on its own with a time limit.
+- Playlist page: episodes downloaded from the IDM app now show on the series page (it showed "0 episodes").
+- Floating icon: the sheet it opens, and share receivers that only forward a link, now remove themselves from recent apps instead of piling up as extra cards.
+- YouTube: the player requests now carry a proof-of-origin token (made by YouTube's check script in a hidden page) and a visitor identity, which is what YouTube's "confirm you're not a bot" check asks for. The result of the token attempt is added to the copied details.
+
 ## 0.74.0 (Android)
 - Playlists: a shared playlist link now opens the playlist sheet (all videos with the quality choice), not the single-video sheet that waited forever. The videos are read with YouTube's own playlist call (about 1 s) and yt-dlp is only the fallback.
 - Floating icon: a playlist link is ready at once and shown as "Playlist".

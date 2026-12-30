@@ -925,6 +925,38 @@ final class Extractor {
         }
     }
 
+    private static volatile String[] PROOF;
+    private static volatile long proofAt;
+
+    /** A visitor identity plus a proof-of-origin token made for it by the hidden check page; cached for 25 minutes. Waits at most ~3 s the first time. */
+    private static String[] proof() {
+        long now = System.currentTimeMillis();
+        String[] p = PROOF;
+        if (p != null && now - proofAt < 25 * 60_000L) return p;
+        synchronized (Extractor.class) {
+            p = PROOF;
+            if (p != null && System.currentTimeMillis() - proofAt < 25 * 60_000L) return p;
+            try {
+                String vd = "";
+                JSONObject b = new JSONObject().put("context", new JSONObject().put("client", new JSONObject().put("clientName", "WEB").put("clientVersion", "2.20241201.00.00").put("hl", "en")));
+                Resp r = fetch("https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false", "User-Agent: " + YT_UA + "\nOrigin: https://www.youtube.com", true, false, b.toString());
+                if (r.body != null) {
+                    JSONObject rc = new JSONObject(new String(r.body, "UTF-8")).optJSONObject("responseContext");
+                    if (rc != null) vd = rc.optString("visitorData");
+                }
+                String tok = vd.isEmpty() ? "" : PoToken.get(vd, 3000);
+                DIAG.add("token: " + (tok.isEmpty() ? "none (" + PoToken.status() + ")" : "ok"));
+                if (tok.isEmpty()) return new String[]{vd, ""};   // not cached: try again on the next look-up
+                PROOF = new String[]{vd, tok};
+                proofAt = System.currentTimeMillis();
+                return PROOF;
+            } catch (Throwable e) {
+                DIAG.add("token: " + e);
+                return null;
+            }
+        }
+    }
+
     static final java.util.concurrent.ConcurrentLinkedQueue<String> DIAG = new java.util.concurrent.ConcurrentLinkedQueue<>();
 
     private static Object[] askClient(String[] c, String id) {
@@ -933,9 +965,12 @@ final class Extractor {
             if (!c[4].isEmpty()) client.put("deviceMake", c[4]).put("deviceModel", c[5]);
             if (!c[0].startsWith("TV") && !c[0].startsWith("WEB")) client.put("osName", c[0].equals("IOS") ? "iOS" : c[0].equals("VISIONOS") ? "visionOS" : c[0].equals("IOS_PRODUCER") ? "iPhone" : "Android").put("osVersion", c[6]);
             if (!c[7].equals("0")) client.put("androidSdkVersion", Integer.parseInt(c[7]));
+            String[] pt = proof();   // {visitorData, token}: the proof-of-origin token YouTube's bot check wants on the player call ("" when none could be made)
+            if (pt != null && !pt[0].isEmpty()) client.put("visitorData", pt[0]);
             JSONObject ctx = new JSONObject().put("client", client);
             if (c[0].contains("EMBEDDED")) ctx.put("thirdParty", new JSONObject().put("embedUrl", "https://www.youtube.com/watch?v=" + id));
             JSONObject body = new JSONObject().put("context", ctx).put("videoId", id).put("contentCheckOk", true).put("racyCheckOk", true);
+            if (pt != null && !pt[1].isEmpty()) body.put("serviceIntegrityDimensions", new JSONObject().put("poToken", pt[1]));
             String h = "User-Agent: " + c[3] + "\nX-YouTube-Client-Name: " + c[2] + "\nX-YouTube-Client-Version: " + c[1] + "\nOrigin: https://www.youtube.com";
             Resp r = fetch("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", h, true, false, body.toString());
             if (r.body == null) { DIAG.add(c[0] + ": HTTP " + r.code); return null; }

@@ -1035,7 +1035,7 @@ public class YtDownloadsActivity extends Activity {
 
     private void open(Unit u) {
         if (u.group()) {
-            startActivity(new Intent(this, YtSeriesActivity.class).putExtra("list", u.list));
+            startActivity(new Intent(this, YtSeriesActivity.class).putExtra("list", u.list).putExtra("all", everything));
         } else if (u.first().state == Item.DONE) play(u.first());
         else pauseOrResume(u.first());
     }

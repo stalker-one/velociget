@@ -9,13 +9,14 @@ public class YtSheetActivity extends MainActivity {
     protected void onCreate(Bundle b) {
         sheetOnly = true;
         back2yt = getIntent() != null && getIntent().getBooleanExtra("float", false);   // opened from the floating icon: closing just returns to the other app
+        floatOpen = back2yt;
         super.onCreate(b);
         View c = findViewById(android.R.id.content);
         if (c != null) c.setVisibility(View.INVISIBLE);
         overridePendingTransition(0, 0);
     }
 
-    private boolean back2yt;
+    private boolean back2yt, floatOpen;
 
     @Override
     protected void sheetHandoff() {
@@ -27,6 +28,7 @@ public class YtSheetActivity extends MainActivity {
     /** Closing the sheet always lands on the YouTube page, never on the home screen (also after a preview player was opened from it). */
     @Override
     public void finish() {
+        if (floatOpen) { super.finishAndRemoveTask(); return; }   // opened from the floating icon: leave nothing behind in recent apps
         if (!back2yt) {
             back2yt = true;
             try {

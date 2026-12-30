@@ -187,13 +187,6 @@ final class PlaylistSheet {
                 listChan[0] = pl.optString("uploader");
                 final int n = entries.size();
                 UI.post(() -> { title.setText(listTitle[0]); sub.setText(n + (n == 1 ? " video" : " videos") + (pl.optString("uploader").isEmpty() ? "" : "  ·  " + pl.optString("uploader"))); });
-                final String tu = listThumb[0];
-                if (!tu.isEmpty()) {
-                    try (InputStream in = new URL(tu).openStream()) {
-                        final Bitmap bm = BitmapFactory.decodeStream(in);
-                        UI.post(() -> thumb.setImageBitmap(bm));
-                    } catch (Exception ignored) { }
-                }
                 // the quality choices appear at once (no look-up of the first episode); each episode takes the best quality up to the chosen one
                 final List<Opt> opts = new ArrayList<>();
                 for (int h : new int[]{2160, 1440, 1080, 720, 480, 360, 240}) {
@@ -258,6 +251,18 @@ final class PlaylistSheet {
                         queueAll(host, app, entries, chosen[0].height, listTitle[0], listThumb[0], listChan[0], priv);
                     });
                 });
+                final String tu = listThumb[0];
+                if (!tu.isEmpty()) new Thread(() -> {
+                    try {
+                        java.net.HttpURLConnection hc = (java.net.HttpURLConnection) new URL(tu).openConnection();
+                        hc.setConnectTimeout(4000);
+                        hc.setReadTimeout(4000);
+                        try (InputStream in = hc.getInputStream()) {
+                            final Bitmap bm = BitmapFactory.decodeStream(in);
+                            UI.post(() -> thumb.setImageBitmap(bm));
+                        }
+                    } catch (Exception ignored) { }
+                }).start();
             } catch (final Exception e) {
                 UI.post(() -> {
                     list.removeAllViews();

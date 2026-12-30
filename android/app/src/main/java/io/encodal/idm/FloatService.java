@@ -41,6 +41,7 @@ public class FloatService extends Service {
 
     @Override
     public int onStartCommand(Intent in, int flags, int startId) {
+        PoToken.warm(this);
         String u = in == null ? null : in.getStringExtra("url");
         if (u == null) { stopSelf(); return START_NOT_STICKY; }
         urls.remove(u);

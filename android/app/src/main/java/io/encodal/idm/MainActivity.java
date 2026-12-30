@@ -97,6 +97,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         SitesActivity.warmLogos(this);
+        PoToken.warm(this);
         super.onCreate(b);
         // a YouTube link shared or opened here goes straight to the YouTube Downloader app, without showing this app at all
         if (getClass() == MainActivity.class && !getResources().getBoolean(R.bool.is_youtube)) {
@@ -183,13 +184,21 @@ public class MainActivity extends Activity {
         return null;
     }
 
+    /** A share receiver that only forwarded the link must not stay behind as another card in recent apps. */
+    private void leave() {
+        try {
+            if (isTaskRoot()) finishAndRemoveTask();
+            else { moveTaskToBack(true); finish(); }
+        } catch (Throwable t) { moveTaskToBack(true); }
+    }
+
     private void handleIntent(Intent i) {
         if (i == null) return;
         String u = linkIn(i);
         // a link shared from another app goes to the floating icon: it is read in the background while the person keeps browsing
-        if (u != null && !sheetOnly && Intent.ACTION_SEND.equals(i.getAction()) && FloatShare.take(this, u)) { moveTaskToBack(true); return; }
+        if (u != null && !sheetOnly && Intent.ACTION_SEND.equals(i.getAction()) && FloatShare.take(this, u)) { leave(); return; }
         if (u != null && YtHandoff.isYoutube(u) && !i.getBooleanExtra("details", false) && !i.getBooleanExtra("playlist", false) && YtHandoff.open(this, u)) {
-            if (!sheetOnly) moveTaskToBack(true);
+            if (!sheetOnly) leave();
             return;
         }
         if (u != null && u.startsWith("http")) {

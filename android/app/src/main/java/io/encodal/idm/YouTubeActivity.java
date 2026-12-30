@@ -109,6 +109,7 @@ public class YouTubeActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         SitesActivity.warmLogos(this);
+        PoToken.warm(this);
         super.onCreate(b);
         Gallery.apply(this);
         if (getClass() == YouTubeActivity.class) UpdateCheck.run(this);
