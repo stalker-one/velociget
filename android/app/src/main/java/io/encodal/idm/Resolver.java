@@ -125,7 +125,7 @@ final class Resolver {
                 for (Extractor.Fmt f : stRes.fmts) if (f.video && f.label != null && f.label.matches("^\\d+p.*")) hs.add(f.label.replaceAll("^(\\d+)p.*", "$1"));
                 boolean rich = !yt || (merged && hs.size() >= 3);   // YouTube: only answer at once when several qualities came back
                 // YouTube: the quick answer is shown at once; yt-dlp goes on in the background and its unthrottled links replace the quick ones when a download or preview starts
-                if (pyDone || ((rich ? now - stAt > (yt ? 0 : 1500) : yt && now - stAt > 1200)) || now - stAt > 6000) { if (yt && !pyDone) PYF.put(vid(url), py); else py.cancel(true); return stRes; }
+                if (pyDone || ((rich ? now - stAt > (yt ? 0 : 400) : yt && now - stAt > 1200)) || now - stAt > 6000) { if (yt && !pyDone) PYF.put(vid(url), py); else py.cancel(true); return stRes; }
             }
             if (pyDone && stDone) break;
             if (mb && stDone && weak(stRes, mb) && pyDone) break;

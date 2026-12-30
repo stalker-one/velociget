@@ -1,3 +1,7 @@
+## 0.77.0 (Android)
+- Sound missing after download (Instagram and other sites): when Android's muxer refuses the picture track (VP9 / AV1 in MP4) the video and sound files are now joined directly, without re-encoding, so the saved file keeps its sound.
+- Faster list on other sites: the quick answer is used after 0.4 s instead of 1.5 s; the download engine is also started when the floating icon starts, so the first look-up is not waiting for it.
+
 ## 0.76.0 (Android)
 - Playlist sheet like ODM: every episode is listed with its cover, length, estimated size and its own quality; "Default for all" quality, select / deselect all, and a button that shows how many videos and the total size.
 - Sizes for Instagram, Facebook and other sites: when the site does not give a size it is asked from the server (in parallel, 3 s at most) or worked out from the bitrate and length.
