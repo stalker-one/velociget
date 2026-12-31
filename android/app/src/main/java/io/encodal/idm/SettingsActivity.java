@@ -149,10 +149,10 @@ public class SettingsActivity extends Activity {
         chips(a, new String[]{"System", "Light", "Dark"}, Prefs.theme(this), i -> Prefs.putInt(this, "theme", i));
         toggle(a, "Detect copied links", "Offer a copied link on the home screen", "clip", true);
         toggle(a, "Floating download icon", "Share a link from any app: an icon floats above it while the qualities are read, tap it to download (needs Display over other apps)", FloatShare.KEY, true, () -> { if (!FloatShare.canDraw(this)) FloatShare.askPermission(this); });
-        TextView permRow = text("Permissions: floating icon, notifications, all files  ›", 15, PRIMARY, false);
-        permRow.setPadding(0, dp(10), 0, dp(10));
-        permRow.setOnClickListener(v -> startActivity(new Intent(this, PermissionsActivity.class)));
-        a.addView(permRow);
+        TextView permsLink = text("Permissions: floating icon, notifications, all files  ›", 15, PRIMARY, false);
+        permsLink.setPadding(0, dp(10), 0, dp(10));
+        permsLink.setOnClickListener(v -> startActivity(new Intent(this, PermissionsActivity.class)));
+        a.addView(permsLink);
         toggle(a, "Notify when finished", "One notification for every finished or failed file", "notify", true);
 
         // player
