@@ -86,29 +86,169 @@ public class FloatService extends Service {
             bubble.ready = ready;
             bubble.spin += 14;
             bubble.invalidate();
-            if (panel != null) refreshPanel();
+            if (panel != null && !quickOn) refreshPanel();
             // spin only while something is still being read; afterwards just watch for changes
             ui.postDelayed(this, ready ? 500 : 50);
         }
     };
 
+    /** The full download sheet (preview, rename, more options) in its own window. */
     private void openSheet(String u) {
         hidePanel();
         try {
             startActivity(new Intent(this, YtSheetActivity.class).setAction(Intent.ACTION_VIEW).setData(Uri.parse(u))
                     .putExtra("details", true).putExtra("float", true).putExtra("playlist", u.contains("/playlist") && u.contains("list="))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK)   // one sheet at a time: a new one replaces the old, never a pile of windows
-                    );
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
         } catch (Throwable ignored) { }
+    }
+
+    /** A link opens as a panel drawn over the other app: no extra window, nothing added to recent apps. Playlists still use the sheet. */
+    private void openQuick(final String u) {
+        if (FloatShare.isPlaylist(u)) { openSheet(u); return; }
+        hidePanel();
+        quickOn = true;
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        panelBox = new LinearLayout(this);
+        panelBox.setOrientation(LinearLayout.VERTICAL);
+        panelBox.setPadding(dp(16), dp(14), dp(16), dp(12));
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(0xFFFFFFFF);
+        g.setCornerRadius(dp(20));
+        panelBox.setBackground(g);
+        panel = panelBox;
+        WindowManager.LayoutParams pl = new WindowManager.LayoutParams((int) (dm.widthPixels * 0.92f), WindowManager.LayoutParams.WRAP_CONTENT,
+                Build.VERSION.SDK_INT >= 26 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY : WindowManager.LayoutParams.TYPE_PHONE,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                PixelFormat.TRANSLUCENT);
+        pl.gravity = Gravity.CENTER;
+        panelBox.setOnTouchListener((v, e) -> { if (e.getAction() == MotionEvent.ACTION_OUTSIDE) hidePanel(); return false; });
+        try { wm.addView(panelBox, pl); } catch (Throwable e) { panel = null; panelBox = null; openSheet(u); return; }
+        final View mine = panelBox;
+        final long t0 = System.currentTimeMillis();
+        final boolean[] shown = {false};
+        final Runnable[] tick = new Runnable[1];
+        tick[0] = () -> {
+            if (panel != mine) return;   // closed, or another link took the panel
+            Extractor.Info in = null;
+            String err = null;
+            try { in = Resolver.peek(u); } catch (Throwable e) { err = String.valueOf(e.getMessage()); }
+            if (err == null && in == null && System.currentTimeMillis() - t0 < 90000) {
+                if (!shown[0]) { drawQuick(u, null, null); shown[0] = true; }
+                ui.postDelayed(tick[0], 120);
+                return;
+            }
+            if (in != null && in.fmts.isEmpty()) err = "No downloadable video was found";
+            drawQuick(u, in, err == null && in == null ? "Taking too long" : err);
+        };
+        ui.post(tick[0]);
+    }
+
+    private void drawQuick(final String u, final Extractor.Info in, String err) {
+        if (panelBox == null) return;
+        panelBox.removeAllViews();
+        String ttl = in != null && in.title != null && !in.title.isEmpty() ? in.title : Resolver.title(u);
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView h = new TextView(this);
+        h.setText(ttl != null && !ttl.isEmpty() ? ttl : "Reading the link…");
+        h.setTextSize(16);
+        h.setTextColor(0xFF0F172A);
+        h.setTypeface(null, android.graphics.Typeface.BOLD);
+        h.setMaxLines(2);
+        h.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        head.addView(h, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView x = new TextView(this);
+        x.setText("✕");
+        x.setTextSize(18);
+        x.setTextColor(0xFF64748B);
+        x.setPadding(dp(14), dp(4), 0, dp(4));
+        x.setOnClickListener(v -> hidePanel());
+        head.addView(x);
+        panelBox.addView(head);
+        if (in == null && err == null) {
+            TextView w = new TextView(this);
+            w.setText("Finding qualities…");
+            w.setTextSize(14);
+            w.setTextColor(0xFF64748B);
+            w.setPadding(0, dp(14), 0, dp(14));
+            panelBox.addView(w);
+        } else if (err != null) {
+            TextView w = new TextView(this);
+            w.setText(err.length() > 140 ? err.substring(0, 140) + "…" : err);
+            w.setTextSize(14);
+            w.setTextColor(0xFFB3261E);
+            w.setPadding(0, dp(12), 0, dp(12));
+            panelBox.addView(w);
+        } else {
+            android.widget.ScrollView sv = new android.widget.ScrollView(this);
+            LinearLayout col = new LinearLayout(this);
+            col.setOrientation(LinearLayout.VERTICAL);
+            int shownRows = 0;
+            for (int pass = 0; pass < 2; pass++) {
+                for (final Extractor.Fmt f : in.fmts) {
+                    if (pass == 0 ? !f.video : (f.video || !f.audio)) continue;
+                    if (shownRows++ > 14) break;
+                    TextView row = new TextView(this);
+                    String sz = f.size > 0 ? "   ·   " + MainActivity.sizeText(f.size) : "";
+                    row.setText((pass == 1 ? "♪  " : "") + f.label + (f.detail == null || f.detail.isEmpty() ? "" : "  " + f.detail) + sz);
+                    row.setTextSize(15);
+                    row.setTextColor(0xFF0F172A);
+                    row.setPadding(dp(12), dp(12), dp(12), dp(12));
+                    GradientDrawable rb = new GradientDrawable();
+                    rb.setColor(0xFFF1F5F9);
+                    rb.setCornerRadius(dp(12));
+                    row.setBackground(rb);
+                    LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
+                    rp.topMargin = dp(6);
+                    row.setOnClickListener(v -> startQuick(u, in, f));
+                    col.addView(row, rp);
+                }
+            }
+            sv.addView(col);
+            panelBox.addView(sv, new LinearLayout.LayoutParams(-1, Math.min(dp(330), (int) (getResources().getDisplayMetrics().heightPixels * 0.5f))));
+        }
+        TextView more = new TextView(this);
+        more.setText("More options  ›");
+        more.setTextSize(14);
+        more.setTextColor(0xFF1565FF);
+        more.setPadding(0, dp(12), 0, dp(2));
+        more.setOnClickListener(v -> openSheet(u));
+        panelBox.addView(more);
+    }
+
+    private void startQuick(String u, Extractor.Info in, Extractor.Fmt f) {
+        try {
+            String ext = f.ext == null || f.ext.isEmpty() ? (f.video ? "mp4" : "m4a") : f.ext;
+            String base = (in.title == null || in.title.isEmpty() ? "video" : in.title).replaceAll("[\\\\/:*?\"<>|\\r\\n]", " ").trim();
+            if (base.length() > 90) base = base.substring(0, 90).trim();
+            String name = base + " (" + f.label + ")." + ext;
+            Intent s = new Intent(this, DownloadService.class).setAction(DownloadService.ADD)
+                    .putExtra("url", f.url).putExtra("connections", Prefs.conns(this)).putExtra("name", name);
+            if (f.headers != null && !f.headers.isEmpty()) s.putExtra("headers", f.headers);
+            if (f.audioUrl != null && !f.audioUrl.isEmpty()) s.putExtra("audio", f.audioUrl).putExtra("audioHeaders", f.audioHeaders);
+            if (f.hls) s.putExtra("hls", true);
+            if (in.thumb != null && !in.thumb.isEmpty()) s.putExtra("thumb", in.thumb);
+            if (in.uploader != null && !in.uploader.isEmpty()) s.putExtra("chan", in.uploader);
+            if (getResources().getBoolean(R.bool.is_youtube)) s.putExtra("page", Resolver.canon(u));
+            startForegroundService(s);
+            android.widget.Toast.makeText(this, "Download started", android.widget.Toast.LENGTH_SHORT).show();
+        } catch (Throwable e) {
+            android.widget.Toast.makeText(this, "Could not start: " + e.getMessage(), android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
+        hidePanel();
+        urls.remove(u);
+        if (urls.isEmpty()) close(); else if (bubble != null) bubble.invalidate();
     }
 
     /** Tap on the icon: one link opens its download sheet at once, several links show a list to pick from. */
     private void tapped() {
         if (panel != null) { hidePanel(); return; }
-        if (urls.size() == 1) openSheet(urls.get(0)); else showPanel();
+        if (urls.size() == 1) openQuick(urls.get(0)); else showPanel();
     }
 
     private LinearLayout panelBox;
+    private boolean quickOn;
 
     private void showPanel() {
         DisplayMetrics dm = getResources().getDisplayMetrics();
@@ -164,7 +304,7 @@ public class FloatService extends Service {
             x.setPadding(dp(12), 0, 0, 0);
             x.setOnClickListener(v -> { urls.remove(u); if (urls.isEmpty()) close(); else refreshPanel(); });
             row.addView(x);
-            row.setOnClickListener(v -> openSheet(u));
+            row.setOnClickListener(v -> openQuick(u));
             panelBox.addView(row);
         }
     }
@@ -173,6 +313,7 @@ public class FloatService extends Service {
         try { if (panel != null && wm != null) wm.removeView(panel); } catch (Throwable ignored) { }
         panel = null;
         panelBox = null;
+        quickOn = false;
     }
 
     private void showTarget() {

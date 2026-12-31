@@ -1,3 +1,8 @@
+## 0.78.0 (Android)
+- Floating icon: tapping it now shows the quality list as a panel drawn over the other app (title, qualities with sizes, tap one to download). No window opens and nothing is added to recent apps. "More options" opens the full sheet; playlists still use the sheet.
+- Permissions screen (Settings > Permissions): floating icon, notifications, all files access and background running, each shown as allowed / not allowed with its own button. The app no longer asks for any of them by itself.
+- Joined video and sound files are checked after joining; a file that cannot be opened is no longer put in place of the download (it is saved without sound with the reason instead).
+
 ## 0.77.0 (Android)
 - Sound missing after download (Instagram and other sites): when Android's muxer refuses the picture track (VP9 / AV1 in MP4) the video and sound files are now joined directly, without re-encoding, so the saved file keeps its sound.
 - Faster list on other sites: the quick answer is used after 0.4 s instead of 1.5 s; the download engine is also started when the floating icon starts, so the first look-up is not waiting for it.

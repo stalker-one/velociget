@@ -132,6 +132,17 @@ final class Merger {
         return -1;
     }
 
+    /** The joined file must open with one picture and one sound track, else it is never put in place of the download. */
+    private static void verify(File f) throws Exception {
+        MediaExtractor x = new MediaExtractor();
+        try {
+            x.setDataSource(f.getAbsolutePath());
+            if (track(x, "video/") < 0 || track(x, "audio/") < 0) throw new Exception("joined file has " + x.getTrackCount() + " track(s)");
+        } finally {
+            x.release();
+        }
+    }
+
     static void merge(Context ctx, Item it) throws Exception {
         File audio = new File(ctx.getCacheDir(), "a" + it.id + ".bin");
         File out = new File(ctx.getCacheDir(), "m" + it.id + ".bin");
@@ -189,6 +200,9 @@ final class Merger {
                 // Android's muxer refuses some codecs in MP4 (VP9, AV1): join the two fragmented files directly instead
                 try (InputStream vi = cr.openInputStream(uri); InputStream ai = new FileInputStream(audio); OutputStream fo = new java.io.FileOutputStream(out)) {
                     FragMux.merge(vi, ai, fo);
+                    fo.flush();
+                    fo.close();
+                    verify(out);
                 } catch (Throwable ft) {
                     throw new Exception(String.valueOf(mt.getMessage()) + "; " + String.valueOf(ft.getMessage()));
                 }

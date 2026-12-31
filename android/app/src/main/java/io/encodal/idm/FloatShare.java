@@ -49,11 +49,7 @@ final class FloatShare {
     static boolean take(Activity a, String url) {
         if (url == null || !url.startsWith("http") || !on(a)) return false;
         if (!canDraw(a)) {
-            if (!Prefs.getBool(a, "float_asked", false)) {
-                Prefs.putBool(a, "float_asked", true);
-                Toast.makeText(a, "Allow \"Display over other apps\" to get the floating download icon", Toast.LENGTH_LONG).show();
-                askPermission(a);
-            }
+            Toast.makeText(a, "Floating icon is off: allow it in Settings > Permissions", Toast.LENGTH_LONG).show();
             return false;
         }
         if (!isPlaylist(url)) { try { Resolver.prefetch(a, url); } catch (Throwable ignored) { } }

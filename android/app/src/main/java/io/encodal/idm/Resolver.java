@@ -177,6 +177,14 @@ final class Resolver {
         try { return f.get().fmts.isEmpty() ? 0 : 2; } catch (Throwable e) { return 0; }
     }
 
+    /** The finished answer for a link, null while it is still being read; throws when the look-up failed. */
+    static synchronized Extractor.Info peek(String url) throws Exception {
+        Future<Extractor.Info> f = JOBS.get(canon(url));
+        if (f == null) throw new Exception("not started");
+        if (!f.isDone()) return null;
+        try { return f.get(); } catch (ExecutionException e) { throw new Exception(String.valueOf(e.getCause())); }
+    }
+
     /** The video title of a link that is ready, or "". */
     static synchronized String title(String url) {
         Future<Extractor.Info> f = JOBS.get(canon(url));

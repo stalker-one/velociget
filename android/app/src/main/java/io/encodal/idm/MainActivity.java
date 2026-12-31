@@ -123,11 +123,10 @@ public class MainActivity extends Activity {
 
         Store.load(this, DownloadService.ITEMS);
         PyEngine.warm(this);
-        if (Build.VERSION.SDK_INT >= 33) requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
+        // notifications are allowed by the person in Settings > Permissions
 
         setContentView(build());
         handleIntent(getIntent());
-        if (!sheetOnly) new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> FloatShare.maybeAsk(this), 1500);
     }
 
     private boolean dark;
@@ -759,7 +758,7 @@ public class MainActivity extends Activity {
         if (privDl) s.putExtra("priv", true);
         if (ytApp()) s.putExtra("gallery", saveGal);
         startForegroundService(s);
-        askBackground();
+        // battery optimisation is chosen by the person in Settings > Permissions
     }
 
     /** Once: ask Android not to stop downloads when the app is in the background or the screen is off. */

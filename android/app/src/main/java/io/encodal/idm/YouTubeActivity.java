@@ -350,8 +350,6 @@ public class YouTubeActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(rx, f, Context.RECEIVER_NOT_EXPORTED); else registerReceiver(rx, f);
 
         BgPlayService.target = YouTubeActivity.class;
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
-            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 7);
         String start = linkOf(getIntent());
         if (floated(getIntent(), start)) start = null;
         if (start == null) start = getIntent().getStringExtra("url");
@@ -746,7 +744,6 @@ public class YouTubeActivity extends Activity {
     protected void onResume() {
         super.onResume();
         resumedAt = System.currentTimeMillis();
-        FloatShare.maybeAsk(this);
     }
 
     /** The app only closes through the double back press (or the notification's Close); any other finish() is ignored. */
