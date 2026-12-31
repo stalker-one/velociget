@@ -183,10 +183,10 @@ final class PlaylistSheet {
                 JSONObject pl0 = null;
                 Throwable lastErr = null;
                 for (int k = 0; k < 2 && pl0 == null; k++) {
-                    Object r = got.poll(90, java.util.concurrent.TimeUnit.SECONDS);
-                    if (r instanceof JSONObject) pl0 = (JSONObject) r;
-                    else if (r instanceof Throwable) lastErr = (Throwable) r;
-                    else if (r == null) break;
+                    Object rr = got.poll(90, java.util.concurrent.TimeUnit.SECONDS);
+                    if (rr instanceof JSONObject) pl0 = (JSONObject) rr;
+                    else if (rr instanceof Throwable) lastErr = (Throwable) rr;
+                    else if (rr == null) break;
                 }
                 if (pl0 == null) throw new Exception(lastErr != null ? String.valueOf(lastErr.getMessage()) : "The playlist could not be read");
                 final JSONObject pl = pl0;
