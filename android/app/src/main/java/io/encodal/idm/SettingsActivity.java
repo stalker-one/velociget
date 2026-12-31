@@ -73,11 +73,11 @@ public class SettingsActivity extends Activity {
         upt.setPadding(0, dp(4), 0, dp(8));
         updBox.addView(upt);
         updBox.addView(button("Check for updates", v -> startActivity(new Intent(this, UpdateActivity.class))));
-        LinearLayout perm = section(body, "Storage access");
+        LinearLayout permRow = section(body, "Storage access");
         TextView pt = text("Give the app All files access to browse every folder and show hidden files in Files → Folders.", 12, SUB, false);
         pt.setPadding(0, dp(4), 0, dp(8));
-        perm.addView(pt);
-        perm.addView(button("Open access settings", v -> {
+        permRow.addView(pt);
+        permRow.addView(button("Open access settings", v -> {
             try { startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + getPackageName()))); }
             catch (Exception e) { startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)); }
         }));
@@ -149,10 +149,10 @@ public class SettingsActivity extends Activity {
         chips(a, new String[]{"System", "Light", "Dark"}, Prefs.theme(this), i -> Prefs.putInt(this, "theme", i));
         toggle(a, "Detect copied links", "Offer a copied link on the home screen", "clip", true);
         toggle(a, "Floating download icon", "Share a link from any app: an icon floats above it while the qualities are read, tap it to download (needs Display over other apps)", FloatShare.KEY, true, () -> { if (!FloatShare.canDraw(this)) FloatShare.askPermission(this); });
-        TextView perm = text("Permissions: floating icon, notifications, all files  ›", 15, PRIMARY, false);
-        perm.setPadding(0, dp(10), 0, dp(10));
-        perm.setOnClickListener(v -> startActivity(new Intent(this, PermissionsActivity.class)));
-        a.addView(perm);
+        TextView permRow = text("Permissions: floating icon, notifications, all files  ›", 15, PRIMARY, false);
+        permRow.setPadding(0, dp(10), 0, dp(10));
+        permRow.setOnClickListener(v -> startActivity(new Intent(this, PermissionsActivity.class)));
+        a.addView(permRow);
         toggle(a, "Notify when finished", "One notification for every finished or failed file", "notify", true);
 
         // player

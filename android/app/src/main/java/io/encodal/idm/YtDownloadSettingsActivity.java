@@ -183,7 +183,7 @@ public class YtDownloadSettingsActivity extends Activity {
         fl.setOnClickListener(v -> fsw.toggle());
         page.addView(fl);
         LinearLayout pm = row("Permissions", "Floating icon, notifications and all files access: you choose each one", YtDownloadsActivity.WHITE);
-        pm.setOnClickListener(v -> startActivity(new Intent(this, PermissionsActivity.class)));
+        pm.setOnClickListener(v -> startActivity(new android.content.Intent(this, PermissionsActivity.class)));
 
         section("App updates");
         String ver = "";
