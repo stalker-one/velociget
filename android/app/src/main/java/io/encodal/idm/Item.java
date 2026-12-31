@@ -24,7 +24,9 @@ final class Item {
     volatile String audioUrl = "";
     volatile String audioHeaders = "";
     volatile String phase = "";
-    volatile int lazyH = -1;     // playlist episode not looked up yet: wanted height (0 = sound only)
+    volatile int lazyH = -1;   // playlist episode not looked up yet: wanted height (0 = sound only)
+    /** set after a download gave an unplayable file: the retry uses one plain connection */
+    volatile boolean safe;
     volatile String page = "";   // YouTube page address: lets the download swap in unthrottled links
     volatile String list = "", listThumb = ""; // playlist (series) this download belongs to
     volatile int ep;

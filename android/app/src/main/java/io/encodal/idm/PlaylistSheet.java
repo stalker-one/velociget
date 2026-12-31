@@ -176,8 +176,19 @@ final class PlaylistSheet {
         try { if (url.matches(".*[?&]v=[A-Za-z0-9_-]{11}.*")) Resolver.prefetch(host, url); } catch (Exception ignored) { }
         QUEUE.execute(() -> {
             try {
-                JSONObject pl0 = Extractor.playlistQuick(url);
-                if (pl0 == null) pl0 = PyEngine.playlist(app, url);
+                // both readers start together: the quick one usually answers in a second, the engine is the fallback
+                final java.util.concurrent.BlockingQueue<Object> got = new java.util.concurrent.LinkedBlockingQueue<>();
+                new Thread(() -> { try { JSONObject q = Extractor.playlistQuick(url); if (q != null) got.add(q); else got.add("none"); } catch (Throwable e) { got.add("none"); } }).start();
+                new Thread(() -> { try { got.add(PyEngine.playlist(app, url)); } catch (Throwable e) { got.add(e); } }).start();
+                JSONObject pl0 = null;
+                Throwable lastErr = null;
+                for (int k = 0; k < 2 && pl0 == null; k++) {
+                    Object r = got.poll(90, java.util.concurrent.TimeUnit.SECONDS);
+                    if (r instanceof JSONObject) pl0 = (JSONObject) r;
+                    else if (r instanceof Throwable) lastErr = (Throwable) r;
+                    else if (r == null) break;
+                }
+                if (pl0 == null) throw new Exception(lastErr != null ? String.valueOf(lastErr.getMessage()) : "The playlist could not be read");
                 final JSONObject pl = pl0;
                 JSONArray arr = pl.optJSONArray("entries");
                 if (arr == null || arr.length() == 0) throw new Exception("No videos were found in this playlist");

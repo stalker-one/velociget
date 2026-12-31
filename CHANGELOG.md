@@ -1,3 +1,9 @@
+## 0.79.0 (Android)
+- Downloads are checked before they are marked complete: the file is opened the way a player would (picture track, sound track when expected, length). A file that cannot be played is deleted and downloaded once more with a single plain connection; if it still fails the item shows an error with the first boxes of the file instead of "Complete". A download that is shorter than the server's size is now an error.
+- Floating icon panel: picture with a play button (preview), the title, qualities with sizes (tap to choose), a Download button with the size, circular progress with Cancel while the link is read.
+- TikTok slideshow: pictures and sound are fetched in parallel, the video is drawn at 540x960 / 20 fps instead of 720x1280 / 24 fps (about half the work per second of video).
+- YouTube playlists: the quick reader and the download engine start together and the first answer is used.
+
 ## 0.78.0 (Android)
 - Floating icon: tapping it now shows the quality list as a panel drawn over the other app (title, qualities with sizes, tap one to download). No window opens and nothing is added to recent apps. "More options" opens the full sheet; playlists still use the sheet.
 - Permissions screen (Settings > Permissions): floating icon, notifications, all files access and background running, each shown as allowed / not allowed with its own button. The app no longer asks for any of them by itself.

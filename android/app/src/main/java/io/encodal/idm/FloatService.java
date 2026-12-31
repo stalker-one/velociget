@@ -106,6 +106,7 @@ public class FloatService extends Service {
     private void openQuick(final String u) {
         if (FloatShare.isPlaylist(u)) { openSheet(u); return; }
         hidePanel();
+        chosen = null;
         quickOn = true;
         DisplayMetrics dm = getResources().getDisplayMetrics();
         panelBox = new LinearLayout(this);
@@ -143,77 +144,159 @@ public class FloatService extends Service {
         ui.post(tick[0]);
     }
 
-    private void drawQuick(final String u, final Extractor.Info in, String err) {
+    private Extractor.Fmt chosen;
+    private long quickT0;
+
+    private TextView label(String t, int sp, int color, boolean bold) {
+        TextView v = new TextView(this);
+        v.setText(t);
+        v.setTextSize(sp);
+        v.setTextColor(color);
+        if (bold) v.setTypeface(null, android.graphics.Typeface.BOLD);
+        return v;
+    }
+
+    private void drawQuick(final String u, final Extractor.Info in, final String err) {
         if (panelBox == null) return;
         panelBox.removeAllViews();
         String ttl = in != null && in.title != null && !in.title.isEmpty() ? in.title : Resolver.title(u);
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        TextView h = new TextView(this);
-        h.setText(ttl != null && !ttl.isEmpty() ? ttl : "Reading the link…");
-        h.setTextSize(16);
-        h.setTextColor(0xFF0F172A);
-        h.setTypeface(null, android.graphics.Typeface.BOLD);
+        TextView h = label(ttl != null && !ttl.isEmpty() ? ttl : "Reading the link…", 16, 0xFF0F172A, true);
         h.setMaxLines(2);
         h.setEllipsize(android.text.TextUtils.TruncateAt.END);
         head.addView(h, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView x = new TextView(this);
-        x.setText("✕");
-        x.setTextSize(18);
-        x.setTextColor(0xFF64748B);
+        TextView x = label("✕", 18, 0xFF64748B, false);
         x.setPadding(dp(14), dp(4), 0, dp(4));
         x.setOnClickListener(v -> hidePanel());
         head.addView(x);
         panelBox.addView(head);
         if (in == null && err == null) {
-            TextView w = new TextView(this);
-            w.setText("Finding qualities…");
-            w.setTextSize(14);
-            w.setTextColor(0xFF64748B);
-            w.setPadding(0, dp(14), 0, dp(14));
+            LinearLayout w = new LinearLayout(this);
+            w.setGravity(Gravity.CENTER_VERTICAL);
+            w.setPadding(0, dp(18), 0, dp(18));
+            android.widget.ProgressBar pb = new android.widget.ProgressBar(this);
+            w.addView(pb, new LinearLayout.LayoutParams(dp(30), dp(30)));
+            TextView t = label("Finding qualities…", 14, 0xFF64748B, false);
+            t.setPadding(dp(12), 0, 0, 0);
+            w.addView(t);
             panelBox.addView(w);
-        } else if (err != null) {
-            TextView w = new TextView(this);
-            w.setText(err.length() > 140 ? err.substring(0, 140) + "…" : err);
-            w.setTextSize(14);
-            w.setTextColor(0xFFB3261E);
+            TextView cancel = label("Cancel", 14, 0xFF1565FF, true);
+            cancel.setPadding(0, dp(4), 0, dp(4));
+            cancel.setOnClickListener(v -> hidePanel());
+            panelBox.addView(cancel);
+            return;
+        }
+        if (err != null) {
+            TextView w = label(err.length() > 140 ? err.substring(0, 140) + "…" : err, 14, 0xFFB3261E, false);
             w.setPadding(0, dp(12), 0, dp(12));
             panelBox.addView(w);
-        } else {
-            android.widget.ScrollView sv = new android.widget.ScrollView(this);
-            LinearLayout col = new LinearLayout(this);
-            col.setOrientation(LinearLayout.VERTICAL);
-            int shownRows = 0;
-            for (int pass = 0; pass < 2; pass++) {
-                for (final Extractor.Fmt f : in.fmts) {
-                    if (pass == 0 ? !f.video : (f.video || !f.audio)) continue;
-                    if (shownRows++ > 14) break;
-                    TextView row = new TextView(this);
-                    String sz = f.size > 0 ? "   ·   " + MainActivity.sizeText(f.size) : "";
-                    row.setText((pass == 1 ? "♪  " : "") + f.label + (f.detail == null || f.detail.isEmpty() ? "" : "  " + f.detail) + sz);
-                    row.setTextSize(15);
-                    row.setTextColor(0xFF0F172A);
-                    row.setPadding(dp(12), dp(12), dp(12), dp(12));
-                    GradientDrawable rb = new GradientDrawable();
-                    rb.setColor(0xFFF1F5F9);
-                    rb.setCornerRadius(dp(12));
-                    row.setBackground(rb);
-                    LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
-                    rp.topMargin = dp(6);
-                    row.setOnClickListener(v -> startQuick(u, in, f));
-                    col.addView(row, rp);
-                }
-            }
-            sv.addView(col);
-            panelBox.addView(sv, new LinearLayout.LayoutParams(-1, Math.min(dp(330), (int) (getResources().getDisplayMetrics().heightPixels * 0.5f))));
+            TextView more = label("Open the full sheet  ›", 14, 0xFF1565FF, true);
+            more.setPadding(0, dp(4), 0, dp(2));
+            more.setOnClickListener(v -> openSheet(u));
+            panelBox.addView(more);
+            return;
         }
-        TextView more = new TextView(this);
-        more.setText("More options  ›");
-        more.setTextSize(14);
-        more.setTextColor(0xFF1565FF);
+        // picture with a play button
+        android.widget.FrameLayout fr = new android.widget.FrameLayout(this);
+        final android.widget.ImageView im = new android.widget.ImageView(this);
+        im.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+        GradientDrawable ib = new GradientDrawable();
+        ib.setColor(0xFFE2E8F0);
+        ib.setCornerRadius(dp(14));
+        im.setBackground(ib);
+        im.setClipToOutline(true);
+        fr.addView(im, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        TextView play = label("▶", 22, 0xFF0F172A, true);
+        play.setGravity(Gravity.CENTER);
+        GradientDrawable pg = new GradientDrawable();
+        pg.setShape(GradientDrawable.OVAL);
+        pg.setColor(0xEEFFFFFF);
+        play.setBackground(pg);
+        fr.addView(play, new android.widget.FrameLayout.LayoutParams(dp(52), dp(52), Gravity.CENTER));
+        LinearLayout.LayoutParams fp = new LinearLayout.LayoutParams(-1, dp(150));
+        fp.topMargin = dp(10);
+        panelBox.addView(fr, fp);
+        if (in.thumb != null && in.thumb.startsWith("http")) {
+            final String tu = in.thumb;
+            new Thread(() -> {
+                try {
+                    java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(tu).openConnection();
+                    c.setConnectTimeout(4000);
+                    c.setReadTimeout(4000);
+                    final android.graphics.Bitmap bm = android.graphics.BitmapFactory.decodeStream(c.getInputStream());
+                    ui.post(() -> im.setImageBitmap(bm));
+                } catch (Throwable ignored) { }
+            }).start();
+        }
+        if (chosen == null || !in.fmts.contains(chosen)) {
+            chosen = null;
+            for (Extractor.Fmt f : in.fmts) if (f.video) { chosen = f; break; }   // best picture first
+            if (chosen == null && !in.fmts.isEmpty()) chosen = in.fmts.get(0);
+        }
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        int rows = 0;
+        for (int pass = 0; pass < 2; pass++) {
+            for (final Extractor.Fmt f : in.fmts) {
+                if (pass == 0 ? !f.video : (f.video || !f.audio)) continue;
+                if (rows++ > 14) break;
+                boolean on = f == chosen;
+                String sz = f.size > 0 && !(f.detail != null && f.detail.matches("(?s).*\\d (KB|MB|GB).*")) ? "   ·   " + MainActivity.sizeText(f.size) : "";
+                TextView row = label((pass == 1 ? "♪  " : "") + f.label + (f.detail == null || f.detail.isEmpty() ? "" : "  " + f.detail) + sz, 15, 0xFF0F172A, on);
+                row.setPadding(dp(12), dp(11), dp(12), dp(11));
+                GradientDrawable rb = new GradientDrawable();
+                rb.setColor(on ? 0xFFE0ECFF : 0xFFF1F5F9);
+                rb.setCornerRadius(dp(12));
+                if (on) rb.setStroke(dp(2), 0xFF1565FF);
+                row.setBackground(rb);
+                LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
+                rp.topMargin = dp(6);
+                row.setOnClickListener(v -> { chosen = f; drawQuick(u, in, null); });
+                col.addView(row, rp);
+            }
+        }
+        sv.addView(col);
+        panelBox.addView(sv, new LinearLayout.LayoutParams(-1, Math.min(dp(230), (int) (getResources().getDisplayMetrics().heightPixels * 0.3f))));
+        final Extractor.Fmt pick = chosen;
+        play.setOnClickListener(v -> previewQuick(in, pick));
+        TextView dl = label(pick == null ? "Download" : "Download" + (pick.size > 0 ? "  •  " + MainActivity.sizeText(pick.size) : ""), 16, 0xFFFFFFFF, true);
+        dl.setGravity(Gravity.CENTER);
+        GradientDrawable db = new GradientDrawable();
+        db.setColor(0xFF1565FF);
+        db.setCornerRadius(dp(26));
+        dl.setBackground(db);
+        LinearLayout.LayoutParams dp0 = new LinearLayout.LayoutParams(-1, dp(52));
+        dp0.topMargin = dp(10);
+        dl.setOnClickListener(v -> { if (pick != null) startQuick(u, in, pick); });
+        panelBox.addView(dl, dp0);
+        TextView more = label("More options  ›", 14, 0xFF1565FF, false);
         more.setPadding(0, dp(12), 0, dp(2));
         more.setOnClickListener(v -> openSheet(u));
         panelBox.addView(more);
+    }
+
+    private void previewQuick(Extractor.Info in, Extractor.Fmt f) {
+        if (f == null) return;
+        try {
+            String title = in.title == null ? "" : in.title;
+            Intent p;
+            if (getResources().getBoolean(R.bool.is_youtube)) {
+                java.util.ArrayList<String> uu = new java.util.ArrayList<>(), nn = new java.util.ArrayList<>(), tt = new java.util.ArrayList<>();
+                uu.add(f.url);
+                nn.add(title);
+                tt.add(in.thumb == null ? "" : in.thumb);
+                p = new Intent(this, YtPlayerActivity.class).putStringArrayListExtra("uris", uu).putStringArrayListExtra("names", nn).putStringArrayListExtra("thumbs", tt)
+                        .putExtra("headers", f.headers == null ? "" : f.headers).putExtra("audio_uri", f.audioUrl == null ? "" : f.audioUrl);
+            } else {
+                p = new Intent(this, PreviewActivity.class).putExtra("audio_uri", f.audioUrl == null ? "" : f.audioUrl).putExtra("uri", f.url)
+                        .putExtra("headers", f.headers == null ? "" : f.headers).putExtra("mime", f.video ? "video/mp4" : "audio/mp4").putExtra("title", title);
+            }
+            startActivity(p.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (Throwable e) {
+            android.widget.Toast.makeText(this, "Could not play: " + e.getMessage(), android.widget.Toast.LENGTH_LONG).show();
+        }
     }
 
     private void startQuick(String u, Extractor.Info in, Extractor.Fmt f) {

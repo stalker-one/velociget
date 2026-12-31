@@ -119,6 +119,7 @@ final class Segmented {
         if (mime.startsWith("text/html")) throw new Exception("This link is a web page, not a file");
 
         int workers = (ranges && total > 1_000_000) ? Math.max(1, Math.min(32, it.connections)) : 1;
+        if (it.safe) workers = 1;   // the last attempt gave an unplayable file: one plain connection from start to end
         if (googlevideo(it.url)) workers = Math.min(workers, 3); // YouTube answers 403 when many connections pull one stream
         // many small pieces shared by the connections: when one connection is slow the others take over, so the end of the file does not wait for a straggler
         int n = workers > 1 ? (int) Math.max(workers, Math.min(64, total / (3L << 20))) : 1;
@@ -231,8 +232,11 @@ final class Segmented {
             }
             for (Thread t : ts) t.join();
             if (audioT != null) audioT.join();
+            final long gotBytes = ch.size();
             ch.close();
             pfd.close();
+            if (!it.cancel && failure[0] == null && !it.stop && it.resumable && it.segEnd.length > 0 && gotBytes < it.segEnd[it.segEnd.length - 1] + 1)
+                failure[0] = new Exception("Download incomplete (" + gotBytes + " of " + (it.segEnd[it.segEnd.length - 1] + 1) + " bytes)");
 
             if (it.cancel) {
                 drop(ctx, it.uri);
@@ -243,6 +247,8 @@ final class Segmented {
             } else if (it.stop) {
                 it.state = Item.PAUSED;
             } else {
+                final String au0 = it.audioUrl, ah0 = it.audioHeaders;
+                final boolean sound = !au0.isEmpty();
                 if (!it.audioUrl.isEmpty()) {
                     it.phase = "Finishing…";
                     try {
@@ -254,6 +260,31 @@ final class Segmented {
                     } finally {
                         it.phase = "";
                     }
+                }
+                it.phase = "Checking the file…";
+                String bad = Verify.check(ctx, it, sound && it.error.isEmpty());
+                it.phase = "";
+                if (bad != null) {
+                    if (!it.safe) {
+                        // start again once, with a single plain connection, instead of keeping a file that cannot be played
+                        drop(ctx, it.uri);
+                        it.safe = true;
+                        it.segStart = null;
+                        it.uri = "";
+                        it.audioUrl = au0;
+                        it.audioHeaders = ah0;
+                        it.error = "";
+                        run(ctx, it);
+                        return;
+                    }
+                    drop(ctx, it.uri);
+                    it.uri = "";
+                    it.segStart = null;
+                    it.audioUrl = au0;
+                    it.audioHeaders = ah0;
+                    it.error = "The downloaded file cannot be played (" + bad + ")";
+                    it.state = Item.ERROR;
+                    return;
                 }
                 if (!"file".equals(uri.getScheme())) {
                     ContentValues done = new ContentValues();

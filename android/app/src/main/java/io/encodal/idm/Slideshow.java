@@ -37,7 +37,7 @@ import java.util.List;
 final class Slideshow {
     interface Progress { void on(String text, int percent); }
 
-    private static final int FPS = 24;
+    private static final int FPS = 20;
 
     static Uri make(Context ctx, List<String> imgUrls, String imgHdr, String audioUrl, String audioHdr, String name, Progress p) throws Exception {
         File dir = new File(ctx.getCacheDir(), "slides");
@@ -45,32 +45,53 @@ final class Slideshow {
         for (File f : dir.listFiles()) f.delete();
 
         // 1. pictures
-        List<Bitmap> pics = new ArrayList<>();
-        for (int i = 0; i < imgUrls.size(); i++) {
-            p.on("Loading picture " + (i + 1) + " of " + imgUrls.size() + "…", 2 + 18 * i / imgUrls.size());
-            try {
-                byte[] b = bytes(imgUrls.get(i), imgHdr);
-                BitmapFactory.Options o = new BitmapFactory.Options();
-                o.inJustDecodeBounds = true;
-                BitmapFactory.decodeByteArray(b, 0, b.length, o);
-                int ss = 1;
-                while (Math.max(o.outWidth, o.outHeight) / ss > 1600) ss *= 2;
-                o = new BitmapFactory.Options();
-                o.inSampleSize = ss;
-                Bitmap bm = BitmapFactory.decodeByteArray(b, 0, b.length, o);
-                if (bm != null) pics.add(bm);
-            } catch (Exception ignored) { }
+        // pictures and sound are fetched at the same time, 4 pictures in parallel
+        final java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(5);
+        final byte[][] rawSound = new byte[1][];
+        java.util.concurrent.Future<?> soundF = null;
+        if (audioUrl != null && !audioUrl.isEmpty()) {
+            final String au = audioUrl, ah = audioHdr;
+            soundF = pool.submit(() -> { try { rawSound[0] = bytes(au, ah); } catch (Exception ignored) { } });
         }
+        final int count = imgUrls.size();
+        List<java.util.concurrent.Future<Bitmap>> fut = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            final String iu = imgUrls.get(i);
+            final String ih = imgHdr;
+            fut.add(pool.submit(() -> {
+                try {
+                    byte[] b = bytes(iu, ih);
+                    BitmapFactory.Options o = new BitmapFactory.Options();
+                    o.inJustDecodeBounds = true;
+                    BitmapFactory.decodeByteArray(b, 0, b.length, o);
+                    int ss = 1;
+                    while (Math.max(o.outWidth, o.outHeight) / ss > 1280) ss *= 2;
+                    o = new BitmapFactory.Options();
+                    o.inSampleSize = ss;
+                    return BitmapFactory.decodeByteArray(b, 0, b.length, o);
+                } catch (Exception e) {
+                    return null;
+                }
+            }));
+        }
+        List<Bitmap> pics = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            p.on("Loading pictures " + (i + 1) + " of " + count + "…", 2 + 18 * (i + 1) / count);
+            try { Bitmap bm = fut.get(i).get(); if (bm != null) pics.add(bm); } catch (Exception ignored) { }
+        }
+        pool.shutdown();
         if (pics.isEmpty()) throw new Exception("The pictures could not be loaded");
 
-        // 2. sound (optional)
         File aac = null;
         long audioUs = 0;
         if (audioUrl != null && !audioUrl.isEmpty()) {
             try {
-                p.on("Loading the sound…", 22);
+                p.on("Preparing the sound…", 22);
+                if (soundF != null) soundF.get();
+                if (rawSound[0] == null) throw new Exception("no sound");
                 File raw = new File(dir, "sound.bin");
-                try (FileOutputStream fo = new FileOutputStream(raw)) { fo.write(bytes(audioUrl, audioHdr)); }
+                try (FileOutputStream fo = new FileOutputStream(raw)) { fo.write(rawSound[0]); }
+                rawSound[0] = null;
                 aac = new File(dir, "sound.m4a");
                 int n = pics.size();
                 // length of the video: many pictures -> 2.5..5 s each; one picture -> as long as the sound (max 60 s)
@@ -97,7 +118,7 @@ final class Slideshow {
 
         // 4. video
         boolean wide = pics.get(0).getWidth() > pics.get(0).getHeight();
-        int W = wide ? 1280 : 720, H = wide ? 720 : 1280;
+        int W = wide ? 960 : 540, H = wide ? 540 : 960;
         File vid = new File(dir, "video.mp4");
         encodeVideo(pics, W, H, total, per, vid, p);
 
@@ -166,7 +187,7 @@ final class Slideshow {
     private static void encodeVideo(List<Bitmap> pics, int W, int H, double total, double per, File out, Progress p) throws Exception {
         MediaFormat f = MediaFormat.createVideoFormat("video/avc", W, H);
         f.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible);
-        f.setInteger(MediaFormat.KEY_BIT_RATE, 3_000_000);
+        f.setInteger(MediaFormat.KEY_BIT_RATE, 2_500_000);
         f.setInteger(MediaFormat.KEY_FRAME_RATE, FPS);
         f.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1);
         MediaCodec enc = MediaCodec.createEncoderByType("video/avc");
