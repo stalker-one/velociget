@@ -113,8 +113,8 @@ public class FloatService extends Service {
         panelBox.setOrientation(LinearLayout.VERTICAL);
         panelBox.setPadding(dp(16), dp(14), dp(16), dp(12));
         GradientDrawable g = new GradientDrawable();
-        g.setColor(0xFFFFFFFF);
-        g.setCornerRadius(dp(26));
+        g.setColor(0xFFFFF7ED);
+        g.setCornerRadius(dp(28));
         panelBox.setElevation(dp(12));
         panelBox.setBackground(g);
         panel = panelBox;
@@ -165,7 +165,7 @@ public class FloatService extends Service {
         String ttl = in != null && in.title != null && !in.title.isEmpty() ? in.title : Resolver.title(u);
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        TextView h = label(ttl != null && !ttl.isEmpty() ? ttl : "Reading the link…", 16, 0xFF0F172A, true);
+        TextView h = label(ttl != null && !ttl.isEmpty() ? ttl : "Reading the link…", 17, 0xFF431407, true);
         h.setMaxLines(2);
         h.setEllipsize(android.text.TextUtils.TruncateAt.END);
         head.addView(h, new LinearLayout.LayoutParams(0, -2, 1));
@@ -205,16 +205,17 @@ public class FloatService extends Service {
         final android.widget.ImageView im = new android.widget.ImageView(this);
         im.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
         GradientDrawable ib = new GradientDrawable();
-        ib.setColor(0xFFE2E8F0);
-        ib.setCornerRadius(dp(14));
-        im.setBackground(ib);
+        ib.setColor(0xFF1F1410);
+        ib.setCornerRadius(dp(18));
+        fr.setBackground(ib);
+        fr.setClipToOutline(true);
         im.setClipToOutline(true);
         fr.addView(im, new android.widget.FrameLayout.LayoutParams(-1, -1));
         TextView play = label("▶", 22, 0xFF0F172A, true);
         play.setGravity(Gravity.CENTER);
         GradientDrawable pg = new GradientDrawable();
         pg.setShape(GradientDrawable.OVAL);
-        pg.setColor(0xEEFFFFFF);
+        pg.setColor(0xCCFFFFFF);
         play.setBackground(pg);
         fr.addView(play, new android.widget.FrameLayout.LayoutParams(dp(52), dp(52), Gravity.CENTER));
         LinearLayout.LayoutParams fp = new LinearLayout.LayoutParams(-1, (int) (getResources().getDisplayMetrics().widthPixels * 0.92f * 0.88f * 9f / 16f));
@@ -258,21 +259,37 @@ public class FloatService extends Service {
                 row.setGravity(Gravity.CENTER_VERTICAL);
                 row.setPadding(dp(14), dp(10), dp(14), dp(10));
                 GradientDrawable rb = new GradientDrawable();
-                rb.setColor(on ? 0xFFE8F0FF : 0xFFF6F8FB);
-                rb.setCornerRadius(dp(14));
-                rb.setStroke(dp(on ? 2 : 1), on ? 0xFF1565FF : 0xFFE5EAF2);
+                rb.setColor(on ? 0xFFFFE8E0 : 0xFFFFFFFF);
+                rb.setCornerRadius(dp(16));
+                rb.setStroke(dp(on ? 2 : 1), on ? 0xFFF97316 : 0xFFFDE4CC);
                 row.setBackground(rb);
-                TextView dot = label(on ? "●" : "○", 16, on ? 0xFF1565FF : 0xFF94A3B8, false);
-                dot.setPadding(0, 0, dp(12), 0);
-                row.addView(dot);
+                android.widget.FrameLayout rd = new android.widget.FrameLayout(this);
+                View ring = new View(this);
+                GradientDrawable rg = new GradientDrawable();
+                rg.setShape(GradientDrawable.OVAL);
+                rg.setColor(0);
+                rg.setStroke(dp(2), on ? 0xFFF97316 : 0xFFCBD5E1);
+                ring.setBackground(rg);
+                rd.addView(ring, new android.widget.FrameLayout.LayoutParams(dp(24), dp(24)));
+                if (on) {
+                    View in2 = new View(this);
+                    GradientDrawable ig = new GradientDrawable();
+                    ig.setShape(GradientDrawable.OVAL);
+                    ig.setColor(0xFFF97316);
+                    in2.setBackground(ig);
+                    rd.addView(in2, new android.widget.FrameLayout.LayoutParams(dp(12), dp(12), Gravity.CENTER));
+                }
+                LinearLayout.LayoutParams rdl = new LinearLayout.LayoutParams(dp(24), dp(24));
+                rdl.rightMargin = dp(14);
+                row.addView(rd, rdl);
                 LinearLayout tx = new LinearLayout(this);
                 tx.setOrientation(LinearLayout.VERTICAL);
-                tx.addView(label((pass == 1 ? "♪ " : "") + f.label, 16, 0xFF0F172A, true));
-                if (rest.length() > 0) tx.addView(label(rest.toString(), 12, 0xFF64748B, false));
+                tx.addView(label((pass == 1 ? "♪ " : "") + f.label, 17, 0xFF431407, true));
+                if (rest.length() > 0) tx.addView(label(rest.toString(), 12, 0xFF9A7B6B, false));
                 row.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
-                if (!size.isEmpty()) row.addView(label(size, 14, on ? 0xFF0B3FB3 : 0xFF334155, true));
+                if (!size.isEmpty()) row.addView(label(size, 15, on ? 0xFFEA580C : 0xFF431407, true));
                 LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
-                rp.topMargin = dp(6);
+                rp.topMargin = dp(8);
                 row.setOnClickListener(v -> { chosen = f; drawQuick(u, in, null); });
                 col.addView(row, rp);
             }
@@ -280,19 +297,23 @@ public class FloatService extends Service {
         sv.addView(col);
         panelBox.addView(sv, new LinearLayout.LayoutParams(-1, Math.min(dp(230), (int) (getResources().getDisplayMetrics().heightPixels * 0.3f))));
         final Extractor.Fmt pick = chosen;
-        play.setOnClickListener(v -> playInline(fr, play, in, pick));
-        TextView dl = label(pick == null ? "Download" : "Download" + (pick.size > 0 ? "  •  " + MainActivity.sizeText(pick.size) : ""), 16, 0xFFFFFFFF, true);
+        play.setOnClickListener(v -> playInline(fr, play, in, previewFmt(in, pick)));
+        LinearLayout dl = new LinearLayout(this);
         dl.setGravity(Gravity.CENTER);
-        GradientDrawable db = new GradientDrawable();
-        db.setColor(0xFF1565FF);
-        db.setCornerRadius(dp(26));
+        Ico dic = new Ico(this, Ico.DOWNLOAD);
+        dic.color(0xFFFFFFFF);
+        dl.addView(dic, new LinearLayout.LayoutParams(dp(22), dp(22)));
+        TextView dtx = label(pick == null ? "Download" : "Download" + (pick.size > 0 ? "  •  " + MainActivity.sizeText(pick.size) : ""), 17, 0xFFFFFFFF, true);
+        dtx.setPadding(dp(10), 0, 0, 0);
+        dl.addView(dtx);
+        GradientDrawable db = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0xFFF97316, 0xFFEC4899});
+        db.setCornerRadius(dp(30));
         dl.setBackground(db);
-        dl.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16);
-        LinearLayout.LayoutParams dp0 = new LinearLayout.LayoutParams(-1, dp(52));
-        dp0.topMargin = dp(10);
+        LinearLayout.LayoutParams dp0 = new LinearLayout.LayoutParams(-1, dp(58));
+        dp0.topMargin = dp(14);
         dl.setOnClickListener(v -> { if (pick != null) startQuick(u, in, pick); });
         panelBox.addView(dl, dp0);
-        TextView more = label("More options  ›", 14, 0xFF1565FF, false);
+        TextView more = label("More options  ›", 14, 0xFFEA580C, true);
         more.setPadding(0, dp(12), 0, dp(2));
         more.setOnClickListener(v -> openSheet(u));
         LinearLayout foot = new LinearLayout(this);
@@ -319,22 +340,25 @@ public class FloatService extends Service {
                 androidx.media3.exoplayer.source.MediaSource au = msf.createMediaSource(androidx.media3.common.MediaItem.fromUri(f.audioUrl));
                 src = new androidx.media3.exoplayer.source.MergingMediaSource(src, au);
             }
-            final androidx.media3.exoplayer.ExoPlayer p = new androidx.media3.exoplayer.ExoPlayer.Builder(this).build();
+            final androidx.media3.exoplayer.ExoPlayer p = new androidx.media3.exoplayer.ExoPlayer.Builder(this).setLoadControl(new androidx.media3.exoplayer.DefaultLoadControl.Builder().setBufferDurationsMs(15000, 60000, 500, 1500).setPrioritizeTimeOverSizeThresholds(true).build()).build();
+            final android.widget.ProgressBar spin = new android.widget.ProgressBar(this);
+            fr.addView(spin, new android.widget.FrameLayout.LayoutParams(dp(40), dp(40), Gravity.CENTER));
             qPlayer = p;
             p.setVideoTextureView(tv);
             p.setMediaSource(src);
             p.setPlayWhenReady(true);
             p.addListener(new androidx.media3.common.Player.Listener() {
+                @Override public void onPlaybackStateChanged(int st) { spin.setVisibility(st == androidx.media3.common.Player.STATE_BUFFERING ? View.VISIBLE : View.GONE); }
                 @Override public void onPlayerError(androidx.media3.common.PlaybackException e) {
                     android.widget.Toast.makeText(FloatService.this, "Could not play this quality: " + e.getErrorCodeName(), android.widget.Toast.LENGTH_LONG).show();
                     stopPlayer();
-                    for (int i = fr.getChildCount() - 1; i >= 0; i--) { View c = fr.getChildAt(i); if (c instanceof android.view.TextureView || c instanceof android.widget.FrameLayout) fr.removeViewAt(i); }
+                    for (int i = fr.getChildCount() - 1; i >= 0; i--) { View c = fr.getChildAt(i); if (c instanceof android.view.TextureView || c instanceof android.widget.FrameLayout || c instanceof android.widget.ProgressBar) fr.removeViewAt(i); }
                     playBtn.setVisibility(View.VISIBLE);
                 }
             });
             p.prepare();
             final android.widget.FrameLayout ctl = new android.widget.FrameLayout(this);
-            ctl.setBackgroundColor(0x66000000);
+            ctl.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0x55000000, 0x11000000, 0xAA000000}));
             fr.addView(ctl, new android.widget.FrameLayout.LayoutParams(-1, -1));
             LinearLayout mid = new LinearLayout(this);
             mid.setGravity(Gravity.CENTER);
@@ -404,6 +428,20 @@ public class FloatService extends Service {
         } catch (Throwable e) {
             android.widget.Toast.makeText(this, "Could not play: " + e.getMessage(), android.widget.Toast.LENGTH_LONG).show();
         }
+    }
+
+    /** The preview plays a light stream (up to 480p) so it starts fast and does not stall; the download keeps the quality you chose. */
+    private Extractor.Fmt previewFmt(Extractor.Info in, Extractor.Fmt pick) {
+        Extractor.Fmt best = null;
+        int bh = 0;
+        for (Extractor.Fmt f : in.fmts) {
+            if (!f.video || f.url == null || f.url.isEmpty() || !(f.audio || (f.audioUrl != null && !f.audioUrl.isEmpty()))) continue;
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d{3,4})p").matcher(f.label == null ? "" : f.label);
+            if (!m.find()) continue;
+            int h = Integer.parseInt(m.group(1));
+            if (h <= 480 && h > bh) { bh = h; best = f; }
+        }
+        return best != null ? best : pick;
     }
 
     private static String clock(long ms) {

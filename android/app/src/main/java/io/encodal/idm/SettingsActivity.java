@@ -81,7 +81,7 @@ public class SettingsActivity extends Activity {
 
         group(body, "Permissions");
         permBox = section(body, "Manage access");
-        TextView pnote = text("Nothing is switched on without you. Turn each one on or off here.", 12, SUB, false);
+        TextView pnote = text("A green switch means allowed. Tap a row to change it in Android settings.", 12, SUB, false);
         pnote.setPadding(0, dp(2), 0, dp(4));
         permBox.addView(pnote);
         permList = new LinearLayout(this);
@@ -128,29 +128,7 @@ public class SettingsActivity extends Activity {
         up.topMargin = dp(6);
         d.addView(uaField, up);
 
-        group(body, "Advanced");
-        LinearLayout adv = section(body, "Advanced request options");
-        label(adv, "Used for every download you start from the home page");
-        String[][] fl = {{"adv_ref", "Referer (page address)"}, {"adv_cookie", "Cookie"}, {"adv_ua", "User agent"}, {"adv_headers", "Custom headers, one per line (Name: value)"}, {"adv_user", "User name"}, {"adv_pass", "Password"}};
-        advFields = new EditText[fl.length];
-        for (int i = 0; i < fl.length; i++) {
-            EditText e = new EditText(this);
-            e.setHint(fl[i][1]);
-            e.setHintTextColor(SUB);
-            e.setTextColor(TXT);
-            e.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-            e.setBackground(rect(FIELD, 10, LINE));
-            e.setPadding(dp(12), dp(10), dp(12), dp(10));
-            e.setText(Prefs.getStr(this, fl[i][0], ""));
-            if (i == 3) { e.setMinLines(3); e.setGravity(Gravity.TOP); e.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE); }
-            else if (i == 5) e.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
-            else e.setSingleLine(true);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-            lp.topMargin = dp(6);
-            adv.addView(e, lp);
-            advFields[i] = e;
-        }
-
+        group(body, "Engine");
         // engine
         LinearLayout en = section(body, "Download engine");
         final TextView ver0 = text("yt-dlp · checking…", 13, SUB, false);
@@ -281,22 +259,21 @@ public class SettingsActivity extends Activity {
     private void permItem(String title, String sub, boolean on, Runnable act, boolean divider) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(10), 0, dp(10));
-        View dot = new View(this);
-        dot.setBackground(rect(on ? 0xFF10B981 : 0xFFF59E0B, 6, 0));
-        LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(dp(10), dp(10));
-        dl.rightMargin = dp(12);
-        row.addView(dot, dl);
+        row.setPadding(0, dp(12), 0, dp(12));
         LinearLayout tx = new LinearLayout(this);
         tx.setOrientation(LinearLayout.VERTICAL);
-        tx.addView(text(title, 14, TXT, true));
+        tx.addView(text(title, 15, TXT, true));
         tx.addView(text(sub, 12, SUB, false));
+        TextView st = text(on ? "Allowed" : "Not allowed. Tap to allow", 12, on ? 0xFF059669 : 0xFFDC2626, true);
+        st.setPadding(0, dp(3), 0, 0);
+        tx.addView(st);
         row.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView b = text(on ? "Manage" : "Allow", 13, on ? PRIMARY : Color.WHITE, true);
-        b.setPadding(dp(14), dp(8), dp(14), dp(8));
-        b.setBackground(on ? rect(FIELD, 18, LINE) : rect(PRIMARY, 18, 0));
-        b.setOnClickListener(v -> act.run());
-        row.addView(b);
+        Toggle sw = new Toggle(this, Nav.dark(this));
+        sw.set(on, false);
+        sw.setOnClickListener(null);
+        sw.setClickable(false);
+        row.addView(sw);
+        row.setOnClickListener(v -> act.run());
         permList.addView(row, new LinearLayout.LayoutParams(-1, -2));
         if (divider) {
             View dv = new View(this);

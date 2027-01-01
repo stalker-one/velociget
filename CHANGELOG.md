@@ -1,3 +1,8 @@
+## 0.85.0 (Android)
+- Floating panel: new warm look (cream card, orange selected row with a clear radio, gradient Download button, rounded player).
+- Preview plays a light stream (up to 480p) with a larger buffer and a loading spinner, so it starts fast and stalls less; the download keeps the quality you pick.
+- Settings: the Advanced request options card is removed. Permissions now show a switch with "Allowed" or "Not allowed. Tap to allow" on every row.
+
 ## 0.84.0 (Android)
 - Floating panel: new quality rows (quality on the left, format under it, size on the right) and a footer that shows how long the link took ("Ready in N s").
 - In-panel player now has the YouTube-style controls: play/pause, back and forward 10 s, seek bar with times, speed, mute and a bigger-view button; tap the picture to show or hide them.
