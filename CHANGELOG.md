@@ -1,3 +1,7 @@
+## 0.82.0 (Android)
+- TikTok slideshow: frames are now drawn on the GPU straight into the video encoder (no pixel copy or colour conversion); the old path stays as a fallback.
+- Home: a small "+ Edit" tile after your sites opens the sites list so you can add or remove sites.
+
 ## 0.81.0 (Android)
 - Floating download panel redesigned; the preview now plays inside the panel (no app or window opens).
 - Settings regrouped (Appearance and alerts, Permissions, Downloads, Advanced, App, Legal) with a Permissions card showing what is on and what is off.

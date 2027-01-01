@@ -160,6 +160,18 @@ public class MainActivity extends Activity {
         if (sitesStrip == null) return;
         sitesStrip.removeAllViews();
         for (SitesActivity.Site st : SitesActivity.strip(this)) sitesStrip.addView(SitesActivity.tile(this, st, 50), new LinearLayout.LayoutParams(dp(72), -2));
+        LinearLayout add = new LinearLayout(this);
+        add.setOrientation(LinearLayout.VERTICAL);
+        add.setGravity(Gravity.CENTER_HORIZONTAL);
+        TextView plus = text("+", 24, PRIMARY, true);
+        plus.setGravity(Gravity.CENTER);
+        plus.setBackground(rect(FIELD, 25, LINE));
+        add.addView(plus, new LinearLayout.LayoutParams(dp(50), dp(50)));
+        TextView pl = text("Edit", 11, SUB, false);
+        pl.setPadding(0, dp(4), 0, 0);
+        add.addView(pl);
+        add.setOnClickListener(v -> startActivity(new Intent(this, SitesActivity.class)));
+        sitesStrip.addView(add, new LinearLayout.LayoutParams(dp(72), -2));
     }
 
     @Override protected void onResume() {

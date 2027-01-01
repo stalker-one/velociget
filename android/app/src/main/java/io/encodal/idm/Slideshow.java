@@ -185,7 +185,73 @@ final class Slideshow {
 
     // ------------------------------------------------------------------ video
 
+    /** Draws every frame on the GPU straight into the encoder's input surface: no pixel copy, no colour conversion. Frame times are set when muxing. */
+    private static void encodeSurface(List<Bitmap> pics, int W, int H, double total, double per, File out, Progress p) throws Exception {
+        MediaFormat f = MediaFormat.createVideoFormat("video/avc", W, H);
+        f.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
+        f.setInteger(MediaFormat.KEY_BIT_RATE, 2_500_000);
+        f.setInteger(MediaFormat.KEY_FRAME_RATE, FPS);
+        f.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1);
+        MediaCodec enc = MediaCodec.createEncoderByType("video/avc");
+        enc.configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
+        android.view.Surface sf = enc.createInputSurface();
+        enc.start();
+        MediaMuxer mux = new MediaMuxer(out.getAbsolutePath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+        int track = -1, written = 0;
+        boolean started = false;
+        int frames = (int) Math.round(total * FPS);
+        MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+        Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
+        try {
+            for (int frame = 0; frame <= frames; frame++) {
+                if (frame < frames) {
+                    Canvas cv = sf.lockHardwareCanvas();
+                    try { render(cv, pics, W, H, frame / (double) FPS, per, paint); } finally { sf.unlockCanvasAndPost(cv); }
+                    if (frame % 12 == 0) p.on("Making the video…", 40 + (int) (52.0 * frame / frames));
+                } else enc.signalEndOfInputStream();
+                boolean eos = frame == frames;
+                while (true) {
+                    int oi = enc.dequeueOutputBuffer(info, eos ? 10_000 : 0);
+                    if (oi == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                        track = mux.addTrack(enc.getOutputFormat());
+                        mux.start();
+                        started = true;
+                    } else if (oi >= 0) {
+                        ByteBuffer ob = enc.getOutputBuffer(oi);
+                        if ((info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) info.size = 0;
+                        if (info.size > 0 && started) {
+                            ob.position(info.offset);
+                            ob.limit(info.offset + info.size);
+                            info.presentationTimeUs = written * 1_000_000L / FPS;
+                            written++;
+                            mux.writeSampleData(track, ob, info);
+                        }
+                        enc.releaseOutputBuffer(oi, false);
+                        if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) return;
+                    } else if (oi == MediaCodec.INFO_TRY_AGAIN_LATER) {
+                        if (!eos) break;
+                    }
+                }
+            }
+        } finally {
+            try { enc.stop(); } catch (Exception ignored) { }
+            enc.release();
+            sf.release();
+            try { if (started) mux.stop(); } catch (Exception ignored) { }
+            mux.release();
+        }
+    }
+
     private static void encodeVideo(List<Bitmap> pics, int W, int H, double total, double per, File out, Progress p) throws Exception {
+        try {
+            encodeSurface(pics, W, H, total, per, out, p);
+            if (out.length() > 1000) return;
+        } catch (Throwable e) { /* fall back to the copy path below */ }
+        out.delete();
+        encodeBuffers(pics, W, H, total, per, out, p);
+    }
+
+    private static void encodeBuffers(List<Bitmap> pics, int W, int H, double total, double per, File out, Progress p) throws Exception {
         MediaFormat f = MediaFormat.createVideoFormat("video/avc", W, H);
         f.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible);
         f.setInteger(MediaFormat.KEY_BIT_RATE, 2_500_000);
