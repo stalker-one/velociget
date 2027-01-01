@@ -102,6 +102,7 @@ public class SettingsActivity extends Activity {
         chips(d, new String[]{"Off", "512K", "1 MB", "2 MB", "5 MB"}, indexOf(lim, Prefs.getInt(this, "limit", 0)),
                 i -> Prefs.putInt(this, "limit", lim[i]));
         toggle(d, "Download only on Wi-Fi", "Pauses new downloads on mobile data", "wifi", false);
+        toggle(d, "Download the next episode", "When a playlist episode finishes, the next one starts by itself", "autonext", false);
         label(d, "Save folder (inside Downloads)");
         folder = new EditText(this);
         folder.setText(Prefs.folder(this));

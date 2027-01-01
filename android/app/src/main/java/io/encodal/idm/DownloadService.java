@@ -93,6 +93,7 @@ public class DownloadService extends Service {
             it.gallery = intent.getBooleanExtra("gallery", Gallery.on(this));
             if (intent.getStringExtra("chan") != null) it.chan = intent.getStringExtra("chan");
             if (intent.getStringExtra("list") != null) { it.list = intent.getStringExtra("list"); it.listThumb = String.valueOf(intent.getStringExtra("lthumb")); it.ep = intent.getIntExtra("ep", 0); }
+            if (intent.getStringExtra("plurl") != null) { it.plUrl = intent.getStringExtra("plurl"); it.plH = intent.getIntExtra("lazyH", -1); }
             if (intent.getStringExtra("audio") != null) it.audioUrl = intent.getStringExtra("audio");
             if (intent.getStringExtra("audioHeaders") != null) it.audioHeaders = intent.getStringExtra("audioHeaders");
             ITEMS.add(0, it);
@@ -168,6 +169,10 @@ public class DownloadService extends Service {
             }
             running.decrementAndGet();
             Store.save(app, ITEMS);
+            if (it.state == Item.DONE && Prefs.getBool(app, "autonext", false) && !it.plUrl.isEmpty() && it.ep > 0) {
+                final Item fin = it;
+                new Thread(() -> PlaylistSheet.autoNext(app, fin)).start();
+            }
             if (it.state == Item.DONE) finished(it, true);
             else if (it.state == Item.ERROR) finished(it, false);
         }

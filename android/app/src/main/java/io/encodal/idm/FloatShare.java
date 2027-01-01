@@ -52,7 +52,7 @@ final class FloatShare {
             Toast.makeText(a, "Floating icon is off: allow it in Settings > Permissions", Toast.LENGTH_LONG).show();
             return false;
         }
-        if (!isPlaylist(url)) { try { Resolver.prefetch(a, url); } catch (Throwable ignored) { } }
+        try { if (isPlaylist(url)) PlaylistSheet.prefetch(a, url); else Resolver.prefetch(a, url); } catch (Throwable ignored) { }
         try { a.startService(new Intent(a, FloatService.class).putExtra("url", url)); } catch (Throwable e) { return false; }
         return true;
     }

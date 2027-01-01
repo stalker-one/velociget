@@ -303,7 +303,7 @@ public class MainActivity extends Activity {
         urlField.addTextChangedListener(new android.text.TextWatcher() {
             private final Runnable fire = () -> {
                 String u = firstUrl(urlField.getText().toString());
-                if (u != null) Resolver.prefetch(MainActivity.this, u);
+                if (u != null) { if (FloatShare.isPlaylist(u)) PlaylistSheet.prefetch(MainActivity.this, u); else Resolver.prefetch(MainActivity.this, u); }
             };
             @Override public void beforeTextChanged(CharSequence a, int b, int c, int d) { }
             @Override public void onTextChanged(CharSequence a, int b, int c, int d) { }

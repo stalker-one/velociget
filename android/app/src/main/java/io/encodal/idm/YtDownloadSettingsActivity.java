@@ -166,6 +166,23 @@ public class YtDownloadSettingsActivity extends Activity {
         gal.setOnClickListener(v -> gsw.toggle());
         page.addView(gal);
 
+        LinearLayout an = new LinearLayout(this);
+        an.setGravity(Gravity.CENTER_VERTICAL);
+        an.setPadding(dp(16), dp(12), dp(16), dp(12));
+        LinearLayout at = new LinearLayout(this);
+        at.setOrientation(LinearLayout.VERTICAL);
+        at.addView(text("Download the next episode", 17, YtDownloadsActivity.WHITE, false));
+        TextView as = text("When a playlist episode finishes, the next one starts by itself", 13, YtDownloadsActivity.GREYT, false);
+        as.setPadding(0, dp(2), 0, 0);
+        at.addView(as);
+        an.addView(at, new LinearLayout.LayoutParams(0, -2, 1));
+        final Switch asw = new Switch(this);
+        asw.setChecked(Prefs.getBool(this, "autonext", false));
+        asw.setOnCheckedChangeListener((v, on) -> Prefs.putBool(this, "autonext", on));
+        an.addView(asw);
+        an.setOnClickListener(v -> asw.toggle());
+        page.addView(an);
+
         LinearLayout fl = new LinearLayout(this);
         fl.setGravity(Gravity.CENTER_VERTICAL);
         fl.setPadding(dp(16), dp(12), dp(16), dp(12));

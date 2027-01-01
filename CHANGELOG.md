@@ -1,3 +1,7 @@
+## 0.86.0 (Android)
+- Playlists: the playlist is read as soon as the link is shared, so the quality sheet opens with the episodes already there instead of showing "Reading the playlist" first.
+- New setting "Download the next episode" (off by default, in Downloads): when a playlist episode finishes, the next one is added automatically with the same quality.
+
 ## 0.85.0 (Android)
 - Floating panel: new warm look (cream card, orange selected row with a clear radio, gradient Download button, rounded player).
 - Preview plays a light stream (up to 480p) with a larger buffer and a loading spinner, so it starts fast and stalls less; the download keeps the quality you pick.

@@ -77,8 +77,73 @@ final class PlaylistSheet {
         return t;
     }
 
+    private static String curUrl = "";
+    private static final java.util.Map<String, Object[]> PRE = new java.util.concurrent.ConcurrentHashMap<>();   // url -> {FutureTask, start time}
+
+    /** Starts reading a playlist as soon as its link is known, so the sheet has it ready when it opens. */
+    static void prefetch(final Context ctx, final String url) {
+        if (url == null || url.isEmpty()) return;
+        Object[] old = PRE.get(url);
+        if (old != null && System.currentTimeMillis() - (Long) old[1] < 5 * 60_000L) return;
+        final Context app = ctx.getApplicationContext();
+        final java.util.concurrent.FutureTask<JSONObject> ft = new java.util.concurrent.FutureTask<>(() -> readNow(app, url));
+        PRE.put(url, new Object[]{ft, System.currentTimeMillis()});
+        new Thread(ft).start();
+    }
+
+    private static JSONObject fetch(Context app, String url) throws Exception {
+        prefetch(app, url);
+        try {
+            return ((java.util.concurrent.FutureTask<JSONObject>) PRE.get(url)[0]).get(95, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (java.util.concurrent.ExecutionException e) {
+            PRE.remove(url);
+            Throwable c = e.getCause();
+            throw c instanceof Exception ? (Exception) c : e;
+        } catch (java.util.concurrent.TimeoutException e) {
+            PRE.remove(url);
+            throw new Exception("The playlist took too long to read");
+        }
+    }
+
+    /** Both readers start together: the quick one usually answers in a second, the engine is the fallback. */
+    private static JSONObject readNow(final Context app, final String url) throws Exception {
+        final java.util.concurrent.BlockingQueue<Object> got = new java.util.concurrent.LinkedBlockingQueue<>();
+        new Thread(() -> { try { JSONObject q = Extractor.playlistQuick(url); if (q != null) got.add(q); else got.add("none"); } catch (Throwable e) { got.add("none"); } }).start();
+        new Thread(() -> { try { got.add(PyEngine.playlist(app, url)); } catch (Throwable e) { got.add(e); } }).start();
+        JSONObject pl0 = null;
+        Throwable lastErr = null;
+        for (int k = 0; k < 2 && pl0 == null; k++) {
+            Object rr = got.poll(90, java.util.concurrent.TimeUnit.SECONDS);
+            if (rr instanceof JSONObject) pl0 = (JSONObject) rr;
+            else if (rr instanceof Throwable) lastErr = (Throwable) rr;
+            else if (rr == null) break;
+        }
+        if (pl0 == null) throw new Exception(lastErr != null ? String.valueOf(lastErr.getMessage()) : "The playlist could not be read");
+        return pl0;
+    }
+
+    /** When "Download the next episode" is on: after an episode finishes, the following one is added automatically. */
+    static void autoNext(Context app, Item done) {
+        try {
+            JSONObject pl = fetch(app, done.plUrl);
+            JSONArray arr = pl.optJSONArray("entries");
+            if (arr == null || done.ep >= arr.length()) return;
+            JSONObject e = arr.getJSONObject(done.ep);   // ep is the 1-based position, so this is the next one
+            for (Item x : new ArrayList<>(DownloadService.ITEMS)) if (done.list.equals(x.list) && x.ep == done.ep + 1 && x.state != Item.ERROR && x.state != Item.CANCELED) return;
+            Intent s = new Intent(app, DownloadService.class).setAction(DownloadService.ADD)
+                    .putExtra("url", e.optString("url")).putExtra("page", e.optString("url")).putExtra("lazyH", done.plH)
+                    .putExtra("connections", Prefs.conns(app)).putExtra("name", e.optString("title"))
+                    .putExtra("list", done.list).putExtra("lthumb", done.listThumb).putExtra("ep", done.ep + 1).putExtra("thumb", e.optString("thumb"))
+                    .putExtra("chan", done.chan).putExtra("plurl", done.plUrl);
+            if (done.priv) s.putExtra("priv", true);
+            app.startForegroundService(s);
+            UI.post(() -> Toast.makeText(app, "Next episode added: " + e.optString("title"), Toast.LENGTH_SHORT).show());
+        } catch (Throwable ignored) { }
+    }
+
     static void show(final Activity host, final String url, final boolean closeHost, final boolean priv) {
         final Context app = host.getApplicationContext();
+        curUrl = url;
         final Dialog dlg = new Dialog(host, android.R.style.Theme_DeviceDefault_Light_Dialog_NoActionBar);
         dlg.requestWindowFeature(Window.FEATURE_NO_TITLE);
         final LinearLayout sheet = new LinearLayout(host);
@@ -176,19 +241,7 @@ final class PlaylistSheet {
         try { if (url.matches(".*[?&]v=[A-Za-z0-9_-]{11}.*")) Resolver.prefetch(host, url); } catch (Exception ignored) { }
         QUEUE.execute(() -> {
             try {
-                // both readers start together: the quick one usually answers in a second, the engine is the fallback
-                final java.util.concurrent.BlockingQueue<Object> got = new java.util.concurrent.LinkedBlockingQueue<>();
-                new Thread(() -> { try { JSONObject q = Extractor.playlistQuick(url); if (q != null) got.add(q); else got.add("none"); } catch (Throwable e) { got.add("none"); } }).start();
-                new Thread(() -> { try { got.add(PyEngine.playlist(app, url)); } catch (Throwable e) { got.add(e); } }).start();
-                JSONObject pl0 = null;
-                Throwable lastErr = null;
-                for (int k = 0; k < 2 && pl0 == null; k++) {
-                    Object rr = got.poll(90, java.util.concurrent.TimeUnit.SECONDS);
-                    if (rr instanceof JSONObject) pl0 = (JSONObject) rr;
-                    else if (rr instanceof Throwable) lastErr = (Throwable) rr;
-                    else if (rr == null) break;
-                }
-                if (pl0 == null) throw new Exception(lastErr != null ? String.valueOf(lastErr.getMessage()) : "The playlist could not be read");
+                JSONObject pl0 = fetch(app, url);
                 final JSONObject pl = pl0;
                 JSONArray arr = pl.optJSONArray("entries");
                 if (arr == null || arr.length() == 0) throw new Exception("No videos were found in this playlist");
@@ -399,7 +452,7 @@ final class PlaylistSheet {
                     .putExtra("url", e.optString("url")).putExtra("page", e.optString("url")).putExtra("lazyH", heights.get(i))
                     .putExtra("connections", Prefs.conns(app)).putExtra("name", e.optString("title"))
                     .putExtra("list", listTitle).putExtra("lthumb", listThumb).putExtra("ep", eps.get(i)).putExtra("thumb", e.optString("thumb"))
-                    .putExtra("chan", listChan);
+                    .putExtra("chan", listChan).putExtra("plurl", curUrl);
             if (priv) s.putExtra("priv", true);
             app.startForegroundService(s);
         }

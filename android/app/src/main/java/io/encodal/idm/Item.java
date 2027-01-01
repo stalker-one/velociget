@@ -32,6 +32,8 @@ final class Item {
     volatile String page = "";   // YouTube page address: lets the download swap in unthrottled links
     volatile String list = "", listThumb = ""; // playlist (series) this download belongs to
     volatile int ep;
+    volatile String plUrl = "";   // playlist address (for "download the next episode")
+    volatile int plH = -1;        // height chosen for the playlist
     volatile String thumb = ""; // picture address shown before the file exists
     volatile String diag = ""; // result of the check after converting a stream to MP4
     volatile String chan = ""; // channel / uploader
@@ -75,7 +77,7 @@ final class Item {
             JSONObject o = new JSONObject();
             o.put("id", id).put("url", url).put("name", name).put("mime", mime).put("total", total)
                     .put("state", state).put("error", error).put("conns", connections).put("resumable", resumable).put("hls", hls)
-                    .put("uri", uri).put("headers", headers).put("audioUrl", audioUrl).put("audioHeaders", audioHeaders).put("created", created).put("finished", finishedAt).put("list", list).put("lthumb", listThumb).put("ep", ep).put("thumb", thumb).put("priv", priv).put("gal", gallery).put("chan", chan).put("diag", diag).put("page", page).put("lazyH", lazyH);
+                    .put("uri", uri).put("headers", headers).put("audioUrl", audioUrl).put("audioHeaders", audioHeaders).put("created", created).put("finished", finishedAt).put("list", list).put("lthumb", listThumb).put("ep", ep).put("thumb", thumb).put("priv", priv).put("gal", gallery).put("chan", chan).put("diag", diag).put("page", page).put("lazyH", lazyH).put("plu", plUrl).put("plh", plH);
             if (segStart != null && segPos != null) {
                 JSONArray a = new JSONArray(), b = new JSONArray(), c = new JSONArray();
                 for (int i = 0; i < segStart.length; i++) { a.put(segStart[i]); b.put(segEnd[i]); c.put(segPos.get(i)); }
@@ -114,6 +116,8 @@ final class Item {
             it.diag = o.optString("diag");
             it.page = o.optString("page");
             it.lazyH = o.optInt("lazyH", -1);
+            it.plUrl = o.optString("plu");
+            it.plH = o.optInt("plh", -1);
             if (o.has("ss")) {
                 JSONArray a = o.getJSONArray("ss"), b = o.getJSONArray("se"), c = o.getJSONArray("sp");
                 int n = a.length();
