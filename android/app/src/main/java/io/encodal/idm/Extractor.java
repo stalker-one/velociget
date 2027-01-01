@@ -846,55 +846,120 @@ final class Extractor {
     /** One question to the YouTube player service as one particular app. Returns {json, headers, score}; score = number of picture qualities with a direct link. */
 
     /** The videos of a YouTube playlist in about a second (the web "browse" call), same shape as the yt-dlp reader; null when it did not work. */
+    /** Reads a playlist three ways at the same time (web browse, mobile browse, the page itself) and returns whichever answers first. */
     static JSONObject playlistQuick(String url) {
-        try {
-            Matcher m = Pattern.compile("[?&]list=([A-Za-z0-9_-]+)").matcher(url);
-            if (!m.find()) return null;
-            String id = m.group(1);
-            JSONObject client = new JSONObject().put("clientName", "WEB").put("clientVersion", "2.20241201.00.00").put("hl", "en");
-            JSONObject ctx = new JSONObject().put("client", client);
-            String h = "User-Agent: Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36\nX-YouTube-Client-Name: 1\nX-YouTube-Client-Version: 2.20241201.00.00\nOrigin: https://www.youtube.com";
-            JSONArray out = new JSONArray();
-            String title = "", chan = "";
-            String cont = null;
-            for (int page = 0; page < 8; page++) {
+        Matcher m = Pattern.compile("[?&]list=([A-Za-z0-9_-]+)").matcher(url);
+        if (!m.find()) return null;
+        final String id = m.group(1);
+        final java.util.concurrent.BlockingQueue<Object> q = new java.util.concurrent.LinkedBlockingQueue<>();
+        final String[] names = {"web", "mobile", "page"};
+        for (int i = 0; i < 3; i++) {
+            final int mode = i;
+            new Thread(() -> {
+                try { JSONObject r = playlistRead(id, mode); q.add(r == null ? "none" : r.put("via", names[mode])); }
+                catch (Throwable e) { q.add("none"); }
+            }).start();
+        }
+        long end = System.currentTimeMillis() + 30_000;
+        for (int k = 0; k < 3; k++) {
+            try {
+                Object o = q.poll(Math.max(1, end - System.currentTimeMillis()), java.util.concurrent.TimeUnit.MILLISECONDS);
+                if (o instanceof JSONObject) return (JSONObject) o;
+                if (o == null) break;
+            } catch (InterruptedException e) { break; }
+        }
+        return null;
+    }
+
+    private static JSONObject playlistRead(String id, int mode) throws Exception {
+        boolean mob = mode == 1;
+        JSONObject client = new JSONObject().put("clientName", mob ? "MWEB" : "WEB").put("clientVersion", mob ? "2.20241202.07.00" : "2.20241201.00.00").put("hl", "en").put("gl", "US");
+        JSONObject ctx = new JSONObject().put("client", client);
+        String h = "User-Agent: Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36\nX-YouTube-Client-Name: " + (mob ? "2" : "1")
+                + "\nX-YouTube-Client-Version: " + (mob ? "2.20241202.07.00" : "2.20241201.00.00") + "\nOrigin: https://" + (mob ? "m" : "www") + ".youtube.com\nCookie: SOCS=CAI; CONSENT=YES+1";
+        String host = mob ? "https://m.youtube.com" : "https://www.youtube.com";
+        JSONArray out = new JSONArray();
+        String title = "", chan = "";
+        String cont = null;
+        JSONObject first = null;
+        if (mode == 2) {
+            Resp r = fetch("https://www.youtube.com/playlist?list=" + id + "&hl=en", h, true, false, null, 3_000_000);
+            if (r.body == null) return null;
+            String html = new String(r.body, "UTF-8");
+            int at = html.indexOf("ytInitialData");
+            if (at < 0) return null;
+            int st = html.indexOf('{', at);
+            if (st < 0) return null;
+            int depth = 0, en = -1;
+            boolean str = false, esc = false;
+            for (int i = st; i < html.length(); i++) {
+                char c = html.charAt(i);
+                if (str) { if (esc) esc = false; else if (c == '\\') esc = true; else if (c == '"') str = false; continue; }
+                if (c == '"') str = true;
+                else if (c == '{') depth++;
+                else if (c == '}') { depth--; if (depth == 0) { en = i; break; } }
+            }
+            if (en < 0) return null;
+            first = new JSONObject(html.substring(st, en + 1));
+        }
+        for (int page = 0; page < 8; page++) {
+            JSONObject j;
+            if (page == 0 && first != null) j = first;
+            else {
                 JSONObject body = new JSONObject().put("context", ctx);
                 if (cont == null) body.put("browseId", "VL" + id); else body.put("continuation", cont);
-                Resp r = fetch("https://www.youtube.com/youtubei/v1/browse?prettyPrint=false", h, true, false, body.toString());
+                Resp r = fetch(host + "/youtubei/v1/browse?prettyPrint=false", h, true, false, body.toString());
                 if (r.body == null) break;
-                JSONObject j = new JSONObject(new String(r.body, "UTF-8"));
-                if (page == 0) {
-                    JSONObject md = findObj(j, "playlistMetadataRenderer");
-                    if (md != null) title = md.optString("title");
-                    JSONObject hd = findObj(j, "playlistHeaderRenderer");
-                    if (hd != null) {
-                        JSONObject ow = findObj(hd, "ownerText");
-                        if (ow != null && ow.optJSONArray("runs") != null && ow.getJSONArray("runs").length() > 0) chan = ow.getJSONArray("runs").getJSONObject(0).optString("text");
-                    }
-                }
-                List<JSONObject> vs = new ArrayList<>();
-                findAll(j, "playlistVideoRenderer", vs);
-                for (JSONObject v : vs) {
-                    String vid = v.optString("videoId");
-                    if (vid.length() != 11) continue;
-                    JSONObject t = v.optJSONObject("title");
-                    String tt = t == null ? "" : (t.optJSONArray("runs") != null && t.getJSONArray("runs").length() > 0 ? t.getJSONArray("runs").getJSONObject(0).optString("text") : t.optString("simpleText"));
-                    out.put(new JSONObject().put("id", vid).put("title", tt).put("url", "https://www.youtube.com/watch?v=" + vid)
-                            .put("dur", v.optLong("lengthSeconds", 0)).put("thumb", "https://i.ytimg.com/vi/" + vid + "/hqdefault.jpg"));
-                }
-                JSONObject ci = findObj(j, "continuationItemRenderer");
-                cont = null;
-                if (ci != null) {
-                    JSONObject ce = findObj(ci, "continuationCommand");
-                    if (ce != null) cont = ce.optString("token", null);
-                }
-                if (cont == null || cont.isEmpty()) break;
+                j = new JSONObject(new String(r.body, "UTF-8"));
             }
-            if (out.length() == 0) return null;
-            return new JSONObject().put("title", title).put("uploader", chan).put("thumb", out.getJSONObject(0).optString("thumb")).put("entries", out);
-        } catch (Throwable e) {
-            return null;
+            if (page == 0) {
+                JSONObject md = findObj(j, "playlistMetadataRenderer");
+                if (md != null) title = md.optString("title");
+                JSONObject hd = findObj(j, "playlistHeaderRenderer");
+                if (hd != null) {
+                    JSONObject ow = findObj(hd, "ownerText");
+                    if (ow != null && ow.optJSONArray("runs") != null && ow.getJSONArray("runs").length() > 0) chan = ow.getJSONArray("runs").getJSONObject(0).optString("text");
+                }
+            }
+            List<JSONObject> vs = new ArrayList<>();
+            findAll(j, "playlistVideoRenderer", vs);
+            for (JSONObject v : vs) {
+                String vid = v.optString("videoId");
+                if (vid.length() != 11) continue;
+                JSONObject t = v.optJSONObject("title");
+                String tt = t == null ? "" : (t.optJSONArray("runs") != null && t.getJSONArray("runs").length() > 0 ? t.getJSONArray("runs").getJSONObject(0).optString("text") : t.optString("simpleText"));
+                out.put(new JSONObject().put("id", vid).put("title", tt).put("url", "https://www.youtube.com/watch?v=" + vid)
+                        .put("dur", v.optLong("lengthSeconds", 0)).put("thumb", "https://i.ytimg.com/vi/" + vid + "/mqdefault.jpg"));
+            }
+            if (vs.isEmpty()) {   // the newer page layout
+                List<JSONObject> lk = new ArrayList<>();
+                findAll(j, "lockupViewModel", lk);
+                for (JSONObject v : lk) {
+                    String vid = v.optString("contentId");
+                    if (vid.length() != 11) continue;
+                    JSONObject mt = findObj(v, "lockupMetadataViewModel");
+                    String tt = "";
+                    if (mt != null) { JSONObject t = mt.optJSONObject("title"); if (t != null) tt = t.optString("content"); }
+                    long dur = 0;
+                    JSONObject bd = findObj(v, "thumbnailBadgeViewModel");
+                    if (bd != null) {
+                        String tx = bd.optString("text");
+                        if (tx.matches("\\d+(:\\d+)+")) { for (String p : tx.split(":")) dur = dur * 60 + Long.parseLong(p); }
+                    }
+                    out.put(new JSONObject().put("id", vid).put("title", tt).put("url", "https://www.youtube.com/watch?v=" + vid)
+                            .put("dur", dur).put("thumb", "https://i.ytimg.com/vi/" + vid + "/mqdefault.jpg"));
+                }
+            }
+            JSONObject ci = findObj(j, "continuationItemRenderer");
+            cont = null;
+            if (ci != null) {
+                JSONObject ce = findObj(ci, "continuationCommand");
+                if (ce != null) cont = ce.optString("token", null);
+            }
+            if (cont == null || cont.isEmpty()) break;
         }
+        if (out.length() == 0) return null;
+        return new JSONObject().put("title", title).put("uploader", chan).put("thumb", out.getJSONObject(0).optString("thumb")).put("entries", out);
     }
 
     private static JSONObject findObj(Object o, String key) {

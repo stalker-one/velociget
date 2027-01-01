@@ -107,6 +107,7 @@ final class PlaylistSheet {
 
     /** Both readers start together: the quick one usually answers in a second, the engine is the fallback. */
     private static JSONObject readNow(final Context app, final String url) throws Exception {
+        final long t00 = System.currentTimeMillis();
         final java.util.concurrent.BlockingQueue<Object> got = new java.util.concurrent.LinkedBlockingQueue<>();
         new Thread(() -> { try { JSONObject q = Extractor.playlistQuick(url); if (q != null) got.add(q); else got.add("none"); } catch (Throwable e) { got.add("none"); } }).start();
         new Thread(() -> { try { got.add(PyEngine.playlist(app, url)); } catch (Throwable e) { got.add(e); } }).start();
@@ -119,6 +120,8 @@ final class PlaylistSheet {
             else if (rr == null) break;
         }
         if (pl0 == null) throw new Exception(lastErr != null ? String.valueOf(lastErr.getMessage()) : "The playlist could not be read");
+        pl0.put("ms", System.currentTimeMillis() - t00);
+        if (!pl0.has("via")) pl0.put("via", "engine");
         return pl0;
     }
 
@@ -250,7 +253,7 @@ final class PlaylistSheet {
                 listThumb[0] = pl.optString("thumb");
                 listChan[0] = pl.optString("uploader");
                 final int n = entries.size();
-                UI.post(() -> { title.setText(listTitle[0]); sub.setText(n + (n == 1 ? " video" : " videos") + (pl.optString("uploader").isEmpty() ? "" : "  ·  " + pl.optString("uploader"))); });
+                UI.post(() -> { title.setText(listTitle[0]); sub.setText(n + (n == 1 ? " video" : " videos") + (pl.optString("uploader").isEmpty() ? "" : "  ·  " + pl.optString("uploader")) + "  ·  read in " + String.format(java.util.Locale.US, "%.1f", pl.optLong("ms") / 1000.0) + " s (" + pl.optString("via") + ")"); });
                 // the quality choices appear at once (no look-up of the first episode); each episode takes the best quality up to the chosen one
                 final int[] heights = {2160, 1440, 1080, 720, 480, 360, 240, 0};
                 int want = 1080;

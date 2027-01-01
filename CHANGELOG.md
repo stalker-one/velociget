@@ -1,3 +1,7 @@
+## 0.87.0 (Android)
+- Playlists: the quick reader now tries three routes at the same time (web, mobile, the playlist page itself) and understands YouTube's newer page layout, so it no longer falls back to the slow engine. Thumbnails are smaller and load faster.
+- The sheet shows how long the read took and which route answered, e.g. "read in 1.4 s (web)".
+
 ## 0.86.0 (Android)
 - Playlists: the playlist is read as soon as the link is shared, so the quality sheet opens with the episodes already there instead of showing "Reading the playlist" first.
 - New setting "Download the next episode" (off by default, in Downloads): when a playlist episode finishes, the next one is added automatically with the same quality.
