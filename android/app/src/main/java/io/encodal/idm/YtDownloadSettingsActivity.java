@@ -182,8 +182,17 @@ public class YtDownloadSettingsActivity extends Activity {
         fl.addView(fsw);
         fl.setOnClickListener(v -> fsw.toggle());
         page.addView(fl);
-        LinearLayout pm = row("Permissions", "Floating icon, notifications and all files access: you choose each one", YtDownloadsActivity.WHITE);
-        pm.setOnClickListener(v -> startActivity(new android.content.Intent(this, PermissionsActivity.class)));
+        section("Permissions");
+        boolean pn = android.os.Build.VERSION.SDK_INT < 33 || checkSelfPermission("android.permission.POST_NOTIFICATIONS") == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        boolean pf = android.os.Build.VERSION.SDK_INT < 30 || android.os.Environment.isExternalStorageManager();
+        android.os.PowerManager pw = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+        boolean pb = pw != null && pw.isIgnoringBatteryOptimizations(getPackageName());
+        String[][] pr = {{"Floating download icon", "Display over other apps"}, {"Notifications", "Progress and finished messages"}, {"All files access", "Save to and browse any folder"}, {"Run in the background", "Keep downloads going with the screen off"}};
+        boolean[] on = {FloatShare.canDraw(this), pn, pf, pb};
+        for (int i = 0; i < pr.length; i++) {
+            LinearLayout pm = row((on[i] ? "●  " : "○  ") + pr[i][0], (on[i] ? "On. Tap to manage. " : "Off. Tap to allow. ") + pr[i][1], on[i] ? 0xFF34D399 : YtDownloadsActivity.WHITE);
+            pm.setOnClickListener(v -> startActivity(new android.content.Intent(this, PermissionsActivity.class)));
+        }
 
         section("App updates");
         String ver = "";

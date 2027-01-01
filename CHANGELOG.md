@@ -1,3 +1,6 @@
+## 0.83.0 (Android)
+- YouTube Downloader settings: a Permissions group that shows whether the floating icon, notifications, all files and background running are on or off.
+
 ## 0.82.0 (Android)
 - TikTok slideshow: frames are now drawn on the GPU straight into the video encoder (no pixel copy or colour conversion); the old path stays as a fallback.
 - Home: a small "+ Edit" tile after your sites opens the sites list so you can add or remove sites.
