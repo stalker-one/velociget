@@ -65,23 +65,30 @@ public class SettingsActivity extends Activity {
         root.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
         root.addView(Nav.bar(this, Nav.MORE));
 
-        // app update
-        LinearLayout updBox = section(body, "App update");
-        String vn = "";
-        try { vn = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignored) { }
-        TextView upt = text("Installed version " + vn + ". Check for a newer version and install it from here.", 12, SUB, false);
-        upt.setPadding(0, dp(4), 0, dp(8));
-        updBox.addView(upt);
-        updBox.addView(button("Check for updates", v -> startActivity(new Intent(this, UpdateActivity.class))));
-        LinearLayout permRow = section(body, "Storage access");
-        TextView pt = text("Give the app All files access to browse every folder and show hidden files in Files → Folders.", 12, SUB, false);
-        pt.setPadding(0, dp(4), 0, dp(8));
-        permRow.addView(pt);
-        permRow.addView(button("Open access settings", v -> {
-            try { startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + getPackageName()))); }
-            catch (Exception e) { startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)); }
-        }));
+        group(body, "Appearance and alerts");
+        // appearance & alerts
+        LinearLayout a = section(body, "Appearance and alerts");
+        label(a, "Theme");
+        chips(a, new String[]{"System", "Light", "Dark"}, Prefs.theme(this), i -> Prefs.putInt(this, "theme", i));
+        toggle(a, "Detect copied links", "Offer a copied link on the home screen", "clip", true);
+        toggle(a, "Floating download icon", "Share a link from any app: an icon floats above it while the qualities are read, tap it to download (needs Display over other apps)", FloatShare.KEY, true, () -> { if (!FloatShare.canDraw(this)) FloatShare.askPermission(this); });
+        toggle(a, "Notify when finished", "One notification for every finished or failed file", "notify", true);
 
+        // player
+        LinearLayout pl = section(body, "Players");
+        toggle(pl, "Background playback", "Keep audio playing when the screen is off or you leave the app (YouTube)", "bgplay", true);
+        toggle(pl, "Auto mini player", "Shrink the video into a floating window when you press Home", "autopip", true);
+
+        group(body, "Permissions");
+        permBox = section(body, "Manage access");
+        TextView pnote = text("Nothing is switched on without you. Turn each one on or off here.", 12, SUB, false);
+        pnote.setPadding(0, dp(2), 0, dp(4));
+        permBox.addView(pnote);
+        permList = new LinearLayout(this);
+        permList.setOrientation(LinearLayout.VERTICAL);
+        permBox.addView(permList);
+        fillPerms();
+        group(body, "Downloads");
         // downloads
         LinearLayout d = section(body, "Downloads");
         label(d, "Default connections per file");
@@ -121,6 +128,7 @@ public class SettingsActivity extends Activity {
         up.topMargin = dp(6);
         d.addView(uaField, up);
 
+        group(body, "Advanced");
         LinearLayout adv = section(body, "Advanced request options");
         label(adv, "Used for every download you start from the home page");
         String[][] fl = {{"adv_ref", "Referer (page address)"}, {"adv_cookie", "Cookie"}, {"adv_ua", "User agent"}, {"adv_headers", "Custom headers, one per line (Name: value)"}, {"adv_user", "User name"}, {"adv_pass", "Password"}};
@@ -143,23 +151,6 @@ public class SettingsActivity extends Activity {
             advFields[i] = e;
         }
 
-        // appearance & alerts
-        LinearLayout a = section(body, "Appearance and alerts");
-        label(a, "Theme");
-        chips(a, new String[]{"System", "Light", "Dark"}, Prefs.theme(this), i -> Prefs.putInt(this, "theme", i));
-        toggle(a, "Detect copied links", "Offer a copied link on the home screen", "clip", true);
-        toggle(a, "Floating download icon", "Share a link from any app: an icon floats above it while the qualities are read, tap it to download (needs Display over other apps)", FloatShare.KEY, true, () -> { if (!FloatShare.canDraw(this)) FloatShare.askPermission(this); });
-        TextView permsLink = text("Permissions: floating icon, notifications, all files  ›", 15, PRIMARY, false);
-        permsLink.setPadding(0, dp(10), 0, dp(10));
-        permsLink.setOnClickListener(v -> startActivity(new Intent(this, PermissionsActivity.class)));
-        a.addView(permsLink);
-        toggle(a, "Notify when finished", "One notification for every finished or failed file", "notify", true);
-
-        // player
-        LinearLayout pl = section(body, "Players");
-        toggle(pl, "Background playback", "Keep audio playing when the screen is off or you leave the app (YouTube)", "bgplay", true);
-        toggle(pl, "Auto mini player", "Shrink the video into a floating window when you press Home", "autopip", true);
-
         // engine
         LinearLayout en = section(body, "Download engine");
         final TextView ver0 = text("yt-dlp · checking…", 13, SUB, false);
@@ -180,6 +171,15 @@ public class SettingsActivity extends Activity {
             }).start();
         }));
 
+        group(body, "App");
+        // app update
+        LinearLayout updBox = section(body, "App update");
+        String vn = "";
+        try { vn = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignored) { }
+        TextView upt = text("Installed version " + vn + ". Check for a newer version and install it from here.", 12, SUB, false);
+        upt.setPadding(0, dp(4), 0, dp(8));
+        updBox.addView(upt);
+        updBox.addView(button("Check for updates", v -> startActivity(new Intent(this, UpdateActivity.class))));
         // about
         LinearLayout ab = section(body, "About");
         String ver = "";
@@ -247,6 +247,69 @@ public class SettingsActivity extends Activity {
         if (folder != null) Prefs.putStr(this, "folder", folder.getText().toString());
         if (advFields != null) for (int i = 0; i < advFields.length; i++) Prefs.putStr(this, ADV_KEYS[i], advFields[i].getText().toString());
         if (uaField != null) { Prefs.putStr(this, "ua", uaField.getText().toString()); Prefs.refresh(this); }
+    }
+
+    private LinearLayout permBox, permList;
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (permList != null) fillPerms();
+    }
+
+    private void fillPerms() {
+        permList.removeAllViews();
+        boolean notif = android.os.Build.VERSION.SDK_INT < 33 || checkSelfPermission("android.permission.POST_NOTIFICATIONS") == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        boolean files = android.os.Build.VERSION.SDK_INT < 30 || android.os.Environment.isExternalStorageManager();
+        android.os.PowerManager pmg = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+        boolean bat = pmg != null && pmg.isIgnoringBatteryOptimizations(getPackageName());
+        permItem("Floating download icon", "Display over other apps", FloatShare.canDraw(this), () -> FloatShare.askPermission(this), true);
+        permItem("Notifications", "Progress and finished messages", notif, () -> {
+            try { startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName())); }
+            catch (Exception e) { startActivity(new Intent(this, PermissionsActivity.class)); }
+        }, true);
+        permItem("All files access", "Save to and browse any folder", files, () -> {
+            try { startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + getPackageName()))); }
+            catch (Exception e) { startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)); }
+        }, true);
+        permItem("Run in the background", "Keep downloads going with the screen off", bat, () -> {
+            try { startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))); }
+            catch (Exception e) { startActivity(new Intent(this, PermissionsActivity.class)); }
+        }, false);
+    }
+
+    private void permItem(String title, String sub, boolean on, Runnable act, boolean divider) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(10), 0, dp(10));
+        View dot = new View(this);
+        dot.setBackground(rect(on ? 0xFF10B981 : 0xFFF59E0B, 6, 0));
+        LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(dp(10), dp(10));
+        dl.rightMargin = dp(12);
+        row.addView(dot, dl);
+        LinearLayout tx = new LinearLayout(this);
+        tx.setOrientation(LinearLayout.VERTICAL);
+        tx.addView(text(title, 14, TXT, true));
+        tx.addView(text(sub, 12, SUB, false));
+        row.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView b = text(on ? "Manage" : "Allow", 13, on ? PRIMARY : Color.WHITE, true);
+        b.setPadding(dp(14), dp(8), dp(14), dp(8));
+        b.setBackground(on ? rect(FIELD, 18, LINE) : rect(PRIMARY, 18, 0));
+        b.setOnClickListener(v -> act.run());
+        row.addView(b);
+        permList.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        if (divider) {
+            View dv = new View(this);
+            dv.setBackgroundColor(LINE);
+            permList.addView(dv, new LinearLayout.LayoutParams(-1, 1));
+        }
+    }
+
+    private void group(LinearLayout body, String title) {
+        TextView t = text(title.toUpperCase(), 12, PRIMARY, true);
+        t.setLetterSpacing(0.08f);
+        t.setPadding(dp(4), dp(8), 0, dp(8));
+        body.addView(t);
     }
 
     private EditText[] advFields;

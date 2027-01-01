@@ -62,7 +62,7 @@ public class SitesActivity extends Activity {
     /** The sites shown in the strip on the home screen: the favourites, or the first few when none are left. */
     static java.util.List<Site> strip(Context c) {
         java.util.List<Site> all = all(c), out = new java.util.ArrayList<>();
-        for (Site st : all) if (st.grp == 0) out.add(st);
+        for (Site st : all) if (st.grp == 0) { out.add(st); if (out.size() >= 8) break; }
         if (out.isEmpty()) for (Site st : all) { out.add(st); if (out.size() >= 8) break; }
         return out;
     }

@@ -114,7 +114,8 @@ public class FloatService extends Service {
         panelBox.setPadding(dp(16), dp(14), dp(16), dp(12));
         GradientDrawable g = new GradientDrawable();
         g.setColor(0xFFFFFFFF);
-        g.setCornerRadius(dp(20));
+        g.setCornerRadius(dp(26));
+        panelBox.setElevation(dp(12));
         panelBox.setBackground(g);
         panel = panelBox;
         WindowManager.LayoutParams pl = new WindowManager.LayoutParams((int) (dm.widthPixels * 0.92f), WindowManager.LayoutParams.WRAP_CONTENT,
@@ -158,6 +159,7 @@ public class FloatService extends Service {
 
     private void drawQuick(final String u, final Extractor.Info in, final String err) {
         if (panelBox == null) return;
+        stopPlayer();
         panelBox.removeAllViews();
         String ttl = in != null && in.title != null && !in.title.isEmpty() ? in.title : Resolver.title(u);
         LinearLayout head = new LinearLayout(this);
@@ -198,7 +200,7 @@ public class FloatService extends Service {
             return;
         }
         // picture with a play button
-        android.widget.FrameLayout fr = new android.widget.FrameLayout(this);
+        final android.widget.FrameLayout fr = new android.widget.FrameLayout(this);
         final android.widget.ImageView im = new android.widget.ImageView(this);
         im.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
         GradientDrawable ib = new GradientDrawable();
@@ -214,7 +216,7 @@ public class FloatService extends Service {
         pg.setColor(0xEEFFFFFF);
         play.setBackground(pg);
         fr.addView(play, new android.widget.FrameLayout.LayoutParams(dp(52), dp(52), Gravity.CENTER));
-        LinearLayout.LayoutParams fp = new LinearLayout.LayoutParams(-1, dp(150));
+        LinearLayout.LayoutParams fp = new LinearLayout.LayoutParams(-1, (int) (getResources().getDisplayMetrics().widthPixels * 0.92f * 0.88f * 9f / 16f));
         fp.topMargin = dp(10);
         panelBox.addView(fr, fp);
         if (in.thumb != null && in.thumb.startsWith("http")) {
@@ -244,11 +246,11 @@ public class FloatService extends Service {
                 if (rows++ > 14) break;
                 boolean on = f == chosen;
                 String sz = f.size > 0 && !(f.detail != null && f.detail.matches("(?s).*\\d (KB|MB|GB).*")) ? "   ·   " + MainActivity.sizeText(f.size) : "";
-                TextView row = label((pass == 1 ? "♪  " : "") + f.label + (f.detail == null || f.detail.isEmpty() ? "" : "  " + f.detail) + sz, 15, 0xFF0F172A, on);
+                TextView row = label((on ? "●   " : "○   ") + (pass == 1 ? "♪  " : "") + f.label + (f.detail == null || f.detail.isEmpty() ? "" : "  " + f.detail) + sz, 15, on ? 0xFF0B3FB3 : 0xFF0F172A, on);
                 row.setPadding(dp(12), dp(11), dp(12), dp(11));
                 GradientDrawable rb = new GradientDrawable();
                 rb.setColor(on ? 0xFFE0ECFF : 0xFFF1F5F9);
-                rb.setCornerRadius(dp(12));
+                rb.setCornerRadius(dp(14));
                 if (on) rb.setStroke(dp(2), 0xFF1565FF);
                 row.setBackground(rb);
                 LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
@@ -260,13 +262,14 @@ public class FloatService extends Service {
         sv.addView(col);
         panelBox.addView(sv, new LinearLayout.LayoutParams(-1, Math.min(dp(230), (int) (getResources().getDisplayMetrics().heightPixels * 0.3f))));
         final Extractor.Fmt pick = chosen;
-        play.setOnClickListener(v -> previewQuick(in, pick));
+        play.setOnClickListener(v -> playInline(fr, play, in, pick));
         TextView dl = label(pick == null ? "Download" : "Download" + (pick.size > 0 ? "  •  " + MainActivity.sizeText(pick.size) : ""), 16, 0xFFFFFFFF, true);
         dl.setGravity(Gravity.CENTER);
         GradientDrawable db = new GradientDrawable();
         db.setColor(0xFF1565FF);
         db.setCornerRadius(dp(26));
         dl.setBackground(db);
+        dl.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16);
         LinearLayout.LayoutParams dp0 = new LinearLayout.LayoutParams(-1, dp(52));
         dp0.topMargin = dp(10);
         dl.setOnClickListener(v -> { if (pick != null) startQuick(u, in, pick); });
@@ -275,6 +278,43 @@ public class FloatService extends Service {
         more.setPadding(0, dp(12), 0, dp(2));
         more.setOnClickListener(v -> openSheet(u));
         panelBox.addView(more);
+    }
+
+    /** Plays the chosen quality right inside the panel: no app or window opens. */
+    private void playInline(final android.widget.FrameLayout fr, final View playBtn, Extractor.Info in, Extractor.Fmt f) {
+        if (f == null || f.url == null || f.url.isEmpty()) return;
+        stopPlayer();
+        try {
+            final android.view.TextureView tv = new android.view.TextureView(this);
+            fr.addView(tv, 1, new android.widget.FrameLayout.LayoutParams(-1, -1));
+            playBtn.setVisibility(View.GONE);
+            java.util.Map<String, String> hd = new java.util.HashMap<>();
+            if (f.headers != null) for (String ln : f.headers.split("\\r?\\n")) { int k = ln.indexOf(':'); if (k > 0) hd.put(ln.substring(0, k).trim(), ln.substring(k + 1).trim()); }
+            androidx.media3.datasource.DefaultHttpDataSource.Factory hf = new androidx.media3.datasource.DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true).setDefaultRequestProperties(hd);
+            androidx.media3.exoplayer.source.DefaultMediaSourceFactory msf = new androidx.media3.exoplayer.source.DefaultMediaSourceFactory(new androidx.media3.datasource.DefaultDataSource.Factory(this, hf));
+            androidx.media3.exoplayer.source.MediaSource src = msf.createMediaSource(androidx.media3.common.MediaItem.fromUri(f.url));
+            if (f.audioUrl != null && !f.audioUrl.isEmpty()) {
+                androidx.media3.exoplayer.source.MediaSource au = msf.createMediaSource(androidx.media3.common.MediaItem.fromUri(f.audioUrl));
+                src = new androidx.media3.exoplayer.source.MergingMediaSource(src, au);
+            }
+            final androidx.media3.exoplayer.ExoPlayer p = new androidx.media3.exoplayer.ExoPlayer.Builder(this).build();
+            qPlayer = p;
+            p.setVideoTextureView(tv);
+            p.setMediaSource(src);
+            p.setPlayWhenReady(true);
+            p.addListener(new androidx.media3.common.Player.Listener() {
+                @Override public void onPlayerError(androidx.media3.common.PlaybackException e) {
+                    android.widget.Toast.makeText(FloatService.this, "Could not play this quality: " + e.getErrorCodeName(), android.widget.Toast.LENGTH_LONG).show();
+                    stopPlayer();
+                    fr.removeView(tv);
+                    playBtn.setVisibility(View.VISIBLE);
+                }
+            });
+            p.prepare();
+            tv.setOnClickListener(v -> { try { if (p.isPlaying()) p.pause(); else p.play(); } catch (Throwable ignored) { } });
+        } catch (Throwable e) {
+            android.widget.Toast.makeText(this, "Could not play: " + e.getMessage(), android.widget.Toast.LENGTH_LONG).show();
+        }
     }
 
     private void previewQuick(Extractor.Info in, Extractor.Fmt f) {
@@ -392,7 +432,15 @@ public class FloatService extends Service {
         }
     }
 
+    private androidx.media3.exoplayer.ExoPlayer qPlayer;
+
+    private void stopPlayer() {
+        try { if (qPlayer != null) qPlayer.release(); } catch (Throwable ignored) { }
+        qPlayer = null;
+    }
+
     private void hidePanel() {
+        stopPlayer();
         try { if (panel != null && wm != null) wm.removeView(panel); } catch (Throwable ignored) { }
         panel = null;
         panelBox = null;

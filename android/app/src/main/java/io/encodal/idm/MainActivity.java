@@ -32,6 +32,7 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.FrameLayout;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -144,6 +145,16 @@ public class MainActivity extends Activity {
     }
 
     private LinearLayout sitesStrip;
+
+    private View barIcon(int kind, int color, View.OnClickListener l) {
+        Ico i = new Ico(this, kind);
+        i.color(color);
+        FrameLayout f = new FrameLayout(this);
+        f.addView(i, new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
+        f.setOnClickListener(l);
+        f.setLayoutParams(new LinearLayout.LayoutParams(dp(42), dp(42)));
+        return f;
+    }
 
     private void fillStrip() {
         if (sitesStrip == null) return;
@@ -267,7 +278,7 @@ public class MainActivity extends Activity {
 
         // link card
         LinearLayout lc = card();
-        lc.addView(text("Add a download", 15, TXT, true));
+        lc.addView(text("Add a download", 16, TXT, true));
         lc.addView(text("Paste a link, or share one from any app", 12, SUB, false));
         urlField = new EditText(this);
         urlField.setHint("Paste a direct download link");
@@ -276,7 +287,7 @@ public class MainActivity extends Activity {
         urlField.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         urlField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         urlField.setSingleLine(true);
-        urlField.setBackground(rect(FIELD, 10, LINE));
+        urlField.setBackground(null);
         urlField.addTextChangedListener(new android.text.TextWatcher() {
             private final Runnable fire = () -> {
                 String u = firstUrl(urlField.getText().toString());
@@ -289,26 +300,41 @@ public class MainActivity extends Activity {
                 h.postDelayed(fire, 350);
             }
         });
-        urlField.setPadding(dp(12), dp(11), dp(12), dp(11));
-        LinearLayout.LayoutParams fp = new LinearLayout.LayoutParams(-1, -2);
-        fp.topMargin = dp(8);
-        lc.addView(urlField, fp);
-
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.addView(pill("Paste", PRIMARY, false, v -> {
+        urlField.setPadding(dp(14), dp(13), dp(6), dp(13));
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setBackground(rect(FIELD, 14, LINE));
+        bar.addView(urlField, new LinearLayout.LayoutParams(0, -2, 1));
+        bar.addView(barIcon(Ico.CLOSE, SUB, v -> urlField.setText("")));
+        bar.addView(barIcon(Ico.DOC, PRIMARY, v -> {
             String u = clipboardUrl();
             if (u == null) { toast("No link in the clipboard"); return; }
             urlField.setText(u);
             urlField.setSelection(u.length());
         }));
-        row.addView(pill("Clear", SUB, false, v -> urlField.setText("")));
+        View div = new View(this);
+        div.setBackgroundColor(LINE);
+        LinearLayout.LayoutParams dvp = new LinearLayout.LayoutParams(dp(1), dp(22));
+        dvp.leftMargin = dp(2); dvp.rightMargin = dp(2);
+        bar.addView(div, dvp);
+        bar.addView(barIcon(Ico.LIST, 0xFF8B5CF6, v -> showBatch()));
+        LinearLayout.LayoutParams fp = new LinearLayout.LayoutParams(-1, -2);
+        fp.topMargin = dp(10);
+        lc.addView(bar, fp);
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
         row.addView(pill("Link details", PRIMARY, false, v -> {
             String u = firstUrl(urlField.getText().toString());
             if (u == null) toast("Paste a link first"); else openDetails(u, false);
         }));
         row.addView(pill("History", SUB, false, v -> showHistory()));
+        row.addView(pill("Browse", SUB, false, v -> {
+            String u = firstUrl(urlField.getText().toString());
+            startActivity(new Intent(this, BrowserActivity.class).putExtra("url", u == null ? "" : u));
+        }));
         LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
         rp.topMargin = dp(8);
         lc.addView(row, rp);
@@ -330,28 +356,10 @@ public class MainActivity extends Activity {
         lc.addView(go, gp);
         body.addView(lc);
 
-        LinearLayout tiles = new LinearLayout(this);
-        tiles.addView(tile(Ico.GLOBE, 0xFF0EA5E9, "Browse & grab", v -> {
-            String u = firstUrl(urlField.getText().toString());
-            startActivity(new Intent(this, BrowserActivity.class).putExtra("url", u == null ? "" : u));
-        }));
-        tiles.addView(tile(Ico.YT, 0xFFEF4444, "YouTube", v -> Nav.go(this, Nav.HOME, Nav.YOUTUBE)));
-        tiles.addView(tile(Ico.GRID, 0xFF10B981, "Sites", v -> startActivity(new Intent(this, SitesActivity.class))));
-        tiles.addView(tile(Ico.FOLDER, 0xFFF59E0B, "Files", v -> Nav.go(this, Nav.HOME, Nav.FILES)));
-        tiles.addView(tile(Ico.LIST, 0xFF8B5CF6, "Batch", v -> showBatch()));
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(-1, -2);
-        tlp.topMargin = dp(12);
-        tlp.leftMargin = -dp(4); tlp.rightMargin = -dp(4);
-        body.addView(tiles, tlp);
-
         // popular sites strip
         LinearLayout sh = new LinearLayout(this);
         sh.setGravity(Gravity.CENTER_VERTICAL);
-        sh.addView(text("Popular sites", 14, TXT, true), new LinearLayout.LayoutParams(0, -2, 1));
-        TextView allSites = text("All sites ›", 13, PRIMARY, true);
-        allSites.setPadding(dp(8), dp(6), dp(4), dp(6));
-        allSites.setOnClickListener(v -> startActivity(new Intent(this, SitesActivity.class)));
-        sh.addView(allSites);
+        sh.addView(text("Your sites", 14, TXT, true), new LinearLayout.LayoutParams(0, -2, 1));
         LinearLayout.LayoutParams shp = new LinearLayout.LayoutParams(-1, -2);
         shp.topMargin = dp(16);
         body.addView(sh, shp);

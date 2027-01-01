@@ -1,3 +1,9 @@
+## 0.81.0 (Android)
+- Floating download panel redesigned; the preview now plays inside the panel (no app or window opens).
+- Settings regrouped (Appearance and alerts, Permissions, Downloads, Advanced, App, Legal) with a Permissions card showing what is on and what is off.
+- Home: the tile row is gone; Batch, Paste and Clear now sit in the link bar; the sites strip shows at most 8 daily sites and no "All sites" link.
+- The GitHub repository is mentioned only on the Update screen.
+
 ## 0.80.0 (Android)
 - Facebook / Instagram sound: the error in 0.79.0 showed the joined file had no sound track. The picture and sound files are now joined directly first (tested here with ffmpeg-made files); Android's muxer is only the second choice and now fails loudly if the sound file gives no samples. A failed join reports what the sound file really contains.
 - Shared links no longer open the app: a screenless receiver hands the link to the floating icon and closes at once (nothing in recent apps). With the icon off, the link goes to the app as before.
