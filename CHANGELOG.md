@@ -1,3 +1,8 @@
+## 0.80.0 (Android)
+- Facebook / Instagram sound: the error in 0.79.0 showed the joined file had no sound track. The picture and sound files are now joined directly first (tested here with ffmpeg-made files); Android's muxer is only the second choice and now fails loudly if the sound file gives no samples. A failed join reports what the sound file really contains.
+- Shared links no longer open the app: a screenless receiver hands the link to the floating icon and closes at once (nothing in recent apps). With the icon off, the link goes to the app as before.
+- TikTok slideshow: the slow zoom is drawn 5 times a second instead of every frame (the slide movement stays smooth), which removes most of the picture work; the final message shows how many seconds it took.
+
 ## 0.79.0 (Android)
 - Downloads are checked before they are marked complete: the file is opened the way a player would (picture track, sound track when expected, length). A file that cannot be played is deleted and downloaded once more with a single plain connection; if it still fails the item shows an error with the first boxes of the file instead of "Complete". A download that is shorter than the server's size is now an error.
 - Floating icon panel: picture with a play button (preview), the title, qualities with sizes (tap to choose), a Download button with the size, circular progress with Cancel while the link is read.

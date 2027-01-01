@@ -27,6 +27,8 @@ final class Item {
     volatile int lazyH = -1;   // playlist episode not looked up yet: wanted height (0 = sound only)
     /** set after a download gave an unplayable file: the retry uses one plain connection */
     volatile boolean safe;
+    /** the picture and sound files were joined as fragmented MP4 */
+    volatile boolean joined;
     volatile String page = "";   // YouTube page address: lets the download swap in unthrottled links
     volatile String list = "", listThumb = ""; // playlist (series) this download belongs to
     volatile int ep;

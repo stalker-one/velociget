@@ -26,6 +26,14 @@ final class Verify {
     static String check(Context ctx, Item it, boolean expectSound) {
         if (!mediaName(it.name)) return null;
         Uri uri = Uri.parse(it.uri);
+        if (it.joined) {
+            try (InputStream in = ctx.getContentResolver().openInputStream(uri)) {
+                String bad = FragMux.check(in);
+                return bad == null ? null : bad + head(ctx, uri);
+            } catch (Throwable e) {
+                return String.valueOf(e.getMessage());
+            }
+        }
         MediaExtractor x = new MediaExtractor();
         try (ParcelFileDescriptor pfd = ctx.getContentResolver().openFileDescriptor(uri, "r")) {
             x.setDataSource(pfd.getFileDescriptor());
@@ -54,6 +62,7 @@ final class Verify {
 
     private static String head(Context ctx, Uri uri) {
         try (InputStream in = ctx.getContentResolver().openInputStream(uri)) {
+            if (true) return " [" + FragMux.describe(in) + "]";
             StringBuilder sb = new StringBuilder(" [");
             long pos = 0;
             for (int k = 0; k < 8; k++) {

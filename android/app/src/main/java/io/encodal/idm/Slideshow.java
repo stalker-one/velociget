@@ -40,6 +40,7 @@ final class Slideshow {
     private static final int FPS = 20;
 
     static Uri make(Context ctx, List<String> imgUrls, String imgHdr, String audioUrl, String audioHdr, String name, Progress p) throws Exception {
+        final long t0 = System.currentTimeMillis();
         File dir = new File(ctx.getCacheDir(), "slides");
         dir.mkdirs();
         for (File f : dir.listFiles()) f.delete();
@@ -144,7 +145,7 @@ final class Slideshow {
         d.put(MediaStore.Downloads.IS_PENDING, 0);
         ctx.getContentResolver().update(uri, d, null, null);
         for (File f : dir.listFiles()) f.delete();
-        p.on("Done", 100);
+        p.on("Done in " + (System.currentTimeMillis() - t0) / 1000 + " s", 100);
         return uri;
     }
 
@@ -213,9 +214,14 @@ final class Slideshow {
                             enc.queueInputBuffer(ii, 0, 0, pts, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
                             inDone = true;
                         } else {
-                            render(cv, pics, W, H, frame / (double) FPS, per, paint);
-                            canvasBm.getPixels(px, 0, W, 0, 0, W, H);
-                            yuv(px, W, H, yb, ub, vb);
+                            double tt = frame / (double) FPS;
+                            double local = tt - Math.min(pics.size() - 1, (int) (tt / per)) * per;
+                            // the slide in motion (first 0.6 s of each picture) is drawn every frame; the slow zoom only 5 times a second
+                            if (frame == 0 || local < 0.65 || frame % 4 == 0) {
+                                render(cv, pics, W, H, tt, per, paint);
+                                canvasBm.getPixels(px, 0, W, 0, 0, W, H);
+                                yuv(px, W, H, yb, ub, vb);
+                            }
                             Image img = enc.getInputImage(ii);
                             fill(img, yb, ub, vb, W, H);
                             enc.queueInputBuffer(ii, 0, W * H * 3 / 2, pts, 0);

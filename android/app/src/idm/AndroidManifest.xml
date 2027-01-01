@@ -5,12 +5,6 @@
     <application>
         <!-- only IDM By Encodal takes shared links and file links; the YouTube app stays out of everything else -->
         <activity android:name=".MainActivity">
-            <!-- "Share" a link from the browser to this app -->
-            <intent-filter>
-                <action android:name="android.intent.action.SEND" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="text/plain" />
-            </intent-filter>
             <!-- Open links that point at files -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

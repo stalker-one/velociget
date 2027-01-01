@@ -151,7 +151,26 @@ final class Merger {
         try {
             if (!(it.audioReady && audio.exists() && audio.length() > 0)) fetch(it.audioUrl, it.audioHeaders, audio);
 
-            try {
+            // 1) join the two fragmented files directly (no re-encoding, no codec limits)
+            Throwable fe = null;
+            boolean joined = false;
+            try (InputStream vi = cr.openInputStream(uri); InputStream ai = new FileInputStream(audio); OutputStream fo = new java.io.FileOutputStream(out)) {
+                FragMux.merge(vi, ai, fo);
+                fo.flush();
+                joined = true;
+            } catch (Throwable t) {
+                fe = t;
+            }
+            if (joined) {
+                try (InputStream chk = new FileInputStream(out)) {
+                    String bad = FragMux.check(chk);
+                    if (bad != null) { joined = false; fe = new Exception("joined file: " + bad); }
+                } catch (Throwable t) { joined = false; fe = t; }
+            }
+            it.joined = joined;
+            if (!joined) {
+                // 2) Android's own muxer, for files that are not fragmented
+                try {
             try (ParcelFileDescriptor vp = cr.openFileDescriptor(uri, "r")) {
                 MediaExtractor ve = new MediaExtractor();
                 MediaExtractor ae = new MediaExtractor();
@@ -172,6 +191,7 @@ final class Merger {
                     ByteBuffer buf = ByteBuffer.allocate(2 * 1024 * 1024);
                     MediaCodec.BufferInfo bi = new MediaCodec.BufferInfo();
                     long vt0 = ve.getSampleTime(), at0 = ae.getSampleTime();
+                    int soundSamples = 0;
                     while (vt0 >= 0 || at0 >= 0) {
                         boolean useV = at0 < 0 || (vt0 >= 0 && vt0 <= at0);
                         MediaExtractor ex = useV ? ve : ae;
@@ -186,9 +206,11 @@ final class Merger {
                         bi.presentationTimeUs = ex.getSampleTime();
                         bi.flags = (ex.getSampleFlags() & MediaExtractor.SAMPLE_FLAG_SYNC) != 0 ? MediaCodec.BUFFER_FLAG_KEY_FRAME : 0;
                         mx.writeSampleData(useV ? mv : ma, buf, bi);
+                        if (!useV) soundSamples++;
                         ex.advance();
                         if (useV) vt0 = ex.getSampleTime(); else at0 = ex.getSampleTime();
                     }
+                    if (soundSamples == 0) throw new Exception("the sound file gave no samples");
                     mx.stop();
                 } finally {
                     try { if (mx != null) mx.release(); } catch (Exception ignored) { }
@@ -196,15 +218,11 @@ final class Merger {
                     ae.release();
                 }
             }
-            } catch (Throwable mt) {
-                // Android's muxer refuses some codecs in MP4 (VP9, AV1): join the two fragmented files directly instead
-                try (InputStream vi = cr.openInputStream(uri); InputStream ai = new FileInputStream(audio); OutputStream fo = new java.io.FileOutputStream(out)) {
-                    FragMux.merge(vi, ai, fo);
-                    fo.flush();
-                    fo.close();
                     verify(out);
-                } catch (Throwable ft) {
-                    throw new Exception(String.valueOf(mt.getMessage()) + "; " + String.valueOf(ft.getMessage()));
+                } catch (Throwable mt) {
+                    String why = "join: " + String.valueOf(fe == null ? "?" : fe.getMessage()) + "; muxer: " + String.valueOf(mt.getMessage());
+                    try (InputStream ai = new FileInputStream(audio)) { why += " [sound file " + audio.length() + " bytes:" + FragMux.describe(ai) + "]"; } catch (Throwable ignored) { }
+                    throw new Exception(why);
                 }
             }
 

@@ -179,9 +179,69 @@ final class FragMux {
         put32(m, tfhd + 12, tid);
     }
 
+    private static boolean hasStsd(byte[] m, int trak) {
+        int mdia = find(m, trak + 8, end(m, trak), "mdia");
+        int minf = mdia < 0 ? -1 : find(m, mdia + 8, end(m, mdia), "minf");
+        int stbl = minf < 0 ? -1 : find(m, minf + 8, end(m, minf), "stbl");
+        return stbl >= 0 && find(m, stbl + 8, end(m, stbl), "stsd") >= 0;
+    }
+
+    /** Short outline of the boxes in the start of a file, e.g. "ftyp:28 moov:900{mvhd:108 trak:500{tkhd mdia{...}}}": what the file really contains. */
+    static String describe(InputStream in) {
+        try {
+            byte[] b = new byte[512 * 1024];
+            int got = 0, r;
+            while (got < b.length && (r = in.read(b, got, b.length - got)) > 0) got += r;
+            StringBuilder sb = new StringBuilder();
+            outline(b, 0, got, 0, sb);
+            return sb.toString().trim();
+        } catch (Throwable e) {
+            return "?";
+        }
+    }
+
+    private static void outline(byte[] b, int from, int to, int depth, StringBuilder sb) {
+        int shown = 0;
+        for (int p = from; p + 8 <= to && shown < 14; shown++) {
+            long sz = u32(b, p);
+            String t = new String(b, p + 4, 4, java.nio.charset.StandardCharsets.ISO_8859_1).replaceAll("[^\\x20-\\x7e]", "?");
+            sb.append(' ').append(t).append(':').append(sz);
+            boolean kid = t.equals("moov") || t.equals("trak") || t.equals("mdia") || t.equals("minf") || t.equals("stbl") || t.equals("mvex");
+            if (kid && depth < 5 && sz >= 8) {
+                sb.append('{');
+                outline(b, p + 8, (int) Math.min(to, p + sz), depth + 1, sb);
+                sb.append(" }");
+            }
+            if (sz < 8) break;
+            p += (int) Math.min(sz, Integer.MAX_VALUE - p);
+        }
+    }
+
+    /** null when the file is a fragmented MP4 holding at least two tracks that each have a sample description; else why not. */
+    static String check(InputStream in) {
+        try {
+            Track t = open(new Src(in));
+            int n = 0;
+            for (int p = 8; p + 8 <= t.moov.length; ) {
+                long sz = u32(t.moov, p);
+                if (sz < 8) break;
+                if (new String(t.moov, p + 4, 4, java.nio.charset.StandardCharsets.ISO_8859_1).equals("trak")) {
+                    if (!hasStsd(t.moov, p)) return "a track has no sample description";
+                    n++;
+                }
+                p += (int) sz;
+            }
+            return n >= 2 ? null : "only " + n + " track(s)";
+        } catch (Throwable e) {
+            return String.valueOf(e.getMessage());
+        }
+    }
+
     static void merge(InputStream video, InputStream audio, OutputStream out) throws Exception {
         Src vs = new Src(video), as = new Src(audio);
         Track v = open(vs), a = open(as);
+        if (!hasStsd(v.moov, find(v.moov, 8, v.moov.length, "trak"))) throw new IOException("the picture file has no sample description");
+        if (!hasStsd(a.moov, find(a.moov, 8, a.moov.length, "trak"))) throw new IOException("the sound file has no sample description");
         int vtid = trackId(v.moov, find(v.moov, 8, v.moov.length, "trak"));
         int atid = vtid + 1;
         byte[] moov = joinMoov(v.moov, a.moov, atid);
