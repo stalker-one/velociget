@@ -139,6 +139,7 @@ public class FloatService extends Service {
                 ui.postDelayed(tick[0], 120);
                 return;
             }
+            quickMs = System.currentTimeMillis() - t0;
             if (in != null && in.fmts.isEmpty()) err = "No downloadable video was found";
             drawQuick(u, in, err == null && in == null ? "Taking too long" : err);
         };
@@ -146,7 +147,7 @@ public class FloatService extends Service {
     }
 
     private Extractor.Fmt chosen;
-    private long quickT0;
+    private long quickT0, quickMs;
 
     private TextView label(String t, int sp, int color, boolean bold) {
         TextView v = new TextView(this);
@@ -245,14 +246,31 @@ public class FloatService extends Service {
                 if (pass == 0 ? !f.video : (f.video || !f.audio)) continue;
                 if (rows++ > 14) break;
                 boolean on = f == chosen;
-                String sz = f.size > 0 && !(f.detail != null && f.detail.matches("(?s).*\\d (KB|MB|GB).*")) ? "   ·   " + MainActivity.sizeText(f.size) : "";
-                TextView row = label((on ? "●   " : "○   ") + (pass == 1 ? "♪  " : "") + f.label + (f.detail == null || f.detail.isEmpty() ? "" : "  " + f.detail) + sz, 15, on ? 0xFF0B3FB3 : 0xFF0F172A, on);
-                row.setPadding(dp(12), dp(11), dp(12), dp(11));
+                String det = f.detail == null ? "" : f.detail, size = f.size > 0 ? MainActivity.sizeText(f.size) : "";
+                StringBuilder rest = new StringBuilder();
+                for (String part : det.split("\\s*[·•]\\s*")) {
+                    if (part.isEmpty()) continue;
+                    if (part.matches("(?s).*\\d (KB|MB|GB).*")) { if (size.isEmpty()) size = part.trim(); continue; }
+                    if (rest.length() > 0) rest.append("  ·  ");
+                    rest.append(part.trim());
+                }
+                LinearLayout row = new LinearLayout(this);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(14), dp(10), dp(14), dp(10));
                 GradientDrawable rb = new GradientDrawable();
-                rb.setColor(on ? 0xFFE0ECFF : 0xFFF1F5F9);
+                rb.setColor(on ? 0xFFE8F0FF : 0xFFF6F8FB);
                 rb.setCornerRadius(dp(14));
-                if (on) rb.setStroke(dp(2), 0xFF1565FF);
+                rb.setStroke(dp(on ? 2 : 1), on ? 0xFF1565FF : 0xFFE5EAF2);
                 row.setBackground(rb);
+                TextView dot = label(on ? "●" : "○", 16, on ? 0xFF1565FF : 0xFF94A3B8, false);
+                dot.setPadding(0, 0, dp(12), 0);
+                row.addView(dot);
+                LinearLayout tx = new LinearLayout(this);
+                tx.setOrientation(LinearLayout.VERTICAL);
+                tx.addView(label((pass == 1 ? "♪ " : "") + f.label, 16, 0xFF0F172A, true));
+                if (rest.length() > 0) tx.addView(label(rest.toString(), 12, 0xFF64748B, false));
+                row.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
+                if (!size.isEmpty()) row.addView(label(size, 14, on ? 0xFF0B3FB3 : 0xFF334155, true));
                 LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
                 rp.topMargin = dp(6);
                 row.setOnClickListener(v -> { chosen = f; drawQuick(u, in, null); });
@@ -277,7 +295,11 @@ public class FloatService extends Service {
         TextView more = label("More options  ›", 14, 0xFF1565FF, false);
         more.setPadding(0, dp(12), 0, dp(2));
         more.setOnClickListener(v -> openSheet(u));
-        panelBox.addView(more);
+        LinearLayout foot = new LinearLayout(this);
+        foot.setGravity(Gravity.CENTER_VERTICAL);
+        foot.addView(more, new LinearLayout.LayoutParams(0, -2, 1));
+        if (quickMs > 0) foot.addView(label("Ready in " + String.format(java.util.Locale.US, "%.1f", quickMs / 1000.0) + " s", 12, 0xFF94A3B8, false));
+        panelBox.addView(foot);
     }
 
     /** Plays the chosen quality right inside the panel: no app or window opens. */
@@ -306,15 +328,87 @@ public class FloatService extends Service {
                 @Override public void onPlayerError(androidx.media3.common.PlaybackException e) {
                     android.widget.Toast.makeText(FloatService.this, "Could not play this quality: " + e.getErrorCodeName(), android.widget.Toast.LENGTH_LONG).show();
                     stopPlayer();
-                    fr.removeView(tv);
+                    for (int i = fr.getChildCount() - 1; i >= 0; i--) { View c = fr.getChildAt(i); if (c instanceof android.view.TextureView || c instanceof android.widget.FrameLayout) fr.removeViewAt(i); }
                     playBtn.setVisibility(View.VISIBLE);
                 }
             });
             p.prepare();
-            tv.setOnClickListener(v -> { try { if (p.isPlaying()) p.pause(); else p.play(); } catch (Throwable ignored) { } });
+            final android.widget.FrameLayout ctl = new android.widget.FrameLayout(this);
+            ctl.setBackgroundColor(0x66000000);
+            fr.addView(ctl, new android.widget.FrameLayout.LayoutParams(-1, -1));
+            LinearLayout mid = new LinearLayout(this);
+            mid.setGravity(Gravity.CENTER);
+            final Ico b10 = new Ico(this, Ico.BACK10), pp = new Ico(this, Ico.PAUSE), f10 = new Ico(this, Ico.FWD10);
+            LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(dp(44), dp(44));
+            ml.leftMargin = dp(18); ml.rightMargin = dp(18);
+            mid.addView(b10, ml);
+            mid.addView(pp, new LinearLayout.LayoutParams(dp(56), dp(56)));
+            mid.addView(f10, ml);
+            ctl.addView(mid, new android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
+            LinearLayout bar = new LinearLayout(this);
+            bar.setGravity(Gravity.CENTER_VERTICAL);
+            bar.setPadding(dp(10), 0, dp(6), dp(4));
+            final TextView tcur = label("0:00", 11, 0xFFFFFFFF, false), tdur = label("0:00", 11, 0xFFFFFFFF, false);
+            final android.widget.SeekBar sb = new android.widget.SeekBar(this);
+            sb.setMax(1000);
+            final TextView spd = label("1x", 12, 0xFFFFFFFF, true);
+            spd.setPadding(dp(10), dp(6), dp(10), dp(6));
+            final Ico mute = new Ico(this, Ico.VOL), full = new Ico(this, Ico.FULL);
+            bar.addView(tcur);
+            bar.addView(sb, new LinearLayout.LayoutParams(0, dp(34), 1));
+            bar.addView(tdur);
+            bar.addView(spd);
+            bar.addView(mute, new LinearLayout.LayoutParams(dp(30), dp(30)));
+            bar.addView(full, new LinearLayout.LayoutParams(dp(30), dp(30)));
+            ctl.addView(bar, new android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+            final boolean[] seeking = {false}, big = {false};
+            final float[] rates = {1f, 1.25f, 1.5f, 2f, 0.75f};
+            final int[] ri = {0};
+            final Runnable[] hide = new Runnable[1];
+            hide[0] = () -> { if (qPlayer == p && p.isPlaying()) ctl.setVisibility(View.GONE); };
+            final Runnable[] loop = new Runnable[1];
+            loop[0] = () -> {
+                if (qPlayer != p) return;
+                long d = p.getDuration(), c = p.getCurrentPosition();
+                if (d > 0 && !seeking[0]) { sb.setProgress((int) (1000L * c / d)); tcur.setText(clock(c)); tdur.setText(clock(d)); }
+                pp.setKind(p.isPlaying() ? Ico.PAUSE : Ico.PLAY);
+                ui.postDelayed(loop[0], 400);
+            };
+            ui.post(loop[0]);
+            sb.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+                @Override public void onProgressChanged(android.widget.SeekBar x, int v, boolean user) { if (user && p.getDuration() > 0) tcur.setText(clock(p.getDuration() * v / 1000)); }
+                @Override public void onStartTrackingTouch(android.widget.SeekBar x) { seeking[0] = true; }
+                @Override public void onStopTrackingTouch(android.widget.SeekBar x) { if (p.getDuration() > 0) p.seekTo(p.getDuration() * x.getProgress() / 1000); seeking[0] = false; }
+            });
+            pp.setOnClickListener(v -> { if (p.isPlaying()) p.pause(); else p.play(); ui.removeCallbacks(hide[0]); ui.postDelayed(hide[0], 3000); });
+            b10.setOnClickListener(v -> p.seekTo(Math.max(0, p.getCurrentPosition() - 10000)));
+            f10.setOnClickListener(v -> p.seekTo(p.getCurrentPosition() + 10000));
+            spd.setOnClickListener(v -> { ri[0] = (ri[0] + 1) % rates.length; p.setPlaybackSpeed(rates[ri[0]]); spd.setText((rates[ri[0]] == (int) rates[ri[0]] ? String.valueOf((int) rates[ri[0]]) : String.valueOf(rates[ri[0]])) + "x"); });
+            mute.setOnClickListener(v -> { boolean m = p.getVolume() > 0; p.setVolume(m ? 0f : 1f); mute.setKind(m ? Ico.MUTE : Ico.VOL); });
+            full.setOnClickListener(v -> {
+                big[0] = !big[0];
+                for (int i = 0; i < panelBox.getChildCount(); i++) { View c = panelBox.getChildAt(i); if (c != fr) c.setVisibility(big[0] ? View.GONE : View.VISIBLE); }
+                android.view.ViewGroup.LayoutParams fl = fr.getLayoutParams();
+                DisplayMetrics m = getResources().getDisplayMetrics();
+                fl.height = big[0] ? (int) (m.heightPixels * 0.55f) : (int) (m.widthPixels * 0.92f * 0.88f * 9f / 16f);
+                fr.setLayoutParams(fl);
+                full.setKind(big[0] ? Ico.FULL : Ico.FULL);
+            });
+            View.OnClickListener tap = v -> {
+                if (ctl.getVisibility() == View.VISIBLE) ctl.setVisibility(View.GONE);
+                else { ctl.setVisibility(View.VISIBLE); ui.removeCallbacks(hide[0]); ui.postDelayed(hide[0], 3000); }
+            };
+            tv.setOnClickListener(tap);
+            ctl.setOnClickListener(tap);
+            ui.postDelayed(hide[0], 3500);
         } catch (Throwable e) {
             android.widget.Toast.makeText(this, "Could not play: " + e.getMessage(), android.widget.Toast.LENGTH_LONG).show();
         }
+    }
+
+    private static String clock(long ms) {
+        long t = ms / 1000;
+        return t >= 3600 ? String.format(java.util.Locale.US, "%d:%02d:%02d", t / 3600, t / 60 % 60, t % 60) : String.format(java.util.Locale.US, "%d:%02d", t / 60, t % 60);
     }
 
     private void previewQuick(Extractor.Info in, Extractor.Fmt f) {

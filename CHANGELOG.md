@@ -1,3 +1,7 @@
+## 0.84.0 (Android)
+- Floating panel: new quality rows (quality on the left, format under it, size on the right) and a footer that shows how long the link took ("Ready in N s").
+- In-panel player now has the YouTube-style controls: play/pause, back and forward 10 s, seek bar with times, speed, mute and a bigger-view button; tap the picture to show or hide them.
+
 ## 0.83.0 (Android)
 - YouTube Downloader settings: a Permissions group that shows whether the floating icon, notifications, all files and background running are on or off.
 
